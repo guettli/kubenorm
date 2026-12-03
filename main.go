@@ -301,7 +301,8 @@ func buildNormCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "norm <file|dir|->...",
 		Short: "Normalize YAML manifests",
-		Long: `Normalize YAML manifests from files, directories (recursive) or stdin ("-").
+		Long: `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
+Several inputs are read together, stdin included.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
@@ -313,6 +314,7 @@ layout are ignored by --check.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
+  helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/`,
 		Args: cobra.MinimumNArgs(1),

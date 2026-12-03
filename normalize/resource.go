@@ -150,20 +150,25 @@ func splitDocuments(data []byte, source string) ([]map[string]any, error) {
 }
 
 // ReadPaths reads all resources from files, directories (recursively,
-// *.yaml and *.yml) or stdin ("-", which must be the only input). A file
-// given twice (directly and via its directory) is read once.
+// *.yaml and *.yml) and stdin ("-"). Stdin can be combined with files and
+// directories, for example to add hand-written manifests to the output of
+// "helm template". A file given twice (directly and via its directory) is
+// read once, and so is stdin.
 func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
-	if slices.Contains(inputPaths, StdinPath) {
-		if len(inputPaths) > 1 {
-			return nil, errors.New("stdin (-) cannot be combined with other inputs")
-		}
+	var resources []Resource
 
+	if slices.Contains(inputPaths, StdinPath) {
 		data, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read stdin: %w", err)
 		}
 
-		return ParseYAML(data, StdinPath)
+		resources, err = ParseYAML(data, StdinPath)
+		if err != nil {
+			return nil, err
+		}
+
+		inputPaths = slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
 	}
 
 	files, err := collectFiles(inputPaths)
@@ -188,7 +193,6 @@ func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
 		return nil, err
 	}
 
-	var resources []Resource
 	for _, parsed := range perFile {
 		resources = append(resources, parsed...)
 	}

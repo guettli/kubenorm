@@ -411,9 +411,21 @@ func TestNorm_SeveralInputs(t *testing.T) {
 		t.Fatalf("got %d:\n%s%s", code, out, errOut)
 	}
 
-	code, _, errOut = runCLI(t, "", "norm", a, "-")
-	if code != 2 || !strings.Contains(errOut, "stdin") {
-		t.Fatalf("expected stdin combination error, got %d: %s", code, errOut)
+	// Stdin can be combined with files and directories; "-" given twice is
+	// read once.
+	stdinDeployment := strings.Replace(normalizedDeployment, "name: web", "name: from-stdin", 1)
+
+	code, out, errOut = runCLI(t, stdinDeployment, "norm", a, "-", filepath.Dir(b), "-")
+	if code != 0 || strings.Count(out, "name: from-stdin") != 1 ||
+		!strings.Contains(out, "name: web") || !strings.Contains(out, "name: api") {
+		t.Fatalf("got %d:\n%s%s", code, out, errOut)
+	}
+
+	// --check reports stdin and the files separately: stdin is normalized,
+	// a.yaml is not.
+	code, out, errOut = runCLI(t, normalizedDeployment, "norm", "--check", "-", a)
+	if code != 1 || !strings.Contains(errOut, "not normalized: "+a) || strings.Contains(errOut, "stdin") {
+		t.Fatalf("expected only a.yaml to be reported, got %d:\n%s%s", code, out, errOut)
 	}
 
 	code, _, _ = runCLI(t, "", "norm", "--check", a, b)
