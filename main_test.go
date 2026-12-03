@@ -411,9 +411,27 @@ func TestNorm_SeveralInputs(t *testing.T) {
 		t.Fatalf("got %d:\n%s%s", code, out, errOut)
 	}
 
-	code, _, errOut = runCLI(t, "", "norm", a, "-")
-	if code != 2 || !strings.Contains(errOut, "stdin") {
-		t.Fatalf("expected stdin combination error, got %d: %s", code, errOut)
+	// Stdin can be combined with files and directories. "-" given twice is
+	// read once (parsing it twice would fail with a duplicate resource).
+	stdinDeployment := strings.Replace(normalizedDeployment, "name: web", "name: from-stdin", 1)
+
+	code, out, errOut = runCLI(t, stdinDeployment, "norm", a, "-", filepath.Dir(b), "-")
+	if code != 0 || !strings.Contains(out, "name: from-stdin") ||
+		!strings.Contains(out, "name: web") || !strings.Contains(out, "name: api") {
+		t.Fatalf("got %d:\n%s%s", code, out, errOut)
+	}
+
+	// --check reports stdin and the files separately: stdin is not
+	// normalized, b.yaml is.
+	code, out, errOut = runCLI(t, deploymentYAML, "norm", "--check", "-", b)
+	if code != 1 || !strings.Contains(errOut, "not normalized: stdin") || strings.Contains(errOut, b) {
+		t.Fatalf("expected only stdin to be reported, got %d:\n%s%s", code, out, errOut)
+	}
+
+	// The same resource on stdin and in a file: the error names stdin.
+	code, _, errOut = runCLI(t, deploymentYAML, "norm", "-", a)
+	if code != 2 || !strings.Contains(errOut, "(stdin and "+a+")") {
+		t.Fatalf("expected duplicate error naming stdin, got %d: %s", code, errOut)
 	}
 
 	code, _, _ = runCLI(t, "", "norm", "--check", a, b)
@@ -446,11 +464,11 @@ func TestExplain(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"demo/apps_Deployment/web.yaml (from -)\n",
+		"demo/apps_Deployment/web.yaml (from stdin)\n",
 		"  - metadata.uid: 1234  [removeFields[1] in common config: metadata.uid]\n",
 		"  - status: {\"readyReplicas\":2}  [removeFields[1] in common config: status]\n",
 		"  - spec.progressDeadlineSeconds: 600  [removeFields[",
-		"demo/Pod/p.yaml (from -)\n  dropped: skipResources[",
+		"demo/Pod/p.yaml (from stdin)\n  dropped: skipResources[",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)

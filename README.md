@@ -228,11 +228,15 @@ restarted. Flux (server-side apply) leaves fields set by Helm, like the
 
 ## `kubenorm norm`
 
-Reads a file, a directory (recursive, `*.yaml` / `*.yml`) or stdin (`-`).
+Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
+any combination.
 
 ```terminal
 # helm output -> normalized tree, one file per resource
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -
+
+# helm output plus hand-written manifests (static-input/ is read recursively)
+helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release - static-input/
 
 # normalize to stdout (one multi-document stream, sorted)
 kubenorm norm ./manifests

@@ -44,7 +44,7 @@ Example:
 			var b strings.Builder
 
 			for _, e := range explanations {
-				fmt.Fprintf(&b, "%s (from %s)\n", e.Path, e.Source)
+				fmt.Fprintf(&b, "%s (from %s)\n", e.Path, normalize.SourceLabel(e.Source))
 
 				switch {
 				case e.Dropped != "":
