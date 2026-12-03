@@ -593,11 +593,7 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 }
 
 func diffLabel(input string) string {
-	if input == normalize.StdinPath {
-		return "stdin"
-	}
-
-	return input
+	return normalize.SourceLabel(input)
 }
 
 func buildDiffCmd() *cobra.Command {

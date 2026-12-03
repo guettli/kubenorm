@@ -22,6 +22,16 @@ import (
 // StdinPath is the path argument that means "read from stdin".
 const StdinPath = "-"
 
+// SourceLabel returns source for messages: "stdin" for StdinPath, else the
+// source unchanged.
+func SourceLabel(source string) string {
+	if source == StdinPath {
+		return "stdin"
+	}
+
+	return source
+}
+
 // Resource is a single Kubernetes object read from a YAML document.
 type Resource struct {
 	// Object is the decoded YAML document.
@@ -153,11 +163,21 @@ func splitDocuments(data []byte, source string) ([]map[string]any, error) {
 // *.yaml and *.yml) and stdin ("-"). Stdin can be combined with files and
 // directories, for example to add hand-written manifests to the output of
 // "helm template". A file given twice (directly and via its directory) is
-// read once, and so is stdin.
+// read once, and so is stdin. The resources from stdin come first.
 func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
+	readStdin := slices.Contains(inputPaths, StdinPath)
+	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
+
+	// Check the paths before reading stdin: a typo should fail at once, not
+	// after a slow "helm template" in front of kubenorm has finished.
+	files, err := collectFiles(paths)
+	if err != nil {
+		return nil, err
+	}
+
 	var resources []Resource
 
-	if slices.Contains(inputPaths, StdinPath) {
+	if readStdin {
 		data, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read stdin: %w", err)
@@ -167,13 +187,6 @@ func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
 		if err != nil {
 			return nil, err
 		}
-
-		inputPaths = slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
-	}
-
-	files, err := collectFiles(inputPaths)
-	if err != nil {
-		return nil, err
 	}
 
 	// Parsing dominates the runtime, so files are parsed in parallel.
@@ -396,7 +409,7 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, error)
 func describe(r Resource) string {
 	u := r.Unstructured()
 
-	return fmt.Sprintf("%s %s/%s from %s", u.GetKind(), u.GetNamespace(), u.GetName(), r.Source)
+	return fmt.Sprintf("%s %s/%s from %s", u.GetKind(), u.GetNamespace(), u.GetName(), SourceLabel(r.Source))
 }
 
 // errDuplicate is returned by Render when two resources map to the same path.
@@ -420,7 +433,7 @@ func Render(resources []Resource, headerLines ...string) (Rendered, error) {
 
 		rel := r.RelPath()
 		if prev, ok := sources[rel]; ok {
-			return nil, fmt.Errorf("%w %s (%s and %s)", errDuplicate, rel, prev, r.Source)
+			return nil, fmt.Errorf("%w %s (%s and %s)", errDuplicate, rel, SourceLabel(prev), SourceLabel(r.Source))
 		}
 
 		sources[rel] = r.Source
