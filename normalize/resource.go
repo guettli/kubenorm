@@ -467,8 +467,9 @@ func Render(resources []Resource, headerLines ...string) (Rendered, error) {
 }
 
 // WriteDir writes every file below dir, creating directories as needed. An
-// existing file is an error, never overwritten: on a case-insensitive file
-// system "A.yaml" and "a.yaml" are the same file.
+// existing file with identical content is left alone; one with other content
+// is an error, never overwritten: on a case-insensitive file system "A.yaml"
+// and "a.yaml" are the same file.
 func (r Rendered) WriteDir(dir string) error {
 	for _, rel := range r.sortedPaths() {
 		target := filepath.Join(dir, rel)
@@ -518,11 +519,17 @@ func (r Rendered) sortedPaths() []string {
 	return paths
 }
 
-// writeNewFile writes data to a file that must not exist yet.
+// writeNewFile writes data to a file that must not exist yet, or that already
+// holds exactly data.
 func writeNewFile(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return fmt.Errorf("%w: %s already exists", errDuplicate, path)
+		existing, readErr := os.ReadFile(path)
+		if readErr == nil && bytes.Equal(existing, data) {
+			return nil
+		}
+
+		return fmt.Errorf("%w: %s already exists with different content", errDuplicate, path)
 	}
 
 	if err != nil {

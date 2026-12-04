@@ -348,7 +348,7 @@ kubenorm norm <file|dir|->... [flags]
   -n, --namespaces string                 Only keep resources in these namespaces (comma-separated)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
-  -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir)
+  -o, --out-dir string                    Write one file per resource into this directory (existing files must be identical, see --clean-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --redact-secrets                    Replace values of Secrets with REDACTED
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource

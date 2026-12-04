@@ -336,7 +336,7 @@ Examples:
 	}
 
 	flags.register(cmd)
-	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (must not exist, see --clean-out-dir)")
+	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (existing files must be identical, see --clean-out-dir)")
 	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Remove --out-dir before writing (only if it contains nothing but *.yaml files)")
 	cmd.Flags().BoolVarP(&cleanOutDir, "remove-out-dir", "r", false, "")
 	_ = cmd.Flags().MarkHidden("remove-out-dir")
@@ -440,13 +440,19 @@ func prepareOutDir(outDir string, remove bool) error {
 		}
 	}
 
-	_, err := os.Stat(outDir)
-	if err == nil {
-		return fmt.Errorf("output directory %q already exists, use --clean-out-dir to replace it", outDir)
+	// An existing directory is fine: WriteDir accepts a file that is already
+	// there with identical content and fails on any other.
+	info, err := os.Stat(outDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
 
-	if !errors.Is(err, os.ErrNotExist) {
+	if err != nil {
 		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("output directory %q is not a directory", outDir)
 	}
 
 	return nil

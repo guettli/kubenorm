@@ -353,3 +353,20 @@ func TestWriteDir_NeverOverwrites(t *testing.T) {
 		t.Fatalf("file was overwritten: %q", data)
 	}
 }
+
+func TestWriteDir_IdenticalFileIsFine(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	rendered := Rendered{"ns/ConfigMap/a.yaml": []byte("same\n")}
+
+	err := rendered.WriteDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = rendered.WriteDir(dir)
+	if err != nil {
+		t.Fatalf("identical file: %v", err)
+	}
+}

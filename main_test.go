@@ -117,10 +117,16 @@ func TestNorm_OutDir(t *testing.T) {
 		t.Fatalf("unexpected content:\n%s", data)
 	}
 
-	// Out dir exists now: fails without --clean-out-dir, works with it.
+	// Out dir exists now with identical files: works without --clean-out-dir.
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--comment", "generated")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	// A file with other content: fails without --clean-out-dir, works with it.
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
-	if code != 2 || !strings.Contains(errOut, "already exists") {
-		t.Fatalf("expected exit 2 'already exists', got %d: %s", code, errOut)
+	if code != 2 || !strings.Contains(errOut, "already exists with different content") {
+		t.Fatalf("expected exit 2 'already exists with different content', got %d: %s", code, errOut)
 	}
 
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "--clean-out-dir", "-o", out)
