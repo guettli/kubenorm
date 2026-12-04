@@ -117,14 +117,21 @@ func TestNorm_OutDir(t *testing.T) {
 		t.Fatalf("unexpected content:\n%s", data)
 	}
 
-	// Out dir exists now with identical files: works without --clean-out-dir.
+	// Out dir exists now: fails by default.
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--comment", "generated")
+	if code != 2 || !strings.Contains(errOut, "already exists") {
+		t.Fatalf("expected exit 2 'already exists', got %d: %s", code, errOut)
+	}
+
+	// Identical files: works with --allow-existing-out-dir.
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--comment", "generated", "--allow-existing-out-dir")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 
-	// A file with other content: fails without --clean-out-dir, works with it.
-	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
+	// A file with other content: fails with --allow-existing-out-dir, works
+	// with --clean-out-dir.
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
 	if code != 2 || !strings.Contains(errOut, "file exists with different content") {
 		t.Fatalf("expected exit 2 'file exists with different content', got %d: %s", code, errOut)
 	}
@@ -151,9 +158,70 @@ func TestNorm_OutDirIsFile(t *testing.T) {
 	writeFile(t, in, deploymentYAML)
 	writeFile(t, out, "not a dir\n")
 
-	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
 	if code != 2 || !strings.Contains(errOut, "is not a directory") {
 		t.Fatalf("expected exit 2 'is not a directory', got %d: %s", code, errOut)
+	}
+}
+
+func TestNorm_CleanAndAllowExistingExclusive(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in", "deploy.yaml")
+	writeFile(t, in, deploymentYAML)
+
+	out := filepath.Join(dir, "out")
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-o", out, "--clean-out-dir", "--allow-existing-out-dir"}, "mutually exclusive"},
+		{[]string{"--clean-out-dir", "--allow-existing-out-dir"}, "mutually exclusive"},
+		{[]string{"--allow-existing-out-dir"}, "needs --out-dir"},
+		{[]string{"--clean-out-dir"}, "needs --out-dir"},
+		{[]string{"--check", "--allow-existing-out-dir"}, "needs --out-dir"},
+	} {
+		args := append([]string{"norm", filepath.Dir(in)}, tc.args...)
+
+		code, _, errOut := runCLI(t, "", args...)
+		if code != 2 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: expected exit 2 %q, got %d: %s", tc.args, tc.want, code, errOut)
+		}
+	}
+}
+
+func TestNorm_AllowExistingOutDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in", "deploy.yaml")
+	out := filepath.Join(dir, "out")
+
+	writeFile(t, in, deploymentYAML)
+
+	// Missing dir: the flag is fine.
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	// New resource is added, a stale file is kept.
+	stale := filepath.Join(out, "demo", "ConfigMap", "old.yaml")
+	writeFile(t, stale, "kind: ConfigMap\n")
+	writeFile(t, filepath.Join(dir, "in", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: new, namespace: demo}\n")
+
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	for _, f := range []string{stale, filepath.Join(out, "demo", "ConfigMap", "new.yaml")} {
+		_, err := os.Stat(f)
+		if err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }
 

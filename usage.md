@@ -314,10 +314,13 @@ Several inputs are read together, stdin included.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
-written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory may
-exist: a file that is already there must have identical content, otherwise
-nothing is written. Files of resources that are no longer in the input are
-kept; use --clean-out-dir to start from an empty directory.
+written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory must
+not exist, unless --clean-out-dir or --allow-existing-out-dir is given.
+
+With --allow-existing-out-dir a file that is already there must have
+identical content, otherwise nothing is written. Files of resources that are
+no longer in the input are kept; use --clean-out-dir to start from an empty
+directory.
 
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
@@ -337,6 +340,7 @@ kubenorm norm <file|dir|->... [flags]
 
 ```text
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
+      --allow-existing-out-dir            Write into an existing --out-dir; existing files must have identical content, stale files are kept
       --check                             Do not write; exit 1 and show a diff if the input is not normalized
       --clean-out-dir                     Remove --out-dir before writing (only if it contains nothing but *.yaml files)
       --comment string                    Additional comment line at the top of each output file
@@ -351,7 +355,7 @@ kubenorm norm <file|dir|->... [flags]
   -n, --namespaces string                 Only keep resources in these namespaces (comma-separated)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
-  -o, --out-dir string                    Write one file per resource into this directory (existing files must be identical, see --clean-out-dir)
+  -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --redact-secrets                    Replace values of Secrets with REDACTED
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
