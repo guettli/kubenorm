@@ -171,9 +171,57 @@ func TestNorm_CleanAndAllowExistingExclusive(t *testing.T) {
 	in := filepath.Join(dir, "in", "deploy.yaml")
 	writeFile(t, in, deploymentYAML)
 
-	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", filepath.Join(dir, "out"), "--clean-out-dir", "--allow-existing-out-dir")
-	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
-		t.Fatalf("expected exit 2 'mutually exclusive', got %d: %s", code, errOut)
+	out := filepath.Join(dir, "out")
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-o", out, "--clean-out-dir", "--allow-existing-out-dir"}, "mutually exclusive"},
+		{[]string{"--clean-out-dir", "--allow-existing-out-dir"}, "mutually exclusive"},
+		{[]string{"--allow-existing-out-dir"}, "needs --out-dir"},
+		{[]string{"--clean-out-dir"}, "needs --out-dir"},
+		{[]string{"--check", "--allow-existing-out-dir"}, "needs --out-dir"},
+	} {
+		args := append([]string{"norm", filepath.Dir(in)}, tc.args...)
+
+		code, _, errOut := runCLI(t, "", args...)
+		if code != 2 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: expected exit 2 %q, got %d: %s", tc.args, tc.want, code, errOut)
+		}
+	}
+}
+
+func TestNorm_AllowExistingOutDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in", "deploy.yaml")
+	out := filepath.Join(dir, "out")
+
+	writeFile(t, in, deploymentYAML)
+
+	// Missing dir: the flag is fine.
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	// New resource is added, a stale file is kept.
+	stale := filepath.Join(out, "demo", "ConfigMap", "old.yaml")
+	writeFile(t, stale, "kind: ConfigMap\n")
+	writeFile(t, filepath.Join(dir, "in", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: new, namespace: demo}\n")
+
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	for _, f := range []string{stale, filepath.Join(out, "demo", "ConfigMap", "new.yaml")} {
+		_, err := os.Stat(f)
+		if err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }
 

@@ -328,11 +328,14 @@ func buildNormCmd() *cobra.Command {
 		Long:  normLong,
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if check {
-				if outDir != "" {
-					return errors.New("--check and --out-dir are mutually exclusive")
-				}
+			mode := outDirMode{clean: cleanOutDir, allowExisting: allowExists}
 
+			err := validateOutDirFlags(check, outDir, mode)
+			if err != nil {
+				return err
+			}
+
+			if check {
 				return runCheck(cmd, &flags, args)
 			}
 
@@ -340,7 +343,7 @@ func buildNormCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, args, outDir, outDirMode{clean: cleanOutDir, allowExisting: allowExists}, comment, verbose)
+			return runNorm(cmd, &flags, args, outDir, mode, comment, verbose)
 		},
 	}
 
@@ -443,11 +446,23 @@ type outDirMode struct {
 	allowExisting bool // write into it, identical files are fine (--allow-existing-out-dir)
 }
 
-func prepareOutDir(outDir string, mode outDirMode) error {
-	if mode.clean && mode.allowExisting {
+// validateOutDirFlags rejects flag combinations before any input is read.
+func validateOutDirFlags(check bool, outDir string, mode outDirMode) error {
+	switch {
+	case check && outDir != "":
+		return errors.New("--check and --out-dir are mutually exclusive")
+	case mode.clean && mode.allowExisting:
 		return errors.New("--clean-out-dir and --allow-existing-out-dir are mutually exclusive")
+	case outDir == "" && mode.clean:
+		return errors.New("--clean-out-dir needs --out-dir")
+	case outDir == "" && mode.allowExisting:
+		return errors.New("--allow-existing-out-dir needs --out-dir")
 	}
 
+	return nil
+}
+
+func prepareOutDir(outDir string, mode outDirMode) error {
 	if mode.clean {
 		err := checkRemovable(outDir)
 		if err != nil {
