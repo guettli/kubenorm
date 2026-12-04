@@ -306,7 +306,10 @@ Several inputs are read together, stdin included.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
-written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml.
+written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory may
+exist: a file that is already there must have identical content, otherwise
+nothing is written. Files of resources that are no longer in the input are
+kept; use --clean-out-dir to start from an empty directory.
 
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
@@ -336,7 +339,7 @@ Examples:
 	}
 
 	flags.register(cmd)
-	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (must not exist, see --clean-out-dir)")
+	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (existing files must be identical, see --clean-out-dir)")
 	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Remove --out-dir before writing (only if it contains nothing but *.yaml files)")
 	cmd.Flags().BoolVarP(&cleanOutDir, "remove-out-dir", "r", false, "")
 	_ = cmd.Flags().MarkHidden("remove-out-dir")
@@ -440,13 +443,19 @@ func prepareOutDir(outDir string, remove bool) error {
 		}
 	}
 
-	_, err := os.Stat(outDir)
-	if err == nil {
-		return fmt.Errorf("output directory %q already exists, use --clean-out-dir to replace it", outDir)
+	// An existing directory is fine: WriteDir accepts a file that is already
+	// there with identical content and fails on any other.
+	info, err := os.Stat(outDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
 
-	if !errors.Is(err, os.ErrNotExist) {
+	if err != nil {
 		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("output directory %q is not a directory", outDir)
 	}
 
 	return nil
