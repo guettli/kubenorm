@@ -288,28 +288,18 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 	}, nil
 }
 
-func buildNormCmd() *cobra.Command {
-	var (
-		flags       normFlags
-		outDir      string
-		cleanOutDir bool
-		check       bool
-		comment     string
-		verbose     bool
-	)
-
-	cmd := &cobra.Command{
-		Use:   "norm <file|dir|->...",
-		Short: "Normalize YAML manifests",
-		Long: `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
+const normLong = `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
 Several inputs are read together, stdin included.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
-written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory may
-exist: a file that is already there must have identical content, otherwise
-nothing is written. Files of resources that are no longer in the input are
-kept; use --clean-out-dir to start from an empty directory.
+written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory must
+not exist, unless --clean-out-dir or --allow-existing-out-dir is given.
+
+With --allow-existing-out-dir a file that is already there must have
+identical content, otherwise nothing is written. Files of resources that are
+no longer in the input are kept; use --clean-out-dir to start from an empty
+directory.
 
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
@@ -319,14 +309,30 @@ Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
   helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
-  kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if check && outDir != "" {
-				return errors.New("--check and --out-dir are mutually exclusive")
-			}
+  kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/`
 
+func buildNormCmd() *cobra.Command {
+	var (
+		flags       normFlags
+		outDir      string
+		cleanOutDir bool
+		allowExists bool
+		check       bool
+		comment     string
+		verbose     bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "norm <file|dir|->...",
+		Short: "Normalize YAML manifests",
+		Long:  normLong,
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if check {
+				if outDir != "" {
+					return errors.New("--check and --out-dir are mutually exclusive")
+				}
+
 				return runCheck(cmd, &flags, args)
 			}
 
@@ -334,15 +340,16 @@ Examples:
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, args, outDir, cleanOutDir, comment, verbose)
+			return runNorm(cmd, &flags, args, outDir, outDirMode{clean: cleanOutDir, allowExisting: allowExists}, comment, verbose)
 		},
 	}
 
 	flags.register(cmd)
-	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (existing files must be identical, see --clean-out-dir)")
+	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)")
 	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Remove --out-dir before writing (only if it contains nothing but *.yaml files)")
 	cmd.Flags().BoolVarP(&cleanOutDir, "remove-out-dir", "r", false, "")
 	_ = cmd.Flags().MarkHidden("remove-out-dir")
+	cmd.Flags().BoolVar(&allowExists, "allow-existing-out-dir", false, "Write into an existing --out-dir; existing files must have identical content, stale files are kept")
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
@@ -376,7 +383,7 @@ func readInputs(cmd *cobra.Command, inputs ...string) ([]normalize.Resource, err
 	return resources, nil
 }
 
-func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir string, cleanOutDir bool, comment string, verbose bool) error {
+func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir string, mode outDirMode, comment string, verbose bool) error {
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -411,7 +418,7 @@ func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir strin
 		return err
 	}
 
-	err = prepareOutDir(outDir, cleanOutDir)
+	err = prepareOutDir(outDir, mode)
 	if err != nil {
 		return err
 	}
@@ -430,8 +437,18 @@ func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir strin
 	return nil
 }
 
-func prepareOutDir(outDir string, remove bool) error {
-	if remove {
+// outDirMode says what norm does when --out-dir already exists.
+type outDirMode struct {
+	clean         bool // remove it first (--clean-out-dir)
+	allowExisting bool // write into it, identical files are fine (--allow-existing-out-dir)
+}
+
+func prepareOutDir(outDir string, mode outDirMode) error {
+	if mode.clean && mode.allowExisting {
+		return errors.New("--clean-out-dir and --allow-existing-out-dir are mutually exclusive")
+	}
+
+	if mode.clean {
 		err := checkRemovable(outDir)
 		if err != nil {
 			return err
@@ -443,8 +460,6 @@ func prepareOutDir(outDir string, remove bool) error {
 		}
 	}
 
-	// An existing directory is fine: WriteDir accepts a file that is already
-	// there with identical content and fails on any other.
 	info, err := os.Stat(outDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -452,6 +467,12 @@ func prepareOutDir(outDir string, remove bool) error {
 
 	if err != nil {
 		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
+	}
+
+	// WriteDir accepts a file that is already there with identical content
+	// and fails on any other.
+	if !mode.allowExisting {
+		return fmt.Errorf("output directory %q already exists, use --clean-out-dir to replace it or --allow-existing-out-dir to write into it", outDir)
 	}
 
 	if !info.IsDir() {

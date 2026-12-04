@@ -117,14 +117,21 @@ func TestNorm_OutDir(t *testing.T) {
 		t.Fatalf("unexpected content:\n%s", data)
 	}
 
-	// Out dir exists now with identical files: works without --clean-out-dir.
+	// Out dir exists now: fails by default.
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--comment", "generated")
+	if code != 2 || !strings.Contains(errOut, "already exists") {
+		t.Fatalf("expected exit 2 'already exists', got %d: %s", code, errOut)
+	}
+
+	// Identical files: works with --allow-existing-out-dir.
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--comment", "generated", "--allow-existing-out-dir")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 
-	// A file with other content: fails without --clean-out-dir, works with it.
-	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
+	// A file with other content: fails with --allow-existing-out-dir, works
+	// with --clean-out-dir.
+	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
 	if code != 2 || !strings.Contains(errOut, "file exists with different content") {
 		t.Fatalf("expected exit 2 'file exists with different content', got %d: %s", code, errOut)
 	}
@@ -151,9 +158,22 @@ func TestNorm_OutDirIsFile(t *testing.T) {
 	writeFile(t, in, deploymentYAML)
 	writeFile(t, out, "not a dir\n")
 
-	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out, "--allow-existing-out-dir")
 	if code != 2 || !strings.Contains(errOut, "is not a directory") {
 		t.Fatalf("expected exit 2 'is not a directory', got %d: %s", code, errOut)
+	}
+}
+
+func TestNorm_CleanAndAllowExistingExclusive(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in", "deploy.yaml")
+	writeFile(t, in, deploymentYAML)
+
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", filepath.Join(dir, "out"), "--clean-out-dir", "--allow-existing-out-dir")
+	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
+		t.Fatalf("expected exit 2 'mutually exclusive', got %d: %s", code, errOut)
 	}
 }
 
