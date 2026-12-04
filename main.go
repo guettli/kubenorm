@@ -306,7 +306,10 @@ Several inputs are read together, stdin included.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
-written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml.
+written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory may
+exist: a file that is already there must have identical content, otherwise
+nothing is written. Files of resources that are no longer in the input are
+kept; use --clean-out-dir to start from an empty directory.
 
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file

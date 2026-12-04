@@ -344,8 +344,8 @@ func TestWriteDir_NeverOverwrites(t *testing.T) {
 	}
 
 	err = rendered.WriteDir(dir)
-	if !errors.Is(err, errDuplicate) {
-		t.Fatalf("expected errDuplicate, got %v", err)
+	if !errors.Is(err, errFileDiffers) {
+		t.Fatalf("expected errFileDiffers, got %v", err)
 	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "ns", "ConfigMap", "a.yaml"))
@@ -368,5 +368,52 @@ func TestWriteDir_IdenticalFileIsFine(t *testing.T) {
 	err = rendered.WriteDir(dir)
 	if err != nil {
 		t.Fatalf("identical file: %v", err)
+	}
+}
+
+func TestWriteDir_ConflictWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	rendered := Rendered{
+		"ns/ConfigMap/a.yaml": []byte("new\n"),
+		"ns/ConfigMap/z.yaml": []byte("new\n"),
+	}
+
+	err := os.MkdirAll(filepath.Join(dir, "ns", "ConfigMap"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(filepath.Join(dir, "ns", "ConfigMap", "z.yaml"), []byte("old\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = rendered.WriteDir(dir)
+	if !errors.Is(err, errFileDiffers) {
+		t.Fatalf("expected errFileDiffers, got %v", err)
+	}
+
+	_, err = os.Stat(filepath.Join(dir, "ns", "ConfigMap", "a.yaml"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a.yaml was written before the conflict was found: %v", err)
+	}
+}
+
+func TestWriteDir_DirectoryAtTarget(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	rendered := Rendered{"ns/ConfigMap/a.yaml": []byte("new\n")}
+
+	err := os.MkdirAll(filepath.Join(dir, "ns", "ConfigMap", "a.yaml"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = rendered.WriteDir(dir)
+	if err == nil || errors.Is(err, errFileDiffers) || !strings.Contains(err.Error(), "failed to read existing") {
+		t.Fatalf("expected read error, got %v", err)
 	}
 }

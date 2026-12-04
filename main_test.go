@@ -125,8 +125,8 @@ func TestNorm_OutDir(t *testing.T) {
 
 	// A file with other content: fails without --clean-out-dir, works with it.
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
-	if code != 2 || !strings.Contains(errOut, "already exists with different content") {
-		t.Fatalf("expected exit 2 'already exists with different content', got %d: %s", code, errOut)
+	if code != 2 || !strings.Contains(errOut, "file exists with different content") {
+		t.Fatalf("expected exit 2 'file exists with different content', got %d: %s", code, errOut)
 	}
 
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "--clean-out-dir", "-o", out)
@@ -138,6 +138,22 @@ func TestNorm_OutDir(t *testing.T) {
 	code, _, errOut = runCLI(t, "", "norm", filepath.Dir(in), "-r", "-o", out)
 	if code != 0 || !strings.Contains(errOut, "use --clean-out-dir") {
 		t.Fatalf("expected exit 0 with deprecation warning, got %d: %s", code, errOut)
+	}
+}
+
+func TestNorm_OutDirIsFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in", "deploy.yaml")
+	out := filepath.Join(dir, "out")
+
+	writeFile(t, in, deploymentYAML)
+	writeFile(t, out, "not a dir\n")
+
+	code, _, errOut := runCLI(t, "", "norm", filepath.Dir(in), "-o", out)
+	if code != 2 || !strings.Contains(errOut, "is not a directory") {
+		t.Fatalf("expected exit 2 'is not a directory', got %d: %s", code, errOut)
 	}
 }
 
