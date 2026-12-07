@@ -273,6 +273,8 @@ func diffBySource(pairs []checkPair, labels func(source string) labels) ([]sourc
 type diffSide struct {
 	rendered normalize.Rendered
 	origins  map[string]origin
+	// input are the resources read, after Process ran on them.
+	input []normalize.Resource
 }
 
 // origin tells where a resource was read from and who manages it.
@@ -373,7 +375,7 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 		}
 	}
 
-	return diffSide{rendered: rendered, origins: origins}, nil
+	return diffSide{rendered: rendered, origins: origins, input: resources}, nil
 }
 
 // onlyInLine returns the line of a resource that exists on one side

@@ -239,7 +239,7 @@ kubenorm diff <old> <new> [flags]
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
   -x, --name-regex string                 Only keep resources whose metadata.name matches this regex
-  -n, --namespaces string                 Only keep resources in these namespaces (comma-separated)
+  -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --output string                     Output format: text (unified diff), stat (summary per resource) or json (for scripts: {"version": 1, "resources": [...]} with one entry per differing resource) (default "text")
@@ -279,7 +279,7 @@ kubenorm explain <file|dir|->... [flags]
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
   -x, --name-regex string                 Only keep resources whose metadata.name matches this regex
-  -n, --namespaces string                 Only keep resources in these namespaces (comma-separated)
+  -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
@@ -352,7 +352,7 @@ kubenorm norm <file|dir|->... [flags]
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
   -x, --name-regex string                 Only keep resources whose metadata.name matches this regex
-  -n, --namespaces string                 Only keep resources in these namespaces (comma-separated)
+  -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)

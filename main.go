@@ -114,7 +114,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	f.flagSet = fl
 	fl.StringArrayVarP(&f.configFiles, "config", "c", nil, "YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)")
 	fl.BoolVar(&f.noCommonConfig, "no-common-config", false, "Do not apply the embedded common config (see show-common-config)")
-	fl.StringVarP(&f.namespacesCSV, "namespaces", "n", "", "Only keep resources in these namespaces (comma-separated)")
+	fl.StringVarP(&f.namespacesCSV, "namespaces", "n", "", "Only keep resources in these namespaces (names or globs, comma-separated; "+normalize.ClusterNamespace+" selects cluster-scoped resources and Namespace objects)")
 	fl.StringVar(&f.kindsCSV, "kind", "", "Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')")
 	fl.StringVarP(&f.nameRegex, "name-regex", "x", "", "Only keep resources whose metadata.name matches this regex")
 	fl.StringVar(&f.skipNameGlob, "skip-name-glob", "", "Drop resources whose metadata.name matches this anchored glob")
@@ -397,10 +397,14 @@ func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir strin
 		return err
 	}
 
-	resources, err = opts.Process(resources)
+	input := resources
+
+	resources, err = opts.Process(input)
 	if err != nil {
 		return err
 	}
+
+	warnUnmatchedNamespaces(cmd.ErrOrStderr(), opts, input)
 
 	if outDir == "" {
 		rendered, err := normalize.Render(resources)
@@ -581,6 +585,15 @@ func checkRemovable(dir string) error {
 	return fmt.Errorf("--clean-out-dir %s: %w", dir, err)
 }
 
+// warnUnmatchedNamespaces warns about --namespaces entries that match no
+// resource of the input, for example a misspelled namespace, which would
+// otherwise look like an empty result.
+func warnUnmatchedNamespaces(w io.Writer, opts *normalize.Options, input ...[]normalize.Resource) {
+	for _, pattern := range opts.UnmatchedNamespaces(input...) {
+		fmt.Fprintf(w, "Warning: --namespaces: %q matches no resource of the input\n", pattern)
+	}
+}
+
 func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	normOpts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
@@ -611,6 +624,8 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	if err != nil {
 		return err
 	}
+
+	warnUnmatchedNamespaces(cmd.ErrOrStderr(), normOpts, resources)
 
 	// Compare file by file: separate trees (one per cluster, say) may
 	// legitimately contain the same resource.
@@ -746,6 +761,8 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 	if err != nil {
 		return err
 	}
+
+	warnUnmatchedNamespaces(cmd.ErrOrStderr(), opts, oldSide.input, newSide.input)
 
 	// --full is for git apply: label both sides with the normalized path
 	// below the argument, so the names match after -p1. Otherwise name the

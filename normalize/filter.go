@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const (
@@ -83,24 +84,74 @@ func (o *Options) flagFilterReason(item *unstructured.Unstructured, isNamespaced
 		return ""
 	}
 
-	namespace := item.GetNamespace()
+	for _, key := range namespaceKeys(item, isNamespaced) {
+		if matchesAnyGlob(o.Namespaces, key) {
+			return ""
+		}
+	}
 
 	switch {
 	case isNamespaced:
-	case isNamespaceObject(item):
-		namespace = item.GetName()
-	default:
-		return "--namespaces: cluster-scoped resource"
-	}
-
-	if !slices.Contains(o.Namespaces, namespace) {
 		return "--namespaces: namespace not selected"
+	case isNamespaceObject(item):
+		return fmt.Sprintf("--namespaces: neither %q nor %s selected", item.GetName(), ClusterNamespace)
+	default:
+		return "--namespaces: resource without namespace, " + ClusterNamespace + " not selected"
 	}
-
-	return ""
 }
 
-// ParseNamespacesCSV parses a comma-separated list of namespace names.
+// namespaceKeys returns the names --namespaces matches the item by: its
+// namespace, ClusterNamespace for resources without one, and for Namespace
+// objects also their name.
+func namespaceKeys(item *unstructured.Unstructured, isNamespaced bool) []string {
+	switch {
+	case isNamespaced:
+		return []string{item.GetNamespace()}
+	case isNamespaceObject(item):
+		return []string{item.GetName(), ClusterNamespace}
+	default:
+		return []string{ClusterNamespace}
+	}
+}
+
+// UnmatchedNamespaces returns the patterns of Namespaces that match no
+// resource of the input, for example a misspelled namespace. Pass the
+// resources given to Process, after it ran (it sets the namespaces of
+// AddNamespaceIfMissing and OverwriteNamespace in place), of several runs
+// (both sides of a diff) together. Other filters are not applied: a pattern
+// that matches a resource that --kind drops is not reported.
+func (o *Options) UnmatchedNamespaces(resources ...[]Resource) []string {
+	var unmatched []string
+
+	for _, pattern := range o.Namespaces {
+		if !anyResourceMatches(pattern, resources) {
+			unmatched = append(unmatched, pattern)
+		}
+	}
+
+	return unmatched
+}
+
+func anyResourceMatches(pattern string, resources [][]Resource) bool {
+	for _, list := range resources {
+		for i := range list {
+			if list[i].SOPSEncrypted {
+				continue
+			}
+
+			for _, key := range namespaceKeys(list[i].Unstructured(), list[i].Namespaced()) {
+				if matchGlob(pattern, key) {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
+// ParseNamespacesCSV parses a comma-separated list of namespace names and
+// globs. ClusterNamespace ("_cluster") selects resources without namespace.
 // An empty string returns nil (match all).
 func ParseNamespacesCSV(namespacesCSV string) ([]string, error) {
 	if strings.TrimSpace(namespacesCSV) == "" {
@@ -115,6 +166,11 @@ func ParseNamespacesCSV(namespacesCSV string) ([]string, error) {
 			continue
 		}
 
+		err := validateNamespacePattern(namespace)
+		if err != nil {
+			return nil, err
+		}
+
 		if !slices.Contains(filter, namespace) {
 			filter = append(filter, namespace)
 		}
@@ -125,6 +181,39 @@ func ParseNamespacesCSV(namespacesCSV string) ([]string, error) {
 	}
 
 	return filter, nil
+}
+
+// validateNamespacePattern accepts ClusterNamespace, a namespace name or a
+// glob of the characters of namespace names and ClusterNamespace.
+func validateNamespacePattern(pattern string) error {
+	if pattern == ClusterNamespace {
+		return nil
+	}
+
+	if strings.ContainsAny(pattern, "*?[") {
+		err := validateGlobPattern(pattern)
+		if err != nil {
+			return fmt.Errorf("invalid namespace glob %q: %w", pattern, err)
+		}
+
+		if i := strings.IndexFunc(pattern, notNamespaceGlobRune); i >= 0 {
+			return fmt.Errorf("invalid namespace glob %q: %q cannot be part of a namespace", pattern, pattern[i])
+		}
+
+		return nil
+	}
+
+	if errs := validation.IsDNS1123Label(pattern); len(errs) > 0 {
+		return fmt.Errorf("invalid namespace %q: want a namespace name (lowercase RFC 1123 label), a glob or %s", pattern, ClusterNamespace)
+	}
+
+	return nil
+}
+
+// notNamespaceGlobRune reports whether r can neither be part of a namespace
+// name or ClusterNamespace nor of glob syntax.
+func notNamespaceGlobRune(r rune) bool {
+	return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz0123456789-_*?[]^!\\", r)
 }
 
 // ParseKindsCSV parses a comma-separated list of kind globs.

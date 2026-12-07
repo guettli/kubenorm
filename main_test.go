@@ -928,3 +928,69 @@ func TestNorm_KeepField(t *testing.T) {
 		t.Fatalf("got %d: %s", code, errOut)
 	}
 }
+
+func TestDiffNamespaces(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	oldFile := filepath.Join(dir, "old.yaml")
+	newFile := filepath.Join(dir, "new.yaml")
+	configMaps := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %[1]s\n  namespace: a\n---\n" +
+		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %[1]s\n  namespace: b\n---\n"
+	role := "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: %s\n"
+	writeFile(t, oldFile, fmt.Sprintf(configMaps, "c")+fmt.Sprintf(role, "r"))
+	writeFile(t, newFile, fmt.Sprintf(configMaps, "d")+fmt.Sprintf(role, "r2"))
+
+	code, out, errOut := runCLI(t, "", "diff", "--output", "stat", "-n", "a,_cluster", oldFile, newFile)
+	if code != 1 || errOut != "" || !strings.Contains(out, "_cluster/rbac.authorization.k8s.io_ClusterRole/r2.yaml") ||
+		!strings.Contains(out, "a/ConfigMap/d.yaml") || strings.Contains(out, "b/ConfigMap") {
+		t.Fatalf("expected namespace a and cluster-scoped resources only, got %d:\n%s\n%s", code, out, errOut)
+	}
+
+	code, out, _ = runCLI(t, "", "diff", "--output", "stat", "-n", "b", oldFile, newFile)
+	if code != 1 || strings.Contains(out, "_cluster/") || strings.Contains(out, "a/ConfigMap") {
+		t.Fatalf("expected namespace b only, got %d:\n%s", code, out)
+	}
+
+	code, _, errOut = runCLI(t, "", "diff", "-n", "typo,a*", oldFile, newFile)
+	if want := "Warning: --namespaces: \"typo\" matches no resource of the input\n"; code != 1 || errOut != want {
+		t.Fatalf("expected %q, got %d: %q", want, code, errOut)
+	}
+
+	// --kind empties the result, but namespace a is in the input: no warning.
+	code, _, errOut = runCLI(t, "", "diff", "-n", "a", "--kind", "Secret", oldFile, newFile)
+	if code != 0 || errOut != "" {
+		t.Fatalf("expected no differences and no warning, got %d: %q", code, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "diff", "-n", "Typo", oldFile, newFile)
+	if code != 2 || !strings.Contains(errOut, `invalid namespace "Typo"`) {
+		t.Fatalf("expected a usage error, got %d: %q", code, errOut)
+	}
+}
+
+func TestNormNamespacesWarning(t *testing.T) {
+	t.Parallel()
+
+	in := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: a\n"
+	want := "Warning: --namespaces: \"typo\" matches no resource of the input\n"
+
+	code, out, errOut := runCLI(t, in, "norm", "-n", "a,typo", "-")
+	if code != 0 || !strings.Contains(out, "name: c") || errOut != want {
+		t.Fatalf("norm: expected the ConfigMap and %q, got %d:\n%s\n%q", want, code, out, errOut)
+	}
+
+	code, _, errOut = runCLI(t, in, "norm", "--check", "-n", "a,typo", "-")
+	if code != 0 || errOut != want {
+		t.Fatalf("norm --check: expected %q, got %d: %q", want, code, errOut)
+	}
+
+	// A Pod in podonly is selected, then dropped by the common config:
+	// --check reports it, so do not claim podonly matches nothing.
+	pod := "apiVersion: v1\nkind: Pod\nmetadata:\n  name: p\n  namespace: podonly\n"
+
+	code, _, errOut = runCLI(t, pod, "norm", "--check", "-n", "podonly", "-")
+	if code != 1 || strings.Contains(errOut, "Warning") {
+		t.Fatalf("norm --check: expected exit 1 without warning, got %d: %q", code, errOut)
+	}
+}
