@@ -444,6 +444,23 @@ dumpall --read-resource-names-from zz_rendered --clean-out-dir --ignore-config-u
 kubenorm diff current zz_rendered
 ```
 
+### Only some namespaces
+
+`-n`/`--namespaces` (also for `norm`) takes a comma-separated list of
+namespace names and globs. `_cluster` selects the cluster-scoped resources,
+including all Namespace objects, like the `_cluster/` directory of `norm -o`.
+A Namespace object is also selected by its own name. Globs match `_cluster`
+too, so `*` keeps everything:
+
+```terminal
+kubenorm diff -n 'demo,team-*,_cluster' current zz_rendered
+```
+
+An entry that matches no resource of the input (on neither side) prints a
+warning, so a misspelled namespace does not look like "no differences".
+Entries that are not a valid namespace name, glob or `_cluster` are an
+error.
+
 `--output json` writes the differences for scripts:
 `{"version": 1, "resources": [...]}` with, per resource, its normalized
 `path`, `status` (`added`, `deleted`, `modified`), `old` and `new` (left out
@@ -559,7 +576,8 @@ keepFields:                    # never removed by removeFields
 - Matchers (`group`, `kind`, `namespace`, `name`) are globs; omitted means `*`.
   Resources without `metadata.namespace` (cluster-scoped kinds, but also
   namespaced kinds that miss it) match the namespace `_cluster`.
-  `--namespaces` drops them (except selected Namespace objects).
+  `--namespaces` keeps them only if it lists `_cluster` (Namespace objects
+  also by their name).
 - Field paths use dots; escape literal dots as `\.`. Segments may use `*` / `?`.
   A bare `*` matches every key, also keys containing `/`; other globs do not
   match `/`, so `helm*` does not match `helm.sh/chart`.

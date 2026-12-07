@@ -1,0 +1,148 @@
+package normalize
+
+import (
+	"slices"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+func TestParseNamespacesCSV_ClusterAndGlobs(t *testing.T) {
+	t.Parallel()
+
+	got, err := ParseNamespacesCSV("_cluster, team-*,kube-system,_*,[a-c]?")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{ClusterNamespace, "team-*", "kube-system", "_*", "[a-c]?"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestParseNamespacesCSV_Invalid(t *testing.T) {
+	t.Parallel()
+
+	for _, in := range []string{"Foo", "a b", "-a", "a_b", "_other", "[", "Team-*", "a/b*", "a.*"} {
+		_, err := ParseNamespacesCSV(in)
+		if err == nil {
+			t.Errorf("%q: expected an error", in)
+		}
+	}
+}
+
+func nsTestItem(kind, namespace, name string) *unstructured.Unstructured {
+	item := &unstructured.Unstructured{}
+	item.SetAPIVersion("v1")
+	item.SetKind(kind)
+	item.SetNamespace(namespace)
+	item.SetName(name)
+
+	return item
+}
+
+func TestNamespacesFilter(t *testing.T) {
+	t.Parallel()
+
+	cm := nsTestItem("ConfigMap", "a", "c")
+	otherCM := nsTestItem("ConfigMap", "b", "c")
+	role := nsTestItem("ClusterRole", "", "r")
+	nsA := nsTestItem(kindNamespace, "", "a")
+	nsB := nsTestItem(kindNamespace, "", "b")
+	noNamespace := nsTestItem("ConfigMap", "", "x")
+	nsTeam := nsTestItem(kindNamespace, "", "team-x")
+
+	tests := []struct {
+		namespaces []string
+		kept       []*unstructured.Unstructured
+		dropped    []*unstructured.Unstructured
+	}{
+		{[]string{"a"}, []*unstructured.Unstructured{cm, nsA}, []*unstructured.Unstructured{otherCM, role, nsB, noNamespace}},
+		{[]string{ClusterNamespace}, []*unstructured.Unstructured{role, nsA, nsB, noNamespace}, []*unstructured.Unstructured{cm, otherCM}},
+		{[]string{"a", ClusterNamespace}, []*unstructured.Unstructured{cm, role, nsA, nsB, noNamespace}, []*unstructured.Unstructured{otherCM}},
+		{[]string{"?"}, []*unstructured.Unstructured{cm, otherCM, nsA, nsB}, []*unstructured.Unstructured{role, noNamespace, nsTeam}},
+		{[]string{"*"}, []*unstructured.Unstructured{cm, otherCM, role, nsA, nsTeam, noNamespace}, nil},
+		{[]string{"_*"}, []*unstructured.Unstructured{role, nsA, noNamespace}, []*unstructured.Unstructured{cm}},
+		{[]string{"team-*"}, []*unstructured.Unstructured{nsTeam}, []*unstructured.Unstructured{cm, role, nsA, noNamespace}},
+	}
+
+	for _, tt := range tests {
+		o := &Options{Namespaces: tt.namespaces}
+
+		for _, item := range tt.kept {
+			if !o.Include(item, item.GetNamespace() != "") {
+				t.Errorf("%v: %s %s/%s dropped", tt.namespaces, item.GetKind(), item.GetNamespace(), item.GetName())
+			}
+		}
+
+		for _, item := range tt.dropped {
+			if o.Include(item, item.GetNamespace() != "") {
+				t.Errorf("%v: %s %s/%s kept", tt.namespaces, item.GetKind(), item.GetNamespace(), item.GetName())
+			}
+		}
+	}
+}
+
+func TestUnmatchedNamespaces(t *testing.T) {
+	t.Parallel()
+
+	resource := func(item *unstructured.Unstructured) Resource {
+		return Resource{Object: item.Object}
+	}
+
+	o := &Options{Namespaces: []string{"a", "b", "team-*", ClusterNamespace, "typo"}}
+	side1 := []Resource{resource(nsTestItem("ConfigMap", "a", "c"))}
+	side2 := []Resource{resource(nsTestItem(kindNamespace, "", "b")), resource(nsTestItem("ConfigMap", "team-x", "c"))}
+
+	got := o.UnmatchedNamespaces(side1, side2)
+	if want := []string{"typo"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	sops := []Resource{{Object: nsTestItem("ConfigMap", "typo", "c").Object, SOPSEncrypted: true}}
+	if got := o.UnmatchedNamespaces(side1, side2, sops); !slices.Equal(got, []string{"typo"}) {
+		t.Fatalf("SOPS-encrypted resources must not match: got %v", got)
+	}
+
+	if got := (&Options{}).UnmatchedNamespaces(side1); got != nil {
+		t.Fatalf("no filter: got %v, want nil", got)
+	}
+}
+
+func TestNamespacesFilterReason(t *testing.T) {
+	t.Parallel()
+
+	o := &Options{Namespaces: []string{"zz"}}
+
+	tests := map[string]*unstructured.Unstructured{
+		"--namespaces: namespace not selected":                            nsTestItem("ConfigMap", "a", "c"),
+		`--namespaces: neither "team-x" nor _cluster selected`:            nsTestItem(kindNamespace, "", "team-x"),
+		"--namespaces: resource without namespace, _cluster not selected": nsTestItem("ClusterRole", "", "r"),
+	}
+
+	for want, item := range tests {
+		if got := o.flagFilterReason(item, item.GetNamespace() != ""); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestNamespacesSeeAddedNamespace(t *testing.T) {
+	t.Parallel()
+
+	o := &Options{AddNamespaceIfMissing: "q", Namespaces: []string{"q"}}
+	input := []Resource{{Object: nsTestItem("ConfigMap", "", "c").Object}}
+
+	kept, err := o.Process(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(kept) != 1 || kept[0].Unstructured().GetNamespace() != "q" {
+		t.Fatalf("expected the ConfigMap in q, got %v", kept)
+	}
+
+	if got := o.UnmatchedNamespaces(input); got != nil {
+		t.Fatalf("expected no unmatched namespaces, got %v", got)
+	}
+}

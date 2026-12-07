@@ -40,9 +40,10 @@ type Options struct {
 	// and their schema defaults removed in any case.
 	Config *Config
 
-	// Namespaces restricts output to these namespaces (empty = all).
-	// Cluster-scoped resources are dropped, except Namespace objects whose
-	// name is in the set.
+	// Namespaces restricts output to the namespaces matching one of these
+	// globs (empty = all). Resources without namespace (cluster-scoped ones)
+	// match ClusterNamespace; Namespace objects match ClusterNamespace and
+	// their name. See ParseNamespacesCSV and UnmatchedNamespaces.
 	Namespaces []string
 
 	// Kinds restricts output to kinds matching one of these globs (empty = all).
