@@ -376,10 +376,10 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 	return diffSide{rendered: rendered, origins: origins}, nil
 }
 
-// onlyHereLine returns the line of a resource that exists on one side
+// onlyInLine returns the line of a resource that exists on one side
 // only; side is "old" or "new".
-func onlyHereLine(o origin, side string) string {
-	line := "Only here (" + side + "): " + o.location()
+func onlyInLine(o origin, side string) string {
+	line := "Only in " + side + ": " + o.location()
 	if len(o.managers) > 0 {
 		line += " managed by: " + strings.Join(o.managers, ", ")
 	}
@@ -394,7 +394,7 @@ const (
 )
 
 // writeDiffText writes the unified diffs and, for resources on one side
-// only without a diff, their "Only here" line.
+// only without a diff, their "Only in <side>" line.
 func writeDiffText(w io.Writer, diffs []resourceDiff, oldSide, newSide diffSide) error {
 	for _, d := range diffs {
 		text := d.unified
@@ -402,9 +402,9 @@ func writeDiffText(w io.Writer, diffs []resourceDiff, oldSide, newSide diffSide)
 		switch {
 		case text != "":
 		case d.status == statusDeleted:
-			text = onlyHereLine(oldSide.origins[d.rel], "old")
+			text = onlyInLine(oldSide.origins[d.rel], "old")
 		default:
-			text = onlyHereLine(newSide.origins[d.rel], "new")
+			text = onlyInLine(newSide.origins[d.rel], "new")
 		}
 
 		_, err := io.WriteString(w, text)

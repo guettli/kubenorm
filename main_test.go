@@ -432,8 +432,8 @@ func TestDiff_OneSideOnly(t *testing.T) {
 	extra := changed + "---\n" + strings.Replace(normalizedDeployment, "name: web", "name: api", 1)
 
 	code, out, _ := runCLI(t, extra, "diff", b, "-")
-	if code != 1 || !strings.Contains(out, "Only here (new): stdin (demo/apps_Deployment/api.yaml)\n") || strings.Contains(out, "/dev/null") {
-		t.Fatalf("expected an Only here line, got %d:\n%s", code, out)
+	if code != 1 || !strings.Contains(out, "Only in new: stdin (demo/apps_Deployment/api.yaml)\n") || strings.Contains(out, "/dev/null") {
+		t.Fatalf("expected an `Only in new:` line, got %d:\n%s", code, out)
 	}
 
 	code, out, _ = runCLI(t, extra, "diff", "--full", b, "-")
@@ -447,8 +447,8 @@ func TestDiff_OneSideOnly(t *testing.T) {
 	}
 
 	code, out, _ = runCLI(t, extra, "diff", "-", b)
-	if code != 1 || !strings.Contains(out, "Only here (old): stdin (demo/apps_Deployment/api.yaml)\n") {
-		t.Fatalf("expected an Only here line for the old side, got %d:\n%s", code, out)
+	if code != 1 || !strings.Contains(out, "Only in old: stdin (demo/apps_Deployment/api.yaml)\n") {
+		t.Fatalf("expected an `Only in old:` line, got %d:\n%s", code, out)
 	}
 
 	// A file in a directory is named by its real path, not by the input
@@ -457,7 +457,7 @@ func TestDiff_OneSideOnly(t *testing.T) {
 	writeFile(t, dumped, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: demo\n  managedFields:\n    - manager: kubectl-edit\n      operation: Update\n")
 
 	code, out, _ = runCLI(t, changed, "diff", filepath.Join(b, "demo"), "-")
-	if want := "Only here (old): " + dumped + " managed by: manager kubectl-edit\n"; code != 1 || !strings.Contains(out, want) {
+	if want := "Only in old: " + dumped + " managed by: manager kubectl-edit\n"; code != 1 || !strings.Contains(out, want) {
 		t.Fatalf("expected %q, got %d:\n%s", want, code, out)
 	}
 }
@@ -825,7 +825,7 @@ func TestDiff_OwnerHintsFromConfig(t *testing.T) {
 	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: demo\n  labels:\n    example.com/team: web\n"
 
 	code, out, errOut := runCLI(t, cm, "diff", "--no-config-discovery", "-c", config, t.TempDir(), "-")
-	if want := "Only here (new): stdin (demo/ConfigMap/c.yaml) managed by: team web\n"; code != 1 || out != want {
+	if want := "Only in new: stdin (demo/ConfigMap/c.yaml) managed by: team web\n"; code != 1 || out != want {
 		t.Fatalf("want %q, got %d:\n%s%s", want, code, out, errOut)
 	}
 
@@ -836,7 +836,7 @@ func TestDiff_OwnerHintsFromConfig(t *testing.T) {
 	writeFile(t, old, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: demo\n  annotations:\n    example.com/tool: pulumi\n")
 
 	code, out, errOut = runCLI(t, "", "diff", "--no-config-discovery", "-c", config, old, t.TempDir())
-	if want := "Only here (old): " + filepath.ToSlash(old) + " managed by: example.com/tool pulumi\n"; code != 1 || out != want {
+	if want := "Only in old: " + filepath.ToSlash(old) + " managed by: example.com/tool pulumi\n"; code != 1 || out != want {
 		t.Fatalf("want %q, got %d:\n%s%s", want, code, out, errOut)
 	}
 }

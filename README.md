@@ -404,8 +404,8 @@ manage it, read from labels, annotations, ownerReferences and managedFields
 before normalization removes them:
 
 ```text
-Only here (old): current/demo/apps_Deployment/web.yaml managed by: helm release demo/web, manager helm
-Only here (new): stdin (demo/ConfigMap/extra.yaml)
+Only in old: current/demo/apps_Deployment/web.yaml managed by: helm release demo/web, manager helm
+Only in new: stdin (demo/ConfigMap/extra.yaml)
 ```
 
 The side (`old` or `new`) is the argument the resource was found in.
