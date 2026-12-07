@@ -1,5 +1,5 @@
-Only here (new): testdata/golden-diff/input/new/all.yaml (demo/ConfigMap/added.yaml) managed by: helm release demo/web, rendered by foo/render.sh
-Only here (old): testdata/golden-diff/input/old/demo/legacy.yaml managed by: argocd app shop, manager kubectl-edit
+Only in new: testdata/golden-diff/input/new/all.yaml (demo/ConfigMap/added.yaml) managed by: helm release demo/web, rendered by foo/render.sh
+Only in old: testdata/golden-diff/input/old/demo/legacy.yaml managed by: argocd app shop, manager kubectl-edit
 --- testdata/golden-diff/input/old/demo/web.yaml
 +++ testdata/golden-diff/input/new/all.yaml/demo/apps_Deployment/web.yaml
 @@ -4,7 +4,7 @@
