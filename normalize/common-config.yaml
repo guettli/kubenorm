@@ -27,6 +27,18 @@ removeFields:
       - metadata.labels.helm\.toolkit\.fluxcd\.io/namespace
       - metadata.labels.kustomize\.toolkit\.fluxcd\.io/name
       - metadata.labels.kustomize\.toolkit\.fluxcd\.io/namespace
+      # Wrangler's apply, used by Fleet, Rancher and the k3s/rke2 deploy and
+      # helm controllers: the objectset hash label and the id, owner and
+      # gzipped applied content (like last-applied-configuration)
+      # annotations. The label objectset.rio.cattle.io/prune is a setting
+      # and stays.
+      - metadata.labels.objectset\.rio\.cattle\.io/hash
+      - metadata.annotations.objectset\.rio\.cattle\.io/*
+      # Fleet >= 0.17 names the GitRepo, HelmOp or Bundle. Other
+      # fleet.cattle.io/* keys are settings and stay.
+      - metadata.labels.fleet\.cattle\.io/managed-by-kind
+      - metadata.labels.fleet\.cattle\.io/managed-by-namespace
+      - metadata.labels.fleet\.cattle\.io/managed-by-name
 
       # Helm sets these labels automatically on every managed resource,
       # including pod template labels. The chart version is redundant with

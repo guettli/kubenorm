@@ -206,9 +206,19 @@ metadata:
     helm.toolkit.fluxcd.io/namespace: demo
     kustomize.toolkit.fluxcd.io/name: apps
     kustomize.toolkit.fluxcd.io/namespace: flux-system
+    objectset.rio.cattle.io/hash: 0f2c5e8e8a1d4b7f9c3e6a2b5d8f1c4e7a0b3d6f
+    objectset.rio.cattle.io/prune: "false"
+    fleet.cattle.io/managed-by-kind: gitrepo
+    fleet.cattle.io/managed-by-namespace: fleet-default
+    fleet.cattle.io/managed-by-name: apps
   annotations:
     argocd.argoproj.io/tracking-id: demo:/ConfigMap:demo/app
     kustomize.toolkit.fluxcd.io/prune: disabled
+    objectset.rio.cattle.io/applied: H4sIAAAAAAAA/6pWKkktLlGyUlAqS8wpTVWqBQQAAP//
+    objectset.rio.cattle.io/id: default-bundle
+    objectset.rio.cattle.io/owner-gvk: fleet.cattle.io/v1alpha1, Kind=BundleDeployment
+    objectset.rio.cattle.io/owner-name: demo-app
+    objectset.rio.cattle.io/owner-namespace: cluster-fleet-default-c-abc
 `), "test")
 	if err != nil {
 		t.Fatal(err)
@@ -231,6 +241,7 @@ metadata:
     kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     app: web
+    objectset.rio.cattle.io/prune: "false"
   name: app
   namespace: demo
 `
