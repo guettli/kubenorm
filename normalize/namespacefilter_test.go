@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -144,5 +145,20 @@ func TestNamespacesSeeAddedNamespace(t *testing.T) {
 
 	if got := o.UnmatchedNamespaces(input); got != nil {
 		t.Fatalf("expected no unmatched namespaces, got %v", got)
+	}
+}
+
+func TestSkipOwnedReason(t *testing.T) {
+	t.Parallel()
+
+	o := &Options{SkipOwned: true}
+	item := nsTestItem("RoleBinding", "kafka", "rb")
+	item.SetOwnerReferences([]metav1.OwnerReference{
+		{APIVersion: "kafka.strimzi.io/v1", Kind: "Kafka", Name: "sup", UID: "1"},
+		{APIVersion: "v1", Kind: "ConfigMap", Name: "other", UID: "2"},
+	})
+
+	if got, want := o.skipReason(item, true), "--skip-owned: has ownerReference Kafka/sup (+1 more)"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

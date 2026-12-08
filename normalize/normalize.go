@@ -57,6 +57,9 @@ type Options struct {
 	// hand or rendered by a tool cannot have one, it needs the owner's uid),
 	// and resources Kubernetes autogenerates (aggregated ClusterRoles, RBAC
 	// bootstrap objects, default ServiceAccount, kube-root-ca.crt ConfigMap).
+	// Some controllers add an owner reference to user-written objects too
+	// (Cluster API ClusterResourceSet and ClusterClass); Explain shows why a
+	// resource is dropped.
 	SkipOwned bool
 
 	// KeepManagedFields keeps metadata.managedFields, even if a rule removes it.

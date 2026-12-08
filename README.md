@@ -447,10 +447,13 @@ kubenorm diff current zz_rendered
 
 A dump also contains what controllers and operators create from the desired
 state (ReplicaSets, the RoleBindings of a Strimzi Kafka, ...).
-`--skip-owned` drops them: every resource with an ownerReference, also one
-with `controller: false` (rendered manifests cannot contain one, it needs
-the uid of the owner), and the objects that Kubernetes autogenerates
-(default ServiceAccount, `kube-root-ca.crt`, RBAC bootstrap objects, ...).
+`--skip-owned` drops them: every resource with an ownerReference, controlling
+or not (a rendered manifest cannot contain one: it needs the owner's uid),
+and the objects that Kubernetes autogenerates (default ServiceAccount,
+`kube-root-ca.crt`, RBAC bootstrap objects, ...). A few controllers add an
+ownerReference to objects you wrote: Cluster API to the ConfigMaps and
+Secrets of a ClusterResourceSet and to the templates of a ClusterClass.
+`kubenorm explain --skip-owned` shows why a resource is dropped.
 
 ### Only some namespaces
 
