@@ -198,7 +198,7 @@ reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,
 kubectl apply, the rendered-by annotation, app.kubernetes.io/managed-by,
-the controller owner and managedFields managers. The ---/+++ headers of a changed resource
+the owners (ownerReferences) and managedFields managers. The ---/+++ headers of a changed resource
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 
@@ -250,7 +250,7 @@ kubenorm diff <old> <new> [flags]
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
-  -O, --skip-owned                        Drop resources with a controlling ownerReference and objects Kubernetes autogenerates
+  -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
 ```
 
 ## `kubenorm explain`
@@ -289,7 +289,7 @@ kubenorm explain <file|dir|->... [flags]
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
-  -O, --skip-owned                        Drop resources with a controlling ownerReference and objects Kubernetes autogenerates
+  -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
 ```
 
 ## `kubenorm help`
@@ -363,7 +363,7 @@ kubenorm norm <file|dir|->... [flags]
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
-  -O, --skip-owned                        Drop resources with a controlling ownerReference and objects Kubernetes autogenerates
+  -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
   -v, --verbose                           Print every written file to stderr
 ```
 

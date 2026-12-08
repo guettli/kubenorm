@@ -659,7 +659,7 @@ func TestShouldProcessItem_SkipOwned(t *testing.T) {
 				},
 			},
 			skipOwned: true,
-			want:      true,
+			want:      false,
 		},
 		{
 			name: "owner reference without controller field, skipOwned on",
@@ -672,7 +672,7 @@ func TestShouldProcessItem_SkipOwned(t *testing.T) {
 				},
 			},
 			skipOwned: true,
-			want:      true,
+			want:      false,
 		},
 		{
 			name: "controlling owner reference, skipOwned on",

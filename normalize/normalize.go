@@ -52,9 +52,14 @@ type Options struct {
 	// NameRegex restricts output to resources whose name matches (nil = all).
 	NameRegex *regexp.Regexp
 
-	// SkipOwned drops resources with a controlling owner reference and
-	// resources Kubernetes autogenerates (aggregated ClusterRoles, RBAC
+	// SkipOwned drops resources with an owner reference, controlling or not
+	// (operators like Strimzi set controller: false; manifests written by
+	// hand or rendered by a tool cannot have one, it needs the owner's uid),
+	// and resources Kubernetes autogenerates (aggregated ClusterRoles, RBAC
 	// bootstrap objects, default ServiceAccount, kube-root-ca.crt ConfigMap).
+	// Some controllers add an owner reference to user-written objects too
+	// (Cluster API ClusterResourceSet and ClusterClass); Explain shows why a
+	// resource is dropped.
 	SkipOwned bool
 
 	// KeepManagedFields keeps metadata.managedFields, even if a rule removes it.

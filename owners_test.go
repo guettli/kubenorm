@@ -113,7 +113,7 @@ metadata:
 		{
 			"helm release ns/web", "argocd app shop", "flux kustomization flux-system/apps",
 			"flux helmrelease ns/web", "fleet default-bundle", "kapp app 123", "kubectl apply",
-			"owner ReplicaSet/web-1", "manager kubectl-edit", "manager helm",
+			"owner ReplicaSet/web-1", "owner ConfigMap/not-controller", "manager kubectl-edit", "manager helm",
 		},
 		{"helm", "argocd app shop"},
 		nil,
