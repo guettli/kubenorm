@@ -46,9 +46,7 @@ func managers(obj map[string]any, cfg *normalize.Config) []string {
 	}
 
 	for _, ref := range u.GetOwnerReferences() {
-		if ref.Controller != nil && *ref.Controller {
-			add("owner " + ref.Kind + "/" + ref.Name)
-		}
+		add("owner " + ref.Kind + "/" + ref.Name)
 	}
 
 	for _, mf := range u.GetManagedFields() {

@@ -119,7 +119,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.StringVarP(&f.nameRegex, "name-regex", "x", "", "Only keep resources whose metadata.name matches this regex")
 	fl.StringVar(&f.skipNameGlob, "skip-name-glob", "", "Drop resources whose metadata.name matches this anchored glob")
 	fl.StringVar(&f.excludeNamespacesCSV, "exclude-namespaces", "", "Drop these namespaces (globs, comma-separated): the Namespace object and everything inside")
-	fl.BoolVarP(&f.skipOwned, "skip-owned", "O", false, "Drop resources with a controlling ownerReference and objects Kubernetes autogenerates")
+	fl.BoolVarP(&f.skipOwned, "skip-owned", "O", false, "Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates")
 	fl.StringArrayVar(&f.keepFields, "keep-field", nil, "Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\\.com/build'; repeatable)")
 	fl.BoolVar(&f.keepManagedFields, "keep-managed-fields", false, "Keep metadata.managedFields")
 	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker)
@@ -675,7 +675,7 @@ reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,
 kubectl apply, the rendered-by annotation, app.kubernetes.io/managed-by,
-the controller owner and managedFields managers. The ---/+++ headers of a changed resource
+the owners (ownerReferences) and managedFields managers. The ---/+++ headers of a changed resource
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 

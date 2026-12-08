@@ -445,6 +445,13 @@ dumpall --read-resource-names-from zz_rendered --clean-out-dir --ignore-config-u
 kubenorm diff current zz_rendered
 ```
 
+A dump also contains what controllers and operators create from the desired
+state (ReplicaSets, the RoleBindings of a Strimzi Kafka, ...).
+`--skip-owned` drops them: every resource with an ownerReference, also one
+with `controller: false` (rendered manifests cannot contain one, it needs
+the uid of the owner), and the objects that Kubernetes autogenerates
+(default ServiceAccount, `kube-root-ca.crt`, RBAC bootstrap objects, ...).
+
 ### Only some namespaces
 
 `-n`/`--namespaces` (also for `norm`) takes a comma-separated list of

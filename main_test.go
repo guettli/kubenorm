@@ -994,3 +994,42 @@ func TestNormNamespacesWarning(t *testing.T) {
 		t.Fatalf("norm --check: expected exit 1 without warning, got %d: %q", code, errOut)
 	}
 }
+
+func TestDiffSkipOwnedNonController(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	dump := filepath.Join(dir, "dump.yaml")
+	empty := filepath.Join(dir, "empty.yaml")
+
+	writeFile(t, dump, `apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: strimzi-cluster-operator
+  name: entity-user-operator-role
+  namespace: kafka
+  ownerReferences:
+  - apiVersion: kafka.strimzi.io/v1
+    blockOwnerDeletion: true
+    controller: false
+    kind: Kafka
+    name: sup
+    uid: ac0f0724-1f52-449e-824f-4fef77446dce
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: entity-operator
+`)
+	writeFile(t, empty, "")
+
+	code, out, _ := runCLI(t, "", "diff", dump, empty)
+	if want := "Only in old: " + filepath.ToSlash(dump) + " managed by: managed-by strimzi-cluster-operator, owner Kafka/sup\n"; code != 1 || out != want {
+		t.Fatalf("expected %q, got %d:\n%s", want, code, out)
+	}
+
+	code, out, _ = runCLI(t, "", "diff", "--skip-owned", dump, empty)
+	if code != 0 || out != "" {
+		t.Fatalf("expected --skip-owned to drop the owned RoleBinding, got %d:\n%s", code, out)
+	}
+}
