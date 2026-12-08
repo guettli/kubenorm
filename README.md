@@ -18,7 +18,8 @@ What normalization does:
   `protocol: TCP`, `revisionHistoryLimit: 10`, probe defaults, ...)
 - writes quantities in the canonical form of the api-server
   (`cpu: 1000m` → `cpu: "1"`, `memory: 1024Mi` → `memory: 1Gi`, `cpu: 0.5` → `cpu: 500m`)
-- removes tool noise (`helm.sh/chart` labels, kapp/argocd tracking labels,
+- removes tool noise (`helm.sh/chart` labels, tracking labels and
+  annotations of kapp, Argo CD, Flux and Fleet/Wrangler,
   `last-applied-configuration`, restart timestamps, sync bookkeeping, ...)
 - drops noise resources (Pods, Events, ControllerRevisions, cert-manager
   CertificateRequests, ...)
