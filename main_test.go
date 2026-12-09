@@ -941,8 +941,12 @@ func TestDiffNamespaces(t *testing.T) {
 	writeFile(t, oldFile, fmt.Sprintf(configMaps, "c")+fmt.Sprintf(role, "r"))
 	writeFile(t, newFile, fmt.Sprintf(configMaps, "d")+fmt.Sprintf(role, "r2"))
 
+	skipped := "Skipped resources  old  new\n" +
+		"  --namespaces: namespace not selected\n" +
+		"    ConfigMap        1    1\n"
+
 	code, out, errOut := runCLI(t, "", "diff", "--output", "stat", "-n", "a,_cluster", oldFile, newFile)
-	if code != 1 || errOut != "" || !strings.Contains(out, "_cluster/rbac.authorization.k8s.io_ClusterRole/r2.yaml") ||
+	if code != 1 || errOut != skipped || !strings.Contains(out, "_cluster/rbac.authorization.k8s.io_ClusterRole/r2.yaml") ||
 		!strings.Contains(out, "a/ConfigMap/d.yaml") || strings.Contains(out, "b/ConfigMap") {
 		t.Fatalf("expected namespace a and cluster-scoped resources only, got %d:\n%s\n%s", code, out, errOut)
 	}
@@ -953,13 +957,20 @@ func TestDiffNamespaces(t *testing.T) {
 	}
 
 	code, _, errOut = runCLI(t, "", "diff", "-n", "typo,a*", oldFile, newFile)
-	if want := "Warning: --namespaces: \"typo\" matches no resource of the input\n"; code != 1 || errOut != want {
+
+	want := "Warning: --namespaces: \"typo\" matches no resource of the input\n" +
+		"Skipped resources                          old  new\n" +
+		"  --namespaces: namespace not selected\n" +
+		"    ConfigMap                                1    1\n" +
+		"  --namespaces: resource without namespace, _cluster not selected\n" +
+		"    ClusterRole.rbac.authorization.k8s.io    1    1\n"
+	if code != 1 || errOut != want {
 		t.Fatalf("expected %q, got %d: %q", want, code, errOut)
 	}
 
 	// --kind empties the result, but namespace a is in the input: no warning.
 	code, _, errOut = runCLI(t, "", "diff", "-n", "a", "--kind", "Secret", oldFile, newFile)
-	if code != 0 || errOut != "" {
+	if code != 0 || strings.Contains(errOut, "Warning") {
 		t.Fatalf("expected no differences and no warning, got %d: %q", code, errOut)
 	}
 
@@ -1028,8 +1039,30 @@ roleRef:
 		t.Fatalf("expected %q, got %d:\n%s", want, code, out)
 	}
 
-	code, out, _ = runCLI(t, "", "diff", "--skip-owned", dump, empty)
+	code, out, errOut := runCLI(t, "", "diff", "--skip-owned", dump, empty)
 	if code != 0 || out != "" {
 		t.Fatalf("expected --skip-owned to drop the owned RoleBinding, got %d:\n%s", code, out)
+	}
+
+	// Skipped on the old side only.
+	want := "Skipped resources                          old  new\n" +
+		"  --skip-owned: has ownerReference\n" +
+		"    RoleBinding.rbac.authorization.k8s.io    1    0\n"
+	if errOut != want {
+		t.Fatalf("expected the skip summary %q, got %q", want, errOut)
+	}
+
+	// Swapped: skipped on the new side; JSON has the counts, stdout only JSON.
+	code, out, errOut = runCLI(t, "", "diff", "--skip-owned", "--output", "json", empty, dump)
+	if code != 0 || !strings.Contains(errOut, "RoleBinding.rbac.authorization.k8s.io    0    1\n") ||
+		!strings.Contains(out, `"skipped": [
+    {
+      "reason": "--skip-owned: has ownerReference",
+      "kind": "RoleBinding.rbac.authorization.k8s.io",
+      "old": 0,
+      "new": 1
+    }
+  ]`) {
+		t.Fatalf("expected the skipped counts of the new side, got %d:\n%s\n%s", code, out, errOut)
 	}
 }

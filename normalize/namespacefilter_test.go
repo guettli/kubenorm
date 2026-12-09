@@ -116,9 +116,9 @@ func TestNamespacesFilterReason(t *testing.T) {
 	o := &Options{Namespaces: []string{"zz"}}
 
 	tests := map[string]*unstructured.Unstructured{
-		"--namespaces: namespace not selected":                            nsTestItem("ConfigMap", "a", "c"),
-		`--namespaces: neither "team-x" nor _cluster selected`:            nsTestItem(kindNamespace, "", "team-x"),
-		"--namespaces: resource without namespace, _cluster not selected": nsTestItem("ClusterRole", "", "r"),
+		"--namespaces: namespace not selected":                                   nsTestItem("ConfigMap", "a", "c"),
+		"--namespaces: Namespace object, neither its name nor _cluster selected": nsTestItem(kindNamespace, "", "team-x"),
+		"--namespaces: resource without namespace, _cluster not selected":        nsTestItem("ClusterRole", "", "r"),
 	}
 
 	for want, item := range tests {
@@ -158,7 +158,44 @@ func TestSkipOwnedReason(t *testing.T) {
 		{APIVersion: "v1", Kind: "ConfigMap", Name: "other", UID: "2"},
 	})
 
-	if got, want := o.skipReason(item, true), "--skip-owned: has ownerReference Kafka/sup (+1 more)"; got != want {
+	if got, want := o.SkipReason(item, true), (Skip{Reason: "--skip-owned: has ownerReference", Detail: "Kafka/sup (+1 more)"}); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestProcessSkipped(t *testing.T) {
+	t.Parallel()
+
+	owned := nsTestItem("ConfigMap", "a", "owned")
+	owned.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "Secret", Name: "s", UID: "1"}})
+
+	input := []Resource{
+		{Object: nsTestItem("ConfigMap", "a", "kept").Object},
+		{Object: owned.Object},
+		{Object: nsTestItem("ConfigMap", "b", "other").Object},
+		{Object: nsTestItem("ConfigMap", "a", "sops").Object, SOPSEncrypted: true},
+	}
+
+	kept, skipped, err := (&Options{SkipOwned: true, Namespaces: []string{"a"}}).ProcessSkipped(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(kept) != 1 || kept[0].Unstructured().GetName() != "kept" {
+		t.Fatalf("expected only kept, got %v", kept)
+	}
+
+	got := make([]string, 0, len(skipped))
+	for _, s := range skipped {
+		got = append(got, s.Resource.Unstructured().GetName()+": "+s.String())
+	}
+
+	want := []string{
+		"sops: SOPS-encrypted",
+		"owned: --skip-owned: has ownerReference Secret/s",
+		"other: --namespaces: namespace not selected",
+	}
+	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }

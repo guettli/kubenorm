@@ -292,9 +292,25 @@ func isYAMLFile(filePath string) bool {
 // Process applies namespace handling, filters and normalization. Resources
 // that are filtered out and SOPS-encrypted documents are dropped. The objects are modified in place.
 func (o *Options) Process(resources []Resource) ([]Resource, error) {
-	kept, _, err := o.process(resources, false)
+	kept, _, _, err := o.process(resources, false)
 
 	return kept, err
+}
+
+// Skipped is a resource that Process dropped, with the reason.
+type Skipped struct {
+	Skip
+
+	// Resource is not normalized; the namespace options are applied.
+	Resource Resource
+}
+
+// ProcessSkipped is Process, and also returns the dropped resources in
+// input order, for example to count them by Skip.Reason.
+func (o *Options) ProcessSkipped(resources []Resource) ([]Resource, []Skipped, error) {
+	kept, skipped, _, err := o.process(resources, false)
+
+	return kept, skipped, err
 }
 
 // candidate is a resource that passed the SOPS check, with its explanation
@@ -307,17 +323,20 @@ type candidate struct {
 
 // process is Process. With explain set it also returns what happened to
 // every resource.
-func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Explanation, error) {
+func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Skipped, []Explanation, error) {
 	err := o.validate()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	o = o.withCRDRules(resources)
 	scope := o.scopeResolver(append(slices.Clone(o.crds), resources...))
 	move := o.namespaceMove(resources, scope)
 
-	var explanations []*Explanation
+	var (
+		explanations []*Explanation
+		sops         []Skipped
+	)
 
 	candidates := make([]candidate, 0, len(resources))
 
@@ -330,9 +349,12 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Exp
 		}
 
 		if r.SOPSEncrypted {
+			skip := Skip{Reason: "SOPS-encrypted"}
+			sops = append(sops, Skipped{Resource: r, Skip: skip})
+
 			if explain {
 				c.explanation.Path = r.RelPath()
-				c.explanation.Dropped = "SOPS-encrypted"
+				c.explanation.Dropped = skip.String()
 			}
 
 			continue
@@ -343,9 +365,9 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Exp
 		candidates = append(candidates, c)
 	}
 
-	kept, err := o.filterAndNormalize(candidates)
+	kept, skipped, err := o.filterAndNormalize(candidates)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	result := make([]Explanation, 0, len(explanations))
@@ -353,14 +375,15 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Exp
 		result = append(result, *e)
 	}
 
-	return kept, result, nil
+	return kept, append(sops, skipped...), result, nil
 }
 
 // filterAndNormalize drops the candidates that a filter skips and
 // normalizes the others. Each resource is independent, so this runs in
 // parallel; every goroutine only writes its own index.
-func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, error) {
+func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, []Skipped, error) {
 	include := make([]bool, len(candidates))
+	skips := make([]Skip, len(candidates))
 
 	err := parallelFor(len(candidates), func(i int) error {
 		c := candidates[i]
@@ -370,9 +393,11 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, error)
 			c.explanation.Path = r.RelPath()
 		}
 
-		if reason := o.skipReason(r.Unstructured(), r.Namespaced()); reason != "" {
+		if skip := o.SkipReason(r.Unstructured(), r.Namespaced()); skip.Reason != "" {
+			skips[i] = skip
+
 			if c.explanation != nil {
-				c.explanation.Dropped = reason
+				c.explanation.Dropped = skip.String()
 			}
 
 			return nil
@@ -392,18 +417,23 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, error)
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	kept := make([]Resource, 0, len(candidates))
 
+	var skipped []Skipped
+
 	for i, c := range candidates {
-		if include[i] {
+		switch {
+		case include[i]:
 			kept = append(kept, c.resource)
+		case skips[i].Reason != "":
+			skipped = append(skipped, Skipped{Resource: c.resource, Skip: skips[i]})
 		}
 	}
 
-	return kept, nil
+	return kept, skipped, nil
 }
 
 func describe(r Resource) string {

@@ -496,6 +496,23 @@ normalized path and the number of changed lines, then a total:
 The files and managers of the resources are in the text and JSON output.
 Like the text format, the stat format may change between releases.
 
+If filters dropped resources, a summary on stderr counts them per reason and
+kind, for the old and the new side. Reasons are the skip rules of the
+config, `--skip-owned`, `--namespaces`, `--kind`, `--name-regex`,
+`excludeNamespaces` and SOPS-encrypted files; `kubenorm explain` names
+them per resource:
+
+```text
+Skipped resources                          old  new
+  --skip-owned: has ownerReference
+    RoleBinding.rbac.authorization.k8s.io   12    0
+  skipResources[3] in common config
+    Pod                                      85    0
+```
+
+The JSON output has the same counts in `skipped`:
+`[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`.
+
 For colors, write both sides with `norm -o` and use git:
 `git diff --no-index old/ new/`.
 

@@ -275,6 +275,8 @@ type diffSide struct {
 	origins  map[string]origin
 	// input are the resources read, after Process ran on them.
 	input []normalize.Resource
+	// skipped are the resources Process dropped.
+	skipped []normalize.Skipped
 }
 
 // origin tells where a resource was read from and who manages it.
@@ -338,7 +340,7 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 		raw[reflect.ValueOf(r.Object).Pointer()] = rawInfo{source: r.Source, managers: managers(r.Object, opts.Config)}
 	}
 
-	kept, err := opts.Process(resources)
+	kept, skipped, err := opts.ProcessSkipped(resources)
 	if err != nil {
 		return diffSide{}, err
 	}
@@ -375,7 +377,7 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 		}
 	}
 
-	return diffSide{rendered: rendered, origins: origins, input: resources}, nil
+	return diffSide{rendered: rendered, origins: origins, input: resources, skipped: skipped}, nil
 }
 
 // onlyInLine returns the line of a resource that exists on one side
@@ -426,6 +428,18 @@ const jsonVersion = 1
 type jsonDiff struct {
 	Version   int            `json:"version"`
 	Resources []jsonResource `json:"resources"`
+	// Skipped counts the resources that filters dropped, by reason and kind.
+	Skipped []jsonSkipped `json:"skipped,omitempty"`
+}
+
+// jsonSkipped is the number of resources of one kind that one reason
+// dropped on each side.
+type jsonSkipped struct {
+	Reason string `json:"reason"`
+	// Kind is Kind, or Kind.group outside the core group.
+	Kind string `json:"kind"`
+	Old  int    `json:"old"`
+	New  int    `json:"new"`
 }
 
 // jsonResource is one differing resource.
@@ -465,8 +479,12 @@ func (s fileStatus) String() string {
 }
 
 // writeDiffJSON writes the differences as one JSON object.
-func writeDiffJSON(w io.Writer, diffs []resourceDiff, oldSide, newSide diffSide) error {
+func writeDiffJSON(w io.Writer, diffs []resourceDiff, oldSide, newSide diffSide, skips []skipCount) error {
 	out := jsonDiff{Version: jsonVersion, Resources: make([]jsonResource, len(diffs))}
+
+	for _, c := range skips {
+		out.Skipped = append(out.Skipped, jsonSkipped{Reason: c.reason, Kind: c.kind, Old: c.old, New: c.new})
+	}
 
 	side := func(s diffSide, rel string) *jsonOrigin {
 		o, ok := s.origins[rel]
