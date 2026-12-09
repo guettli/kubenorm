@@ -31,7 +31,7 @@ type Explanation struct {
 // Explain processes the resources like Process and reports, per resource,
 // every change and the rule that made it.
 func (o *Options) Explain(resources []Resource) ([]Explanation, error) {
-	_, explanations, err := o.process(resources, true)
+	_, _, explanations, err := o.process(resources, true)
 
 	return explanations, err
 }

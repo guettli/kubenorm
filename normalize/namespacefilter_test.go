@@ -2,6 +2,7 @@ package normalize
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -116,9 +117,9 @@ func TestNamespacesFilterReason(t *testing.T) {
 	o := &Options{Namespaces: []string{"zz"}}
 
 	tests := map[string]*unstructured.Unstructured{
-		"--namespaces: namespace not selected":                            nsTestItem("ConfigMap", "a", "c"),
-		`--namespaces: neither "team-x" nor _cluster selected`:            nsTestItem(kindNamespace, "", "team-x"),
-		"--namespaces: resource without namespace, _cluster not selected": nsTestItem("ClusterRole", "", "r"),
+		"--namespaces: namespace not selected":                                   nsTestItem("ConfigMap", "a", "c"),
+		"--namespaces: Namespace object, neither its name nor _cluster selected": nsTestItem(kindNamespace, "", "team-x"),
+		"--namespaces: resource without namespace, _cluster not selected":        nsTestItem("ClusterRole", "", "r"),
 	}
 
 	for want, item := range tests {
@@ -158,7 +159,88 @@ func TestSkipOwnedReason(t *testing.T) {
 		{APIVersion: "v1", Kind: "ConfigMap", Name: "other", UID: "2"},
 	})
 
-	if got, want := o.skipReason(item, true), "--skip-owned: has ownerReference Kafka/sup (+1 more)"; got != want {
+	if got, want := o.SkipReason(item, true), (Skip{Reason: "--skip-owned: has ownerReference", Detail: "Kafka/sup (+1 more)"}); got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestProcessSkipped(t *testing.T) {
+	t.Parallel()
+
+	owned := nsTestItem("ConfigMap", "a", "owned")
+	owned.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "Secret", Name: "s", UID: "1"}})
+
+	input := []Resource{
+		{Object: nsTestItem("ConfigMap", "a", "kept").Object},
+		{Object: owned.Object},
+		{Object: nsTestItem("ConfigMap", "b", "other").Object},
+		{Object: nsTestItem("ConfigMap", "a", "sops").Object, SOPSEncrypted: true},
+	}
+
+	kept, skipped, err := (&Options{SkipOwned: true, Namespaces: []string{"a"}}).ProcessSkipped(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(kept) != 1 || kept[0].Unstructured().GetName() != "kept" {
+		t.Fatalf("expected only kept, got %v", kept)
+	}
+
+	got := make([]string, 0, len(skipped))
+	for _, s := range skipped {
+		got = append(got, s.Resource.Unstructured().GetName()+": "+s.String())
+	}
+
+	want := []string{
+		"sops: SOPS-encrypted",
+		"owned: --skip-owned: has ownerReference Secret/s",
+		"other: --namespaces: namespace not selected",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSkipCounts(t *testing.T) {
+	t.Parallel()
+
+	counts := NewSkipCounts("old", "new")
+	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "p"))
+	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "q"))
+	counts.Add(1, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "b", "p"))
+
+	encrypted := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "ENC[AES256_GCM,data:x/y,iv:1,tag:2,type:str]",
+		"kind":       "ENC[AES256_GCM,data:ka,iv:1,tag:2,type:str]",
+	}}
+	counts.AddSkipped(1, []Skipped{{Skip{Reason: skipReasonSOPS}, Resource{Object: encrypted.Object}}})
+
+	role := nsTestItem("RoleBinding", "a", "rb")
+	role.SetAPIVersion("rbac.authorization.k8s.io/v1")
+	counts.Add(0, Skip{Reason: "--skip-owned: has ownerReference", Detail: "Kafka/sup"}, role)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "Skipped resources                          old  new\n" +
+		"  --skip-owned: has ownerReference\n" +
+		"    RoleBinding.rbac.authorization.k8s.io    1    0\n" +
+		"  SOPS-encrypted\n" +
+		"    (encrypted)                              0    1\n" +
+		"  skipResources[3] in common config\n" +
+		"    Pod                                      2    1\n"
+	if got := b.String(); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	b.Reset()
+
+	err = NewSkipCounts("old", "new").WriteSummary(&b)
+	if err != nil || b.Len() != 0 {
+		t.Fatalf("expected no output without skips, got %q, %v", b.String(), err)
 	}
 }

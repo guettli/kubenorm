@@ -1,0 +1,165 @@
+package normalize
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+// skipReasonSOPS is the Skip.Reason of SOPS-encrypted documents.
+const skipReasonSOPS = "SOPS-encrypted"
+
+// encryptedKind is the kind SkipCounts uses for SOPS-encrypted documents:
+// SOPS encrypts apiVersion and kind too.
+const encryptedKind = "(encrypted)"
+
+// SkipCounts counts dropped resources by Skip.Reason and kind, in columns,
+// for example the old and the new side of a diff. It is safe for concurrent
+// use.
+type SkipCounts struct {
+	mu      sync.Mutex
+	columns []string
+	counts  map[skipCountKey][]int
+}
+
+type skipCountKey struct{ reason, kind string }
+
+// SkipCount is the number of resources of one kind that one reason dropped,
+// per column.
+type SkipCount struct {
+	Reason string
+	// Kind is the Kind, Kind.group outside the core group (like kubectl), or
+	// "(encrypted)" for SOPS-encrypted documents.
+	Kind string
+	// Counts has one entry per column of NewSkipCounts.
+	Counts []int
+}
+
+// NewSkipCounts returns empty counts with these column names.
+func NewSkipCounts(columns ...string) *SkipCounts {
+	return &SkipCounts{columns: columns, counts: map[skipCountKey][]int{}}
+}
+
+// Add counts item, dropped for skip, in the column with this index.
+func (c *SkipCounts) Add(column int, skip Skip, item *unstructured.Unstructured) {
+	key := skipCountKey{reason: skip.Reason, kind: skipKind(skip, item)}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	counts := c.counts[key]
+	if counts == nil {
+		counts = make([]int, len(c.columns))
+		c.counts[key] = counts
+	}
+
+	counts[column]++
+}
+
+// AddSkipped counts the resources returned by ProcessSkipped in the column
+// with this index.
+func (c *SkipCounts) AddSkipped(column int, skipped []Skipped) {
+	for i := range skipped {
+		c.Add(column, skipped[i].Skip, skipped[i].Resource.Unstructured())
+	}
+}
+
+func skipKind(skip Skip, item *unstructured.Unstructured) string {
+	if skip.Reason == skipReasonSOPS {
+		return encryptedKind
+	}
+
+	gvk := item.GroupVersionKind()
+	if gvk.Group == "" {
+		return gvk.Kind
+	}
+
+	return gvk.Kind + "." + gvk.Group
+}
+
+// Rows returns the counts sorted by reason, then kind.
+func (c *SkipCounts) Rows() []SkipCount {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	rows := make([]SkipCount, 0, len(c.counts))
+	for key, counts := range c.counts {
+		rows = append(rows, SkipCount{Reason: key.reason, Kind: key.kind, Counts: slices.Clone(counts)})
+	}
+
+	slices.SortFunc(rows, func(a, b SkipCount) int {
+		if c := strings.Compare(a.Reason, b.Reason); c != 0 {
+			return c
+		}
+
+		return strings.Compare(a.Kind, b.Kind)
+	})
+
+	return rows
+}
+
+// WriteSummary writes the counts as a table, nothing if nothing was
+// dropped:
+//
+//	Skipped resources        old  new
+//	  skipResources[3] in common config
+//	    Pod                   85    0
+func (c *SkipCounts) WriteSummary(w io.Writer) error {
+	rows := c.Rows()
+	if len(rows) == 0 {
+		return nil
+	}
+
+	const (
+		title  = "Skipped resources"
+		indent = "    "
+	)
+
+	nameWidth, numWidth := len(title), 0
+	for _, name := range c.columns {
+		numWidth = max(numWidth, len(name))
+	}
+
+	for _, row := range rows {
+		nameWidth = max(nameWidth, len(indent)+len(row.Kind))
+		for _, n := range row.Counts {
+			numWidth = max(numWidth, len(strconv.Itoa(n)))
+		}
+	}
+
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "%-*s", nameWidth, title)
+
+	for _, name := range c.columns {
+		fmt.Fprintf(&b, "  %*s", numWidth, name)
+	}
+
+	b.WriteString("\n")
+
+	for i, row := range rows {
+		if i == 0 || rows[i-1].Reason != row.Reason {
+			fmt.Fprintf(&b, "  %s\n", row.Reason)
+		}
+
+		fmt.Fprintf(&b, "%-*s", nameWidth, indent+row.Kind)
+
+		for _, n := range row.Counts {
+			fmt.Fprintf(&b, "  %*d", numWidth, n)
+		}
+
+		b.WriteString("\n")
+	}
+
+	_, err := io.WriteString(w, b.String())
+	if err != nil {
+		return fmt.Errorf("writing skip summary: %w", err)
+	}
+
+	return nil
+}

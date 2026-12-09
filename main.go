@@ -687,11 +687,15 @@ norm -o writes them, so the patch applies to a tree written by norm -o
 
 --output json writes one JSON object {"version": 1, "resources": [...]}
 with one entry per differing resource (path, status, the file and managers
-of each side, the unified diff) for scripts.
+of each side, the unified diff) for scripts, and "skipped" (see below).
 
 --output stat writes a summary like "git diff --stat": one line per
 differing resource with its status (A added, D deleted, M modified), path
 and number of changed lines, and a total.
+
+If filters dropped resources (skip rules of the config, --skip-owned,
+--namespaces, --kind, ...), a summary on stderr counts them per reason and
+kind, separately for the old and the new side.
 
 Exits 1 if there are differences.
 
@@ -781,9 +785,31 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 
 	diffs := compareRendered(oldSide.rendered, newSide.rendered, labels, full, headers)
 
+	err = writeDiffOutput(cmd, output, diffs, oldSide, newSide)
+	if err != nil {
+		return err
+	}
+
+	if len(diffs) == 0 {
+		return nil
+	}
+
+	return errDifferences
+}
+
+// writeDiffOutput writes the differences in the format of --output to
+// stdout and the summary of skipped resources to stderr, so stdout stays a
+// patch (--full), a stat or JSON.
+func writeDiffOutput(cmd *cobra.Command, output string, diffs []resourceDiff, oldSide, newSide diffSide) error {
+	skips := normalize.NewSkipCounts("old", "new")
+	skips.AddSkipped(0, oldSide.skipped)
+	skips.AddSkipped(1, newSide.skipped)
+
+	var err error
+
 	switch output {
 	case outputJSON:
-		err = writeDiffJSON(cmd.OutOrStdout(), diffs, oldSide, newSide)
+		err = writeDiffJSON(cmd.OutOrStdout(), diffs, oldSide, newSide, skips)
 	case outputStat:
 		err = writeDiffStat(cmd.OutOrStdout(), computeStats(diffs, oldSide.rendered, newSide.rendered))
 	default:
@@ -794,11 +820,7 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 		return err
 	}
 
-	if len(diffs) == 0 {
-		return nil
-	}
-
-	return errDifferences
+	return skips.WriteSummary(cmd.ErrOrStderr())
 }
 
 func buildShowCommonConfigCmd() *cobra.Command {
