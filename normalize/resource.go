@@ -297,7 +297,8 @@ func (o *Options) Process(resources []Resource) ([]Resource, error) {
 	return kept, err
 }
 
-// Skipped is a resource that Process dropped, with the reason.
+// Skipped is a resource that Process dropped, with the reason. The embedded
+// Skip's String method prints only the reason.
 type Skipped struct {
 	Skip
 
@@ -305,8 +306,9 @@ type Skipped struct {
 	Resource Resource
 }
 
-// ProcessSkipped is Process, and also returns the dropped resources in
-// input order, for example to count them by Skip.Reason.
+// ProcessSkipped is Process, and also returns the dropped resources:
+// SOPS-encrypted documents first, then the others in input order. See
+// SkipCounts to count them.
 func (o *Options) ProcessSkipped(resources []Resource) ([]Resource, []Skipped, error) {
 	kept, skipped, _, err := o.process(resources, false)
 
@@ -349,7 +351,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		}
 
 		if r.SOPSEncrypted {
-			skip := Skip{Reason: "SOPS-encrypted"}
+			skip := Skip{Reason: skipReasonSOPS}
 			sops = append(sops, Skipped{Resource: r, Skip: skip})
 
 			if explain {

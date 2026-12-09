@@ -478,9 +478,10 @@ error.
 for the side without the resource) with the `file` (`-` for stdin) and
 `managedBy`, and the unified `diff` (for added and deleted resources only
 with `--full`; labeled like the text output, with `--full` including the
-file header comments). The text
-format may change between releases; the JSON fields stay within a
-`version`. The values of `managedBy` are for humans and may change.
+file header comments), plus the counts of skipped resources in `skipped`
+(see below). The text format may change between releases; the JSON fields
+stay within a `version`. The values of `managedBy` are for humans and may
+change.
 
 `--output stat` writes a summary, like `git diff --stat`: one line per
 differing resource with its status (`A`dded, `D`eleted, `M`odified), the
@@ -498,9 +499,9 @@ Like the text format, the stat format may change between releases.
 
 If filters dropped resources, a summary on stderr counts them per reason and
 kind, for the old and the new side. Reasons are the skip rules of the
-config, `--skip-owned`, `--namespaces`, `--kind`, `--name-regex`,
-`excludeNamespaces` and SOPS-encrypted files; `kubenorm explain` names
-them per resource:
+config, `--skip-name-glob`, `--skip-owned`, `--namespaces`, `--kind`,
+`--name-regex`, `excludeNamespaces` and SOPS-encrypted files (kind
+`(encrypted)`); `kubenorm explain` names them per resource:
 
 ```text
 Skipped resources                          old  new
@@ -510,8 +511,9 @@ Skipped resources                          old  new
     Pod                                      85    0
 ```
 
-The JSON output has the same counts in `skipped`:
-`[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`.
+The JSON output has the same counts in `skipped` (left out if nothing was
+skipped): `[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`. Like
+`managedBy`, the `reason` texts are for humans and may change.
 
 For colors, write both sides with `norm -o` and use git:
 `git diff --no-index old/ new/`.

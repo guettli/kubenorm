@@ -1065,4 +1065,10 @@ roleRef:
   ]`) {
 		t.Fatalf("expected the skipped counts of the new side, got %d:\n%s\n%s", code, out, errOut)
 	}
+
+	// Nothing skipped: no summary, no "skipped" in JSON.
+	code, out, errOut = runCLI(t, "", "diff", "--output", "json", empty, dump)
+	if code != 1 || errOut != "" || strings.Contains(out, `"skipped"`) {
+		t.Fatalf("expected no skipped counts, got %d:\n%s\n%s", code, out, errOut)
+	}
 }

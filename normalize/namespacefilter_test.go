@@ -2,6 +2,7 @@ package normalize
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -197,5 +198,49 @@ func TestProcessSkipped(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSkipCounts(t *testing.T) {
+	t.Parallel()
+
+	counts := NewSkipCounts("old", "new")
+	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "p"))
+	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "q"))
+	counts.Add(1, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "b", "p"))
+
+	encrypted := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "ENC[AES256_GCM,data:x/y,iv:1,tag:2,type:str]",
+		"kind":       "ENC[AES256_GCM,data:ka,iv:1,tag:2,type:str]",
+	}}
+	counts.AddSkipped(1, []Skipped{{Skip{Reason: skipReasonSOPS}, Resource{Object: encrypted.Object}}})
+
+	role := nsTestItem("RoleBinding", "a", "rb")
+	role.SetAPIVersion("rbac.authorization.k8s.io/v1")
+	counts.Add(0, Skip{Reason: "--skip-owned: has ownerReference", Detail: "Kafka/sup"}, role)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "Skipped resources                          old  new\n" +
+		"  --skip-owned: has ownerReference\n" +
+		"    RoleBinding.rbac.authorization.k8s.io    1    0\n" +
+		"  SOPS-encrypted\n" +
+		"    (encrypted)                              0    1\n" +
+		"  skipResources[3] in common config\n" +
+		"    Pod                                      2    1\n"
+	if got := b.String(); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	b.Reset()
+
+	err = NewSkipCounts("old", "new").WriteSummary(&b)
+	if err != nil || b.Len() != 0 {
+		t.Fatalf("expected no output without skips, got %q, %v", b.String(), err)
 	}
 }

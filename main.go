@@ -785,7 +785,27 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 
 	diffs := compareRendered(oldSide.rendered, newSide.rendered, labels, full, headers)
 
-	skips := countSkips(oldSide.skipped, newSide.skipped)
+	err = writeDiffOutput(cmd, output, diffs, oldSide, newSide)
+	if err != nil {
+		return err
+	}
+
+	if len(diffs) == 0 {
+		return nil
+	}
+
+	return errDifferences
+}
+
+// writeDiffOutput writes the differences in the format of --output to
+// stdout and the summary of skipped resources to stderr, so stdout stays a
+// patch (--full), a stat or JSON.
+func writeDiffOutput(cmd *cobra.Command, output string, diffs []resourceDiff, oldSide, newSide diffSide) error {
+	skips := normalize.NewSkipCounts("old", "new")
+	skips.AddSkipped(0, oldSide.skipped)
+	skips.AddSkipped(1, newSide.skipped)
+
+	var err error
 
 	switch output {
 	case outputJSON:
@@ -800,14 +820,7 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 		return err
 	}
 
-	// stderr: stdout stays a patch (--full), a stat or JSON.
-	writeSkipSummary(cmd.ErrOrStderr(), skips)
-
-	if len(diffs) == 0 {
-		return nil
-	}
-
-	return errDifferences
+	return skips.WriteSummary(cmd.ErrOrStderr())
 }
 
 func buildShowCommonConfigCmd() *cobra.Command {
