@@ -1066,6 +1066,12 @@ roleRef:
 		t.Fatalf("expected the skipped counts of the new side, got %d:\n%s\n%s", code, out, errOut)
 	}
 
+	// --no-skip-summary hides the summary on stderr; JSON keeps "skipped".
+	code, out, errOut = runCLI(t, "", "diff", "--skip-owned", "--no-skip-summary", "--output", "json", empty, dump)
+	if code != 0 || errOut != "" || !strings.Contains(out, `"skipped"`) {
+		t.Fatalf("expected no summary but the JSON counts, got %d:\n%s\n%s", code, out, errOut)
+	}
+
 	// Nothing skipped: no summary, no "skipped" in JSON.
 	code, out, errOut = runCLI(t, "", "diff", "--output", "json", empty, dump)
 	if code != 1 || errOut != "" || strings.Contains(out, `"skipped"`) {
