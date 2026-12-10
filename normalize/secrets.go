@@ -117,13 +117,26 @@ func redactSecretField(obj map[string]any, field string) {
 	}
 }
 
+// secretCopyAnnotations hold a full copy of the object, Secret values
+// included, written by apply tools.
+var secretCopyAnnotations = []string{
+	lastAppliedAnnotation,             // kubectl apply
+	"objectset.rio.cattle.io/applied", // Fleet, Rancher (Wrangler apply)
+	"kapp.k14s.io/original",           // kapp
+}
+
 func redactSecretAnnotations(obj map[string]any) {
 	metadata, ok := obj[fieldMetadata].(map[string]any)
 	if !ok {
 		return
 	}
 
-	if annotations, ok := metadata["annotations"].(map[string]any); ok {
-		delete(annotations, lastAppliedAnnotation)
+	annotations, ok := metadata["annotations"].(map[string]any)
+	if !ok {
+		return
+	}
+
+	for _, key := range secretCopyAnnotations {
+		delete(annotations, key)
 	}
 }

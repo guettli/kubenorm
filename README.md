@@ -354,7 +354,13 @@ helm template ./chart | kubenorm norm - --set-label team=platform -o zz_rendered
 
 Secret values are kept as they are (the files are your own input). Use
 `--redact-secrets` to replace them with a marker, or `--secrets-as-stringdata`
-to decode `data` into readable `stringData`. Values that are not printable
+to decode `data` into readable `stringData`. `--redact-secrets` also removes
+the annotations of Secrets that hold a copy of the values, whatever the
+config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
+`objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
+(kapp). Only Secrets are redacted: Helm release history in ConfigMaps
+(`HELM_DRIVER=configmap`) contains the rendered Secrets and stays as it is.
+`explain` shows the removed values as `(hidden)`. Values that are not printable
 text (binary data, control characters other than newline, tab and carriage
 return, or invisible characters like a non-breaking space, zero-width joiner or
 BOM) stay base64-encoded in `data`. Existing `stringData` is folded in first,
@@ -508,12 +514,13 @@ Skipped resources                          old  new
   --skip-owned: has ownerReference
     RoleBinding.rbac.authorization.k8s.io   12    0
   skipResources[3] in common config
-    Pod                                      85    0
+    Pod                                     85    0
 ```
 
 The JSON output has the same counts in `skipped` (left out if nothing was
 skipped): `[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`. Like
 `managedBy`, the `reason` texts are for humans and may change.
+`--no-skip-summary` hides the summary on stderr; `skipped` stays in the JSON.
 
 For colors, write both sides with `norm -o` and use git:
 `git diff --no-index old/ new/`.

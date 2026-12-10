@@ -122,7 +122,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.BoolVarP(&f.skipOwned, "skip-owned", "O", false, "Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates")
 	fl.StringArrayVar(&f.keepFields, "keep-field", nil, "Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\\.com/build'; repeatable)")
 	fl.BoolVar(&f.keepManagedFields, "keep-managed-fields", false, "Keep metadata.managedFields")
-	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker)
+	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker+" and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)")
 	fl.BoolVar(&f.secretsAsStringData, "secrets-as-stringdata", false, "Convert base64 Secret data to stringData")
 	fl.StringVar(&f.addNamespaceIfMissing, "add-namespace-if-missing", "", "Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)")
 	fl.StringVar(&f.overwriteNamespace, "overwrite-namespace", "", "Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces")
@@ -658,9 +658,8 @@ func diffLabel(input string) string {
 
 func buildDiffCmd() *cobra.Command {
 	var (
-		flags  normFlags
-		full   bool
-		output string
+		flags normFlags
+		out   diffOutput
 	)
 
 	cmd := &cobra.Command{
@@ -695,7 +694,8 @@ and number of changed lines, and a total.
 
 If filters dropped resources (skip rules of the config, --skip-owned,
 --namespaces, --kind, ...), a summary on stderr counts them per reason and
-kind, separately for the old and the new side.
+kind, separately for the old and the new side. --no-skip-summary hides it
+(the "skipped" field of --output json stays).
 
 Exits 1 if there are differences.
 
@@ -704,13 +704,14 @@ Examples:
   helm template ./chart | kubenorm diff deployed-dump/ -`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDiff(cmd, &flags, args[0], args[1], full, output)
+			return runDiff(cmd, &flags, args[0], args[1], out)
 		},
 	}
 
 	flags.register(cmd)
-	cmd.Flags().StringVar(&output, "output", outputText, "Output format: text (unified diff), stat (summary per resource) or json (for scripts: {\"version\": 1, \"resources\": [...]} with one entry per differing resource)")
-	cmd.Flags().BoolVar(&full, "full", false, "Show the whole content of resources that exist on one side only, as a diff from or to /dev/null (git apply compatible output)")
+	cmd.Flags().StringVar(&out.format, "output", outputText, "Output format: text (unified diff), stat (summary per resource) or json (for scripts: {\"version\": 1, \"resources\": [...]} with one entry per differing resource)")
+	cmd.Flags().BoolVar(&out.noSkipSummary, "no-skip-summary", false, "Do not write the summary of skipped resources to stderr")
+	cmd.Flags().BoolVar(&out.full, "full", false, "Show the whole content of resources that exist on one side only, as a diff from or to /dev/null (git apply compatible output)")
 
 	return cmd
 }
@@ -740,13 +741,20 @@ func checkDiffOutput(output string, full bool) error {
 	return nil
 }
 
+// diffOutput holds the output flags of kubenorm diff.
+type diffOutput struct {
+	format        string // --output
+	full          bool
+	noSkipSummary bool
+}
+
 // runDiff implements "kubenorm diff".
-func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full bool, output string) error {
+func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out diffOutput) error {
 	if oldPath == normalize.StdinPath && newPath == normalize.StdinPath {
 		return errors.New("only one side can be read from stdin")
 	}
 
-	err := checkDiffOutput(output, full)
+	err := checkDiffOutput(out.format, out.full)
 	if err != nil {
 		return err
 	}
@@ -775,7 +783,7 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 
 	var headers *fileHeaders
 
-	if full {
+	if out.full {
 		// a/ and b/ like git: -p1 strips them, whatever the arguments are.
 		labels = prefixLabels("a", "b")
 		// The header comments of norm -o files are part of the patch, so
@@ -783,9 +791,9 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 		headers = &fileHeaders{old: oldSide.headerFunc(oldPath), new: newSide.headerFunc(newPath)}
 	}
 
-	diffs := compareRendered(oldSide.rendered, newSide.rendered, labels, full, headers)
+	diffs := compareRendered(oldSide.rendered, newSide.rendered, labels, out.full, headers)
 
-	err = writeDiffOutput(cmd, output, diffs, oldSide, newSide)
+	err = writeDiffOutput(cmd, out, diffs, oldSide, newSide)
 	if err != nil {
 		return err
 	}
@@ -800,14 +808,14 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, full
 // writeDiffOutput writes the differences in the format of --output to
 // stdout and the summary of skipped resources to stderr, so stdout stays a
 // patch (--full), a stat or JSON.
-func writeDiffOutput(cmd *cobra.Command, output string, diffs []resourceDiff, oldSide, newSide diffSide) error {
+func writeDiffOutput(cmd *cobra.Command, out diffOutput, diffs []resourceDiff, oldSide, newSide diffSide) error {
 	skips := normalize.NewSkipCounts("old", "new")
 	skips.AddSkipped(0, oldSide.skipped)
 	skips.AddSkipped(1, newSide.skipped)
 
 	var err error
 
-	switch output {
+	switch out.format {
 	case outputJSON:
 		err = writeDiffJSON(cmd.OutOrStdout(), diffs, oldSide, newSide, skips)
 	case outputStat:
@@ -816,7 +824,7 @@ func writeDiffOutput(cmd *cobra.Command, output string, diffs []resourceDiff, ol
 		err = writeDiffText(cmd.OutOrStdout(), diffs, oldSide, newSide)
 	}
 
-	if err != nil {
+	if err != nil || out.noSkipSummary {
 		return err
 	}
 

@@ -244,3 +244,95 @@ func TestSkipCounts(t *testing.T) {
 		t.Fatalf("expected no output without skips, got %q, %v", b.String(), err)
 	}
 }
+
+func TestSkipCountsUncounted(t *testing.T) {
+	t.Parallel()
+
+	skip := Skip{Reason: "--kind: kind not selected"}
+	pod := nsTestItem("Pod", "a", "p")
+
+	counts := NewSkipCounts("old", "new")
+	counts.Add(0, skip, pod)
+	counts.Add(0, skip, pod)
+	counts.MarkUncounted(1, skip, pod)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without a note, only the "-".
+	want := "Skipped resources  old  new\n" +
+		"  --kind: kind not selected\n" +
+		"    Pod              2    -\n"
+	if got := b.String(); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	counts.SetUncountedNote("not listed")
+	b.Reset()
+
+	err = counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := b.String(); got != want+"  -: not listed\n" {
+		t.Fatalf("expected the note, got:\n%s", got)
+	}
+
+	rows := counts.Rows()
+	if len(rows) != 1 || rows[0].Uncounted[0] || !rows[0].Uncounted[1] || rows[0].Counts[0] != 2 {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+
+	// Marking alone creates the row.
+	only := NewSkipCounts("old", "new")
+	only.MarkUncounted(0, skip, pod)
+
+	if rows := only.Rows(); len(rows) != 1 || !rows[0].Uncounted[0] || rows[0].Counts[1] != 0 {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+}
+
+func TestSkipCountsUncountedHidesCount(t *testing.T) {
+	t.Parallel()
+
+	skip := Skip{Reason: "r"}
+	pod := nsTestItem("Pod", "a", "p")
+
+	counts := NewSkipCounts("old", "new")
+	counts.SetUncountedNote("note")
+	counts.Add(1, skip, pod)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A note without unknown counts is not written.
+	if strings.Contains(b.String(), "note") {
+		t.Fatalf("unexpected note:\n%s", b.String())
+	}
+
+	// Marking a counted column hides the count; Rows keeps it.
+	counts.MarkUncounted(1, skip, pod)
+	b.Reset()
+
+	err = counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(b.String(), "    Pod              0    -\n") || !strings.HasSuffix(b.String(), "  -: note\n") {
+		t.Fatalf("expected the count hidden:\n%s", b.String())
+	}
+
+	if rows := counts.Rows(); rows[0].Counts[1] != 1 || !rows[0].Uncounted[1] {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+}

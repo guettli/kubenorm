@@ -11,7 +11,8 @@ import (
 type Change struct {
 	// Path is the field, e.g. spec.template.spec.containers[0].image.
 	Path string
-	// Old and New are nil if the field was added or removed.
+	// Old and New are nil if the field was added or removed. Old is
+	// "(hidden)" for values removed by --redact-secrets.
 	Old, New any
 	// Reason names the rule or option that made the change.
 	Reason string
@@ -55,6 +56,27 @@ func (t *tracer) step(obj map[string]any, reason string, fn func()) {
 
 	diffValues(before, obj, "", reason, &changes)
 	t.changes = append(t.changes, changes...)
+}
+
+// hiddenValue replaces old values that Explain must not print.
+const hiddenValue = "(hidden)"
+
+// stepRedacted is step for changes that hide data: the old values are not
+// recorded, so Explain does not print what was hidden.
+func (t *tracer) stepRedacted(obj map[string]any, reason string, fn func()) {
+	if t == nil {
+		fn()
+		return
+	}
+
+	start := len(t.changes)
+	t.step(obj, reason, fn)
+
+	for i := start; i < len(t.changes); i++ {
+		if t.changes[i].Old != nil {
+			t.changes[i].Old = hiddenValue
+		}
+	}
 }
 
 func deepCopy(v any) any {

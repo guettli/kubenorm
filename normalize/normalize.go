@@ -66,7 +66,10 @@ type Options struct {
 	KeepManagedFields bool
 
 	// RedactSecrets replaces values of core/v1 Secrets with RedactionMarker
-	// and drops the last-applied-configuration annotation of Secrets.
+	// and drops the annotations of Secrets that hold a copy of the values:
+	// kubectl.kubernetes.io/last-applied-configuration,
+	// objectset.rio.cattle.io/applied (Fleet, Rancher) and
+	// kapp.k14s.io/original. This does not depend on the config.
 	RedactSecrets bool
 
 	// SecretsAsStringData converts base64 Secret data into stringData.
@@ -180,7 +183,7 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	}
 
 	if o.RedactSecrets {
-		t.step(obj, "--redact-secrets", func() { redactSecretValues(obj) })
+		t.stepRedacted(obj, "--redact-secrets", func() { redactSecretValues(obj) })
 	}
 
 	if o.SecretsAsStringData {

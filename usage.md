@@ -218,7 +218,8 @@ and number of changed lines, and a total.
 
 If filters dropped resources (skip rules of the config, --skip-owned,
 --namespaces, --kind, ...), a summary on stderr counts them per reason and
-kind, separately for the old and the new side.
+kind, separately for the old and the new side. --no-skip-summary hides it
+(the "skipped" field of --output json stays).
 
 Exits 1 if there are differences.
 
@@ -246,9 +247,10 @@ kubenorm diff <old> <new> [flags]
   -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
+      --no-skip-summary                   Do not write the summary of skipped resources to stderr
       --output string                     Output format: text (unified diff), stat (summary per resource) or json (for scripts: {"version": 1, "resources": [...]} with one entry per differing resource) (default "text")
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -287,7 +289,7 @@ kubenorm explain <file|dir|->... [flags]
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -361,7 +363,7 @@ kubenorm norm <file|dir|->... [flags]
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value

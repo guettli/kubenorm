@@ -360,6 +360,22 @@ func TestNorm_SecretsNotRedactedByDefault(t *testing.T) {
 		t.Fatalf("expected secret value to be redacted:\n%s", out)
 	}
 
+	// explain does not print the values it redacts.
+	annotated := strings.Replace(secret, "  namespace: n\n", "  namespace: n\n  annotations:\n    kapp.k14s.io/original: '{\"data\":{\"pw\":\"c2VjcmV0\"}}'\n", 1)
+
+	_, out, _ = runCLI(t, annotated, "explain", "-", "--redact-secrets")
+	if strings.Contains(out, "c2VjcmV0") || !strings.Contains(out, "kapp.k14s.io/original") {
+		t.Fatalf("expected explain to hide the redacted values:\n%s", out)
+	}
+
+	// Items of a typed list without kind (raw API output) are redacted too.
+	rawList := "apiVersion: v1\nkind: SecretList\nitems:\n- metadata:\n    name: s\n    namespace: n\n  data:\n    pw: c2VjcmV0\n"
+
+	_, out, _ = runCLI(t, rawList, "norm", "-", "--redact-secrets")
+	if strings.Contains(out, "c2VjcmV0") || !strings.Contains(out, "kind: Secret\n") {
+		t.Fatalf("expected the list item to be a redacted Secret:\n%s", out)
+	}
+
 	_, out, _ = runCLI(t, secret, "norm", "-", "--secrets-as-stringdata")
 	if !strings.Contains(out, "pw: secret") {
 		t.Fatalf("expected stringData:\n%s", out)
@@ -1064,6 +1080,12 @@ roleRef:
     }
   ]`) {
 		t.Fatalf("expected the skipped counts of the new side, got %d:\n%s\n%s", code, out, errOut)
+	}
+
+	// --no-skip-summary hides the summary on stderr; JSON keeps "skipped".
+	code, out, errOut = runCLI(t, "", "diff", "--skip-owned", "--no-skip-summary", "--output", "json", empty, dump)
+	if code != 0 || errOut != "" || !strings.Contains(out, `"skipped"`) {
+		t.Fatalf("expected no summary but the JSON counts, got %d:\n%s\n%s", code, out, errOut)
 	}
 
 	// Nothing skipped: no summary, no "skipped" in JSON.

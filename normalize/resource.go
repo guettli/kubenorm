@@ -106,6 +106,7 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 		if items, ok := m["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(m["kind"]), "List") {
 			for _, item := range items {
 				if obj, ok := item.(map[string]any); ok {
+					setItemTypeFromList(obj, m)
 					docs = append(docs, obj)
 				}
 			}
@@ -121,6 +122,29 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 	}
 
 	return resources, nil
+}
+
+// setItemTypeFromList sets kind and apiVersion of an item of a typed list
+// (e.g. SecretList from the raw API) that has neither, like the decoder of
+// kubectl. A generic List has no type to take.
+func setItemTypeFromList(item, list map[string]any) {
+	listKind, _ := list["kind"].(string)
+	if listKind == "List" {
+		return
+	}
+
+	kind, _ := item["kind"].(string)
+	apiVersion, _ := item["apiVersion"].(string)
+
+	if kind != "" || apiVersion != "" {
+		return
+	}
+
+	item["kind"] = strings.TrimSuffix(listKind, "List")
+
+	if listAPIVersion, ok := list["apiVersion"].(string); ok {
+		item["apiVersion"] = listAPIVersion
+	}
 }
 
 // splitDocuments decodes every non-empty document into a map.
