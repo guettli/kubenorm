@@ -49,6 +49,9 @@ type Options struct {
 	// Kinds restricts output to kinds matching one of these globs (empty = all).
 	Kinds []string
 
+	// ExcludeKinds drops kinds matching one of these globs.
+	ExcludeKinds []string
+
 	// NameRegex restricts output to resources whose name matches (nil = all).
 	NameRegex *regexp.Regexp
 
@@ -156,7 +159,7 @@ func identityOf(item *unstructured.Unstructured, isNamespaced bool) objectIdenti
 // Unlike Process, it handles a single object and skips everything that needs
 // the other resources or decides about keeping one: no namespace options
 // (AddNamespaceIfMissing, OverwriteNamespace), no filters (skip rules,
-// excludeNamespaces, Namespaces, Kinds, NameRegex, SkipOwned; see Include)
+// excludeNamespaces, Namespaces, Kinds, ExcludeKinds, NameRegex, SkipOwned; see Include)
 // and no rules from CRDs in the input (quantities, defaults; use WithCRDs).
 // Use Process for files and streams of resources; use Include and Normalize
 // for objects streamed one by one, for example from an api-server.

@@ -119,6 +119,8 @@ version or the APIs of your cluster, and `lookup` returns nothing:
 - Pass `--api-versions monitoring.coreos.com/v1` (repeatable) to helm if a
   chart checks `.Capabilities.APIVersions`. Without it, such a chart silently
   leaves out its `ServiceMonitor`, although your cluster has the CRD.
+  `kubenorm api-versions` lists them from your rendered CRDs, see
+  [Split the render by component](#split-the-render-by-component).
 - If a chart uses `lookup` (for example to reuse an existing Secret), set the
   value in your values file instead.
 
@@ -227,6 +229,65 @@ a Deployment goes up once, but the Pod template is unchanged, so no Pods are
 restarted. Flux (server-side apply) leaves fields set by Helm, like the
 `app.kubernetes.io/managed-by: Helm` label, on the objects; they are harmless.
 
+### Split the render by component
+
+One `render.sh` for a big cluster gets slow, and every change renders
+everything. Split it by component (usually one chart, kustomization or
+directory of plain manifests), not by namespace: a chart writes into its
+namespace and creates cluster-scoped resources, and several charts share a
+namespace like `monitoring`. Every component gets its own directory, and its
+own `--clean-out-dir`, so components render independently and in parallel,
+and the diff still shows deleted resources:
+
+```text
+zz_rendered/
+  crds/            every CustomResourceDefinition of the cluster
+  cert-manager/
+  monitoring-vmagent/
+```
+
+Two things need the CRDs of the whole cluster, not only those of the
+component: `helm template --api-versions` and kubenorm (scope, quantity
+fields and schema defaults of custom resources). So the CRDs are a
+component of their own, rendered first, and every other component reads
+them from `zz_rendered/crds`:
+
+```bash
+# crds: the CustomResourceDefinitions of all charts, with the values of the
+# components (values/cert-manager.yaml sets crds.enabled: true). Charts with
+# CRDs in crds/ need --include-crds.
+{
+  helm template cert-manager cert-manager --repo https://charts.jetstack.io \
+    --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml
+  helm template traefik traefik --repo https://traefik.github.io/charts \
+    --version 39.0.7 --namespace kube-system --include-crds -f values/traefik.yaml
+} | kubenorm norm - --kind CustomResourceDefinition --clean-out-dir -o zz_rendered/crds
+
+# Every other component, in any order or in parallel. Assign first: set -e
+# does not stop at a failed $(...) inside the arguments of helm.
+api_versions=$(kubenorm api-versions zz_rendered/crds)
+helm template vmagent victoria-metrics-agent --repo https://victoriametrics.github.io/helm-charts \
+  --version 0.51.0 --namespace monitoring -f values/vmagent.yaml --api-versions "$api_versions" |
+  kubenorm norm - --crds zz_rendered/crds --exclude-kinds CustomResourceDefinition \
+    --add-namespace-if-missing monitoring --clean-out-dir -o zz_rendered/monitoring-vmagent
+```
+
+`zz_rendered/crds` is committed, so a component can be rendered alone
+without rendering the CRDs first. A changed CRD can change other components:
+kubenorm removes the schema defaults of a CRD from its custom resources. So
+render everything after a CRD change, and always in CI.
+
+`norm` fails if one call reads the same resource twice. Separate calls do
+not see each other, so check the directories that are applied to one
+cluster together:
+
+```terminal
+kubenorm duplicates zz_rendered
+```
+
+It lists every resource that is defined more than once, with its files, and
+exits 1.
+
 ## `kubenorm norm`
 
 Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
@@ -249,8 +310,8 @@ kubenorm norm ./k8s/plain --check
 `--check` ignores comments, key order, file layout and empty
 `labels`/`annotations` maps: it only fails if normalization would change the
 content or drop a resource (for example a Pod, which the common config
-skips). Resources outside `--namespaces`, `--kind` or `--name-regex` are not
-checked.
+skips). Resources outside `--namespaces`, `--kind`, `--exclude-kinds` or
+`--name-regex` are not checked.
 
 ### Helm and kustomize
 
@@ -506,7 +567,7 @@ Like the text format, the stat format may change between releases.
 If filters dropped resources, a summary on stderr counts them per reason and
 kind, for the old and the new side. Reasons are the skip rules of the
 config, `--skip-name-glob`, `--skip-owned`, `--namespaces`, `--kind`,
-`--name-regex`, `excludeNamespaces` and SOPS-encrypted files (kind
+`--exclude-kinds`, `--name-regex`, `excludeNamespaces` and SOPS-encrypted files (kind
 `(encrypted)`); `kubenorm explain` names them per resource:
 
 ```text
@@ -691,14 +752,16 @@ This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
-Exit codes: 0 ok, 1 differences found (diff, norm --check), 2 error.
+Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 
 Usage:
   kubenorm [command]
 
 Available Commands:
+  api-versions       List the API versions served by CRDs, for helm template --api-versions
   completion         Generate the autocompletion script for the specified shell
   diff               Normalize both sides and show a unified diff
+  duplicates         Find resources that are defined more than once
   explain            Show which rule changes or drops what
   help               Help about any command
   norm               Normalize YAML manifests
