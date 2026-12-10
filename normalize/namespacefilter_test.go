@@ -244,3 +244,55 @@ func TestSkipCounts(t *testing.T) {
 		t.Fatalf("expected no output without skips, got %q, %v", b.String(), err)
 	}
 }
+
+func TestSkipCountsUncounted(t *testing.T) {
+	t.Parallel()
+
+	skip := Skip{Reason: "--kind: kind not selected"}
+	pod := nsTestItem("Pod", "a", "p")
+
+	counts := NewSkipCounts("old", "new")
+	counts.Add(0, skip, pod)
+	counts.Add(0, skip, pod)
+	counts.MarkUncounted(1, skip, pod)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without a note, only the "-".
+	want := "Skipped resources  old  new\n" +
+		"  --kind: kind not selected\n" +
+		"    Pod              2    -\n"
+	if got := b.String(); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	counts.SetUncountedNote("not listed")
+	b.Reset()
+
+	err = counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := b.String(); got != want+"  -: not listed\n" {
+		t.Fatalf("expected the note, got:\n%s", got)
+	}
+
+	rows := counts.Rows()
+	if len(rows) != 1 || rows[0].Uncounted[0] || !rows[0].Uncounted[1] || rows[0].Counts[0] != 2 {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+
+	// Marking alone creates the row.
+	only := NewSkipCounts("old", "new")
+	only.MarkUncounted(0, skip, pod)
+
+	if rows := only.Rows(); len(rows) != 1 || !rows[0].Uncounted[0] || rows[0].Counts[1] != 0 {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+}
