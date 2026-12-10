@@ -183,7 +183,7 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	}
 
 	if o.RedactSecrets {
-		t.step(obj, "--redact-secrets", func() { redactSecretValues(obj) })
+		t.stepRedacted(obj, "--redact-secrets", func() { redactSecretValues(obj) })
 	}
 
 	if o.SecretsAsStringData {

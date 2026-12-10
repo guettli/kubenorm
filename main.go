@@ -741,7 +741,6 @@ func checkDiffOutput(output string, full bool) error {
 	return nil
 }
 
-// runDiff implements "kubenorm diff".
 // diffOutput holds the output flags of kubenorm diff.
 type diffOutput struct {
 	format        string // --output
@@ -749,6 +748,7 @@ type diffOutput struct {
 	noSkipSummary bool
 }
 
+// runDiff implements "kubenorm diff".
 func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out diffOutput) error {
 	if oldPath == normalize.StdinPath && newPath == normalize.StdinPath {
 		return errors.New("only one side can be read from stdin")
