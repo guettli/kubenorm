@@ -11,7 +11,8 @@ import (
 type Change struct {
 	// Path is the field, e.g. spec.template.spec.containers[0].image.
 	Path string
-	// Old and New are nil if the field was added or removed.
+	// Old and New are nil if the field was added or removed. Old is
+	// "(hidden)" for values removed by --redact-secrets.
 	Old, New any
 	// Reason names the rule or option that made the change.
 	Reason string

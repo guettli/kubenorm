@@ -359,7 +359,8 @@ the annotations of Secrets that hold a copy of the values, whatever the
 config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
 `objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
 (kapp). Only Secrets are redacted: Helm release history in ConfigMaps
-(`HELM_DRIVER=configmap`) contains the rendered Secrets and stays as it is. Values that are not printable
+(`HELM_DRIVER=configmap`) contains the rendered Secrets and stays as it is.
+`explain` shows the removed values as `(hidden)`. Values that are not printable
 text (binary data, control characters other than newline, tab and carriage
 return, or invisible characters like a non-breaking space, zero-width joiner or
 BOM) stay base64-encoded in `data`. Existing `stringData` is folded in first,

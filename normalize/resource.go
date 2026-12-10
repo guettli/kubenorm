@@ -125,22 +125,25 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 }
 
 // setItemTypeFromList sets kind and apiVersion of an item of a typed list
-// (e.g. SecretList from the raw API) that has none, like kubectl does. A
-// generic List has no type to take.
+// (e.g. SecretList from the raw API) that has neither, like the decoder of
+// kubectl. A generic List has no type to take.
 func setItemTypeFromList(item, list map[string]any) {
 	listKind, _ := list["kind"].(string)
 	if listKind == "List" {
 		return
 	}
 
-	if kind, _ := item["kind"].(string); kind == "" {
-		item["kind"] = strings.TrimSuffix(listKind, "List")
+	kind, _ := item["kind"].(string)
+	apiVersion, _ := item["apiVersion"].(string)
+
+	if kind != "" || apiVersion != "" {
+		return
 	}
 
-	if apiVersion, _ := item["apiVersion"].(string); apiVersion == "" {
-		if listAPIVersion, ok := list["apiVersion"].(string); ok {
-			item["apiVersion"] = listAPIVersion
-		}
+	item["kind"] = strings.TrimSuffix(listKind, "List")
+
+	if listAPIVersion, ok := list["apiVersion"].(string); ok {
+		item["apiVersion"] = listAPIVersion
 	}
 }
 

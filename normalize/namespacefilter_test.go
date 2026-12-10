@@ -296,3 +296,43 @@ func TestSkipCountsUncounted(t *testing.T) {
 		t.Fatalf("unexpected rows %+v", rows)
 	}
 }
+
+func TestSkipCountsUncountedHidesCount(t *testing.T) {
+	t.Parallel()
+
+	skip := Skip{Reason: "r"}
+	pod := nsTestItem("Pod", "a", "p")
+
+	counts := NewSkipCounts("old", "new")
+	counts.SetUncountedNote("note")
+	counts.Add(1, skip, pod)
+
+	var b strings.Builder
+
+	err := counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A note without unknown counts is not written.
+	if strings.Contains(b.String(), "note") {
+		t.Fatalf("unexpected note:\n%s", b.String())
+	}
+
+	// Marking a counted column hides the count; Rows keeps it.
+	counts.MarkUncounted(1, skip, pod)
+	b.Reset()
+
+	err = counts.WriteSummary(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(b.String(), "    Pod              0    -\n") || !strings.HasSuffix(b.String(), "  -: note\n") {
+		t.Fatalf("expected the count hidden:\n%s", b.String())
+	}
+
+	if rows := counts.Rows(); rows[0].Counts[1] != 1 || !rows[0].Uncounted[1] {
+		t.Fatalf("unexpected rows %+v", rows)
+	}
+}

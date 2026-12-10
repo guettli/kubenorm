@@ -41,7 +41,8 @@ type SkipCount struct {
 	// Counts has one entry per column of NewSkipCounts.
 	Counts []int
 	// Uncounted has one entry per column: true if the count of the column
-	// is not known (see MarkUncounted); Counts has 0 then.
+	// is not known (see MarkUncounted). WriteSummary then prints "-"
+	// instead of the count in Counts.
 	Uncounted []bool
 }
 
