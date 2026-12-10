@@ -12,13 +12,14 @@ This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
-Exit codes: 0 ok, 1 differences found (diff, norm --check), 2 error.
+Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 
 ```text
 kubenorm [command] [global flags] [command flags]
 ```
 
 ### Commands
+- [kubenorm api-versions](#kubenorm-api-versions)
 - [kubenorm completion](#kubenorm-completion)
 - [kubenorm completion bash](#kubenorm-completion-bash)
 - [kubenorm completion fish](#kubenorm-completion-fish)
@@ -26,6 +27,7 @@ kubenorm [command] [global flags] [command flags]
 - [kubenorm completion powershell](#kubenorm-completion-powershell)
 - [kubenorm completion zsh](#kubenorm-completion-zsh)
 - [kubenorm diff](#kubenorm-diff)
+- [kubenorm duplicates](#kubenorm-duplicates)
 - [kubenorm explain](#kubenorm-explain)
 - [kubenorm help](#kubenorm-help)
 - [kubenorm norm](#kubenorm-norm)
@@ -34,6 +36,36 @@ kubenorm [command] [global flags] [command flags]
 
 
 # Commands
+
+## `kubenorm api-versions`
+
+Read CustomResourceDefinitions from files, directories (recursive) and stdin
+("-") and print every API version they serve, as "group/version" and
+"group/version/Kind", sorted and comma-separated, the format of
+helm template --api-versions. Other resources are ignored.
+
+"helm template" does not talk to a cluster, so a chart that checks
+.Capabilities.APIVersions (for example to render a ServiceMonitor only if
+the CRD exists) silently leaves out resources. Render the CRDs of the
+cluster first, then pass their API versions to every other chart. This
+works without a cluster and lets you render the charts in parallel.
+
+Examples:
+  api_versions=$(kubenorm api-versions zz_rendered/crds)
+  helm template my-chart --api-versions "$api_versions"
+
+  kubenorm api-versions zz_rendered/crds --separator ' ' | tr ' ' '\n'
+
+```text
+kubenorm api-versions <file|dir|->... [flags]
+```
+
+### Command Flags
+
+```text
+  -h, --help               help for api-versions
+      --separator string   Separator between the versions (default ",")
+```
 
 ## `kubenorm completion`
 
@@ -237,6 +269,7 @@ kubenorm diff <old> <new> [flags]
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
+      --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --full                              Show the whole content of resources that exist on one side only, as a diff from or to /dev/null (git apply compatible output)
   -h, --help                              help for diff
@@ -259,6 +292,34 @@ kubenorm diff <old> <new> [flags]
   -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
 ```
 
+## `kubenorm duplicates`
+
+Read manifests from files, directories (recursive) and stdin ("-") and list
+every resource that is defined more than once, with the files that define
+it. Exit 1 if there is a duplicate. The resources are not normalized. A
+resource is identified by group, kind, namespace and name, like in the
+api-server: the same resource in two API versions is a duplicate, and the
+namespace of a cluster-scoped resource does not count.
+
+"norm" rejects a duplicate within one call. If you render each component
+into its own directory, with its own "norm --clean-out-dir", nothing checks
+across the directories. Two components that render the same resource would
+fight over it in the cluster. Run "duplicates" on the directories that are
+applied to one cluster together.
+
+Example:
+  kubenorm duplicates zz_rendered
+
+```text
+kubenorm duplicates <file|dir|->... [flags]
+```
+
+### Command Flags
+
+```text
+  -h, --help   help for duplicates
+```
+
 ## `kubenorm explain`
 
 Normalize like "norm" and print, for every resource, each change and the
@@ -279,6 +340,7 @@ kubenorm explain <file|dir|->... [flags]
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
+      --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
   -h, --help                              help for explain
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
@@ -352,6 +414,7 @@ kubenorm norm <file|dir|->... [flags]
       --comment string                    Additional comment line at the top of each output file
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
+      --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
   -h, --help                              help for norm
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)

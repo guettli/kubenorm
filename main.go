@@ -70,7 +70,7 @@ This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
-Exit codes: 0 ok, 1 differences found (diff, norm --check), 2 error.`,
+Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -79,7 +79,7 @@ Exit codes: 0 ok, 1 differences found (diff, norm --check), 2 error.`,
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildShowCommonConfigCmd(), buildVersionCmd(), buildGendocsCmd())
+	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildAPIVersionsCmd(), buildDuplicatesCmd(), buildShowCommonConfigCmd(), buildVersionCmd(), buildGendocsCmd())
 
 	return root
 }
@@ -90,6 +90,7 @@ type normFlags struct {
 	noCommonConfig        bool
 	namespacesCSV         string
 	kindsCSV              string
+	excludeKindsCSV       string
 	nameRegex             string
 	skipNameGlob          string
 	keepFields            []string
@@ -116,6 +117,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.BoolVar(&f.noCommonConfig, "no-common-config", false, "Do not apply the embedded common config (see show-common-config)")
 	fl.StringVarP(&f.namespacesCSV, "namespaces", "n", "", "Only keep resources in these namespaces (names or globs, comma-separated; "+normalize.ClusterNamespace+" selects cluster-scoped resources and Namespace objects)")
 	fl.StringVar(&f.kindsCSV, "kind", "", "Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')")
+	fl.StringVar(&f.excludeKindsCSV, "exclude-kinds", "", "Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')")
 	fl.StringVarP(&f.nameRegex, "name-regex", "x", "", "Only keep resources whose metadata.name matches this regex")
 	fl.StringVar(&f.skipNameGlob, "skip-name-glob", "", "Drop resources whose metadata.name matches this anchored glob")
 	fl.StringVar(&f.excludeNamespacesCSV, "exclude-namespaces", "", "Drop these namespaces (globs, comma-separated): the Namespace object and everything inside")
@@ -274,17 +276,23 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 		return nil, fmt.Errorf("--kind: %w", err)
 	}
 
+	excludeKinds, err := normalize.ParseKindsCSV(f.excludeKindsCSV)
+	if err != nil {
+		return nil, fmt.Errorf("--exclude-kinds: %w", err)
+	}
+
 	nameRegex, err := normalize.ParseNameRegex(f.nameRegex)
 	if err != nil {
 		return nil, fmt.Errorf("--name-regex: %w", err)
 	}
 
 	return &normalize.Options{
-		Config:     cfg,
-		Namespaces: namespaces,
-		Kinds:      kinds,
-		NameRegex:  nameRegex,
-		SkipOwned:  f.skipOwned,
+		Config:       cfg,
+		Namespaces:   namespaces,
+		Kinds:        kinds,
+		ExcludeKinds: excludeKinds,
+		NameRegex:    nameRegex,
+		SkipOwned:    f.skipOwned,
 	}, nil
 }
 

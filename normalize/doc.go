@@ -35,7 +35,10 @@
 //   - common-config.yaml: the embedded common config.
 //   - normalize.go: Options and the per-resource normalization.
 //   - fields.go: field paths with globs, removing fields.
-//   - filter.go: skip rules, --kind, --name-regex, --namespaces, SkipOwned.
+//   - filter.go: skip rules, --kind, --exclude-kinds, --name-regex,
+//     --namespaces, SkipOwned.
+//   - apiversions.go: the API versions served by CRDs, for helm.
+//   - duplicates.go: resources defined more than once.
 //   - namespace.go: scope of kinds (built-in, CRDs, config) and namespace
 //     handling, including references to namespaces in other objects.
 //   - quantity.go: canonical quantities (1000m becomes "1").

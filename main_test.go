@@ -1094,3 +1094,38 @@ roleRef:
 		t.Fatalf("expected no skipped counts, got %d:\n%s\n%s", code, out, errOut)
 	}
 }
+
+// The split render of the README: the CRDs go into their own directory,
+// every other component excludes them and reads them with --crds.
+func TestNorm_ExcludeKinds(t *testing.T) {
+	t.Parallel()
+
+	in := widgetCRDYAML + "---\napiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: w\n  namespace: demo\n"
+
+	code, out, errOut := runCLI(t, in, "norm", "-", "--exclude-kinds", "CustomResource*")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	if strings.Contains(out, "CustomResourceDefinition") || !strings.Contains(out, "\nkind: Widget\n") {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+
+	code, out, errOut = runCLI(t, in, "norm", "-", "--kind", "CustomResourceDefinition")
+	if code != 0 || strings.Contains(out, "\nkind: Widget\n") || !strings.Contains(out, "CustomResourceDefinition") {
+		t.Fatalf("exit %d: %s\n%s", code, errOut, out)
+	}
+}
+
+// An excluded CRD still tells the scope of its custom resources.
+func TestNorm_ExcludeKindsKeepsCRDScope(t *testing.T) {
+	t.Parallel()
+
+	crd := strings.Replace(widgetCRDYAML, "scope: Namespaced", "scope: Cluster", 1)
+	in := crd + "---\napiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: w\n"
+
+	code, out, errOut := runCLI(t, in, "norm", "-", "--exclude-kinds", "CustomResourceDefinition", "--add-namespace-if-missing", "demo")
+	if code != 0 || strings.Contains(out, "namespace: demo") || !strings.Contains(out, "\nkind: Widget\n") {
+		t.Fatalf("exit %d: %s\n%s", code, errOut, out)
+	}
+}
