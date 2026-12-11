@@ -28,6 +28,13 @@ const (
 	RenderedByAnnotation = "kubenorm.guettli.github.io/rendered-by"
 
 	fieldMetadata         = "metadata"
+	fieldAPIVersion       = "apiVersion"
+	fieldKind             = "kind"
+	fieldName             = "name"
+	fieldNamespace        = "namespace"
+	fieldGenerateName     = "generateName"
+	fieldLabels           = "labels"
+	fieldAnnotations      = "annotations"
 	kindSecret            = "Secret"
 	lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 )
