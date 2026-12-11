@@ -435,9 +435,10 @@ the same annotations of that object:
   `APIKEY`, `PASSPHRASE` or `API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY`,
   `SECRET_KEY` (`CATTLE_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`), not
   in another word (`TOKEN_FILE`, `SECRET_NAME`, `PASSWORD_MIN_LENGTH`).
-  References (`$(VAR)`, `${VAR}`), paths, booleans and numbers stay.
-- command line flags with such a name in any string: `--password=...`,
-  `--api-token=...`
+  camelCase names count too (`dbPassword`). References (`$(VAR)`, `${VAR}`),
+  paths, booleans and numbers stay: an all-digit password is not redacted.
+- command line flags with such a name in any string (`--password=...`,
+  `--clientSecret=...`), and as two arguments (`["--password", "..."]`)
 - credentials with an unmistakable format, in any string (a config file in a
   ConfigMap, the args of a container): private keys (PEM, PGP, and
   base64-encoded PEM like `client-key-data`; certificates stay), JWTs,

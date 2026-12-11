@@ -71,12 +71,17 @@ var credentialWordPairs = map[string]bool{
 	"AUTH_KEY": true, "MASTER_KEY": true, "ENCRYPTION_KEY": true, "SIGNING_KEY": true,
 }
 
-var nameSeparators = regexp.MustCompile(`[-_.]+`)
+var (
+	nameSeparators = regexp.MustCompile(`[-_.]+`)
+	camelCase      = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+)
 
 // isCredentialName reports whether a name (CATTLE_TOKEN, db-password,
-// apiKey is not split) ends in a word of a credential.
+// dbPassword, clientSecret) ends in a word of a credential.
 func isCredentialName(name string) bool {
-	words := nameSeparators.Split(strings.ToUpper(strings.Trim(name, "-_.")), -1)
+	name = camelCase.ReplaceAllString(strings.Trim(name, "-_."), "${1}_${2}")
+
+	words := nameSeparators.Split(strings.ToUpper(name), -1)
 	if len(words) == 0 {
 		return false
 	}
@@ -159,18 +164,24 @@ var credentialPatterns = []*regexp.Regexp{
 
 // urlPassword matches the password of a URL (scheme, user, password, @, host;
 // also with an empty user). The parts stop at
-// quotes and commas, so compact JSON is not read as one URL. A password
-// with an @ is matched up to its last @.
-var urlPassword = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@"',]*:)([^/\s"',]+)@`)
+// quotes and commas, so compact JSON is not read as one URL, and at ? and
+// #, so a query is not read as a password. A password with an @ is matched
+// up to its last @ before the host.
+var urlPassword = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@"',?#]*:)([^/\s"',?#]+)@`)
 
 // flagValue matches a command line flag with a credential name and its
-// value: --password=..., --api-token=....
-var flagValue = regexp.MustCompile(`(--?[A-Za-z][A-Za-z0-9_.-]*=)(\S+)`)
+// value: --password=..., --api-token=.... The value stops at quotes,
+// commas and brackets, so compact JSON is not read as one value.
+var flagValue = regexp.MustCompile(`(--?[A-Za-z][A-Za-z0-9_.-]*=)([^\s"',\]}]+)`)
+
+// credentialFlag matches a command line flag without a value, which can
+// take its value from the next argument: --password VALUE.
+var credentialFlag = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9_.-]*$`)
 
 // pemBase64 matches base64-encoded PEM ("-----BEGIN" is "LS0tLS1CRUdJTi"),
-// e.g. client-key-data in a kubeconfig. Only private keys are redacted:
-// certificates and CA bundles are public.
-var pemBase64 = regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]+`)
+// e.g. client-key-data in a kubeconfig, also wrapped over several lines.
+// Only private keys are redacted: certificates and CA bundles are public.
+var pemBase64 = regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]+(?:\r?\n[ \t]*[A-Za-z0-9+/=]+)*`)
 
 // redactCredentialStrings replaces credentials found by their format in
 // every string of obj. It reports whether it changed something.
@@ -194,6 +205,10 @@ func redactCredentialStrings(v any) bool {
 			}
 		}
 	case []any:
+		if redactFlagArgs(typed) {
+			changed = true
+		}
+
 		for i, val := range typed {
 			if s, ok := val.(string); ok {
 				if r := redactString(s); r != s {
@@ -213,6 +228,47 @@ func redactCredentialStrings(v any) bool {
 	return changed
 }
 
+// redactFlagArgs redacts the value of a flag with a credential name in the
+// next item of a list of arguments: ["--password", "VALUE"]. It reports
+// whether it changed something.
+func redactFlagArgs(list []any) bool {
+	changed := false
+
+	for i := 0; i+1 < len(list); i++ {
+		flag, ok := list[i].(string)
+		if !ok || !credentialFlag.MatchString(flag) || !isCredentialName(flag) {
+			continue
+		}
+
+		value, ok := list[i+1].(string)
+		if !ok || strings.HasPrefix(value, "-") || !isCredentialValue(value) {
+			continue
+		}
+
+		list[i+1] = RedactionMarker
+		changed = true
+	}
+
+	return changed
+}
+
+// pemBase64Rest returns what follows wrapped base64 in m: base64 is wrapped
+// into lines of equal width, so the lines after a shorter line (the last)
+// are not part of it, even if they consist of base64 letters.
+func pemBase64Rest(m string) string {
+	lines := strings.Split(m, "\n")
+	width := len(strings.TrimRight(lines[0], "\r"))
+
+	for i := 1; i < len(lines); i++ {
+		prev := len(strings.TrimSpace(lines[i-1]))
+		if prev != width || len(strings.TrimSpace(lines[i])) > width {
+			return "\n" + strings.Join(lines[i:], "\n")
+		}
+	}
+
+	return ""
+}
+
 func redactString(s string) string {
 	if len(s) < 8 {
 		return s
@@ -223,12 +279,19 @@ func redactString(s string) string {
 	}
 
 	s = pemBase64.ReplaceAllStringFunc(s, func(m string) string {
-		decoded, err := base64.StdEncoding.DecodeString(m)
-		if err != nil || !strings.Contains(string(decoded), "PRIVATE KEY") {
+		// The first line tells the type: its first 57 bytes hold the BEGIN
+		// line. The match may run into a following word of base64
+		// letters, so it is not decoded as a whole.
+		first, _, _ := strings.Cut(m, "\n")
+		first = strings.TrimRight(first, "\r=")
+		first = first[:len(first)-len(first)%4]
+
+		decoded, _ := base64.StdEncoding.DecodeString(first)
+		if !strings.Contains(string(decoded), "PRIVATE KEY") {
 			return m
 		}
 
-		return RedactionMarker
+		return RedactionMarker + pemBase64Rest(m)
 	})
 
 	s = flagValue.ReplaceAllStringFunc(s, func(m string) string {

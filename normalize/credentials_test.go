@@ -48,6 +48,7 @@ func TestRedactCredentialsOutsideSecrets(t *testing.T) {
 	)
 
 	rancherKubeconfig := "kubeconfig-user-" + "abcde:" + rancherSecret
+	longPrivateKey := "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Repeat("long-fixture-body-", 20) + "\n-----END PRIVATE KEY-----"
 
 	cases := []struct {
 		name  string
@@ -158,6 +159,34 @@ data:
 			keeps: []string{`{"url":"http://svc:8080","contact":"ops@example.com"}`, "@redis:6379/0"},
 		},
 		{
+			name: "flags in compact JSON, a query with an @, camelCase names, flag and value as two args",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: c, namespace: default}
+data:
+  json: '{"args":["--db-password=fixture-json-pass","--log-level=info"]}'
+  dsn: postgres://u:fixture-dsn-pass@db:5432?x=a@b
+  camel: --clientSecret=fixture-camel-secret
+spec:
+  env:
+  - {name: dbPassword, value: fixture-camel-pass}
+  args: ["--password", "fixture-separate-pass", "--verbose", "--token", "--next", "--secret-name", "fixture-name"]`,
+			leaks: []string{"fixture-json-pass", "fixture-dsn-pass", "fixture-camel-secret", "fixture-camel-pass", "fixture-separate-pass"},
+			keeps: []string{`"--log-level=info"]}`, "@db:5432?x=a@b", "--next", "fixture-name"},
+		},
+		{
+			name: "base64 private key wrapped over lines",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: c, namespace: default}
+data:
+  key: |
+    ` + wrap(base64.StdEncoding.EncodeToString([]byte(longPrivateKey)), 76, "\n    ") + `
+    plain-after`,
+			leaks: []string{"bG9uZ2", "fixture-body"},
+			keeps: []string{"plain-after"},
+		},
+		{
 			name: "base64 private key, but not a base64 certificate; PGP; Rancher kubeconfig token; Slack webhook",
 			in: `apiVersion: v1
 kind: ConfigMap
@@ -239,4 +268,14 @@ func TestRedactCredentialsOnlyWithFlag(t *testing.T) {
 	if in["token"] != "fixture-kept" {
 		t.Fatalf("redacted without --redact-secrets: %v", in)
 	}
+}
+
+func wrap(s string, width int, sep string) string {
+	var parts []string
+	for len(s) > width {
+		parts = append(parts, s[:width])
+		s = s[width:]
+	}
+
+	return strings.Join(append(parts, s), sep)
 }
