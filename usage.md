@@ -301,7 +301,8 @@ resource is identified by group, kind, namespace and name, like in the
 api-server: the same resource in two API versions is a duplicate, and the
 namespace of a cluster-scoped resource does not count.
 
-"norm" rejects a duplicate within one call. If you render each component
+"norm" rejects a duplicate with different content within one call, and
+writes an identical one once. If you render each component
 into its own directory, with its own "norm --clean-out-dir", nothing checks
 across the directories. Two components that render the same resource would
 fight over it in the cluster. Run "duplicates" on the directories that are

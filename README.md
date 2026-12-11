@@ -279,7 +279,9 @@ without rendering the CRDs first. A changed CRD can change other components:
 kubenorm removes the schema defaults of a CRD from its custom resources. So
 render everything after a CRD change, and always in CI.
 
-`norm` fails if one call reads the same resource twice. Separate calls do
+`norm` fails if one call reads the same resource twice with different
+content; identical copies, like a CRD that two charts ship, are written
+once. Separate calls do
 not see each other, so check the directories that are applied to one
 cluster together:
 
