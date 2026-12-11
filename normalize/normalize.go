@@ -78,7 +78,9 @@ type Options struct {
 	// with a credential name (CATTLE_TOKEN, DB_PASSWORD), and credentials
 	// found by their format in any string (private keys, JWTs, GitHub,
 	// GitLab, Slack and AWS keys, passwords in URLs); then it drops the
-	// same annotations of that object. This does not depend on the config.
+	// same annotations of that object. It redacts the release of Helm
+	// release ConfigMaps (HELM_DRIVER=configmap, Helm 2 Tiller), which
+	// contains the rendered Secrets. This does not depend on the config.
 	RedactSecrets bool
 
 	// SecretsAsStringData converts base64 Secret data into stringData.

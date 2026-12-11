@@ -750,3 +750,6 @@ skipResources:
   # Helm release metadata secrets
   - kind: Secret
     name: "sh.helm.release.v1.*"
+  # ... and ConfigMaps (HELM_DRIVER=configmap)
+  - kind: ConfigMap
+    name: "sh.helm.release.v1.*"

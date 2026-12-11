@@ -148,3 +148,64 @@ func TestExplainHidesRedactedValues(t *testing.T) {
 		t.Fatalf("hidden=%v managedFieldsShown=%v: %+v", hidden, managedFieldsShown, explanations[0].Changes)
 	}
 }
+
+func TestRedactHelmReleaseConfigMap(t *testing.T) {
+	t.Parallel()
+
+	const release = "H4sIAAAAAAAC-fixture-helm-release"
+
+	newCM := func(labels map[string]any) map[string]any {
+		return map[string]any{
+			"apiVersion": "v1",
+			"kind":       kindConfigMap,
+			"metadata":   map[string]any{"name": "sh.helm.release.v1.app.v1", "namespace": "ns", "labels": labels},
+			"data":       map[string]any{"release": release},
+		}
+	}
+
+	for _, labels := range []map[string]any{
+		{"owner": "helm", "name": "app", "status": "deployed"},
+		{"OWNER": "TILLER", "NAME": "app"},
+	} {
+		obj := newCM(labels)
+		metadata, _ := obj["metadata"].(map[string]any)
+		metadata["annotations"] = map[string]any{lastAppliedAnnotation: `{"data":{"release":"` + release + `"}}`}
+
+		explanations, err := (&Options{RedactSecrets: true}).Explain([]Resource{{Object: obj}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if data, _ := obj["data"].(map[string]any); data["release"] != RedactionMarker || metadata["annotations"] != nil {
+			t.Fatalf("%v: release or annotation kept: %v", labels, obj)
+		}
+
+		if strings.Contains(fmt.Sprint(explanations), release) {
+			t.Fatalf("%v: explain shows the release: %v", labels, explanations)
+		}
+
+		// norm --check --redact-secrets: the input side is redacted too.
+		if !Redact(newCM(labels)) {
+			t.Fatalf("%v: Redact changed nothing", labels)
+		}
+	}
+
+	// Without the labels, or without --redact-secrets, the data stays.
+	for _, labels := range []map[string]any{{"owner": "someone", "name": "x"}, {"owner": "helm"}} {
+		other := newCM(labels)
+		if Redact(other) {
+			t.Fatalf("unexpected redaction: %v", other)
+		}
+	}
+
+	helm := newCM(map[string]any{"owner": "helm", "name": "app"})
+
+	err := (&Options{}).Normalize(helm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if data, _ := helm["data"].(map[string]any); data["release"] != release {
+		t.Fatalf("release redacted without --redact-secrets: %v", helm["data"])
+	}
+}

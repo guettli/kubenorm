@@ -215,10 +215,12 @@ recreated.
      for `zz_rendered/...`.
 
    Then remove the Helm release history, so that nobody runs `helm upgrade`
-   on top. It only deletes Secrets, not the resources:
+   on top. It only deletes Secrets (ConfigMaps with
+   `HELM_DRIVER=configmap`), not the resources:
 
    ```terminal
    kubectl delete secret -n NS -l owner=helm,name=RELEASE
+   kubectl delete configmap -n NS -l owner=helm,name=RELEASE
    ```
 
 8. Run the diff of step 4 again: it stays empty.
@@ -419,8 +421,11 @@ to decode `data` into readable `stringData`. `--redact-secrets` also removes
 the annotations of Secrets that hold a copy of the values, whatever the
 config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
 `objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
-(kapp). Helm release history in ConfigMaps (`HELM_DRIVER=configmap`)
-contains the rendered Secrets gzipped and stays as it is.
+(kapp). It also redacts `release` of Helm release ConfigMaps (labels
+`owner=helm` and `name` with `HELM_DRIVER=configmap`, or `OWNER=TILLER` and
+`NAME` of Helm 2), and drops the same annotations there: the release contains
+the rendered manifests, Secrets included, gzipped. The common config skips the
+Helm 3 release Secrets and ConfigMaps (`sh.helm.release.v1.*`) anyway.
 
 `--redact-secrets` also redacts credentials outside of Secrets, and then drops
 the same annotations of that object:
