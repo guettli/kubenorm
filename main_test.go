@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -890,7 +891,13 @@ func TestDiff_FullAppliesToOutDir(t *testing.T) {
 	// A repository of its own: git apply resolves --directory against the
 	// top of the repository.
 	for _, args := range [][]string{{"init", "-q"}, {"apply", "--directory=main/old", "p.diff"}} {
-		out, err := exec.CommandContext(t.Context(), git, args...).CombinedOutput()
+		cmd := exec.CommandContext(t.Context(), git, args...)
+		// Without the GIT_* variables of a hook (GIT_DIR, GIT_INDEX_FILE):
+		// in a commit hook git init would re-initialize the repository of
+		// kubenorm itself, as bare in a worktree.
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "GIT_") })
+
+		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v\n%s\n%s", args, err, out, patch)
 		}

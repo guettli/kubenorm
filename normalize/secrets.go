@@ -91,8 +91,9 @@ func isPrintableText(b []byte) bool {
 
 func redactSecretValues(obj map[string]any) {
 	if isHelmReleaseConfigMap(obj) {
-		redactHelmRelease(obj)
-		redactSecretAnnotations(obj)
+		if redactHelmRelease(obj) {
+			redactSecretAnnotations(obj)
+		}
 
 		return
 	}
@@ -121,17 +122,26 @@ func isHelmReleaseConfigMap(obj map[string]any) bool {
 	metadata, _ := obj[fieldMetadata].(map[string]any)
 	labels, _ := metadata["labels"].(map[string]any)
 
-	return labels["owner"] == "helm" || labels["OWNER"] == "TILLER"
+	helm3 := labels["owner"] == "helm" && labels["name"] != nil
+	helm2 := labels["OWNER"] == "TILLER" && labels["NAME"] != nil
+
+	return helm3 || helm2
 }
 
-// redactHelmRelease replaces the release of a Helm release ConfigMap.
-func redactHelmRelease(obj map[string]any) {
+// redactHelmRelease replaces the release of a Helm release ConfigMap and
+// reports whether there was one.
+func redactHelmRelease(obj map[string]any) bool {
+	found := false
+
 	for _, field := range []string{"data", "binaryData"} {
 		entries, _ := obj[field].(map[string]any)
 		if _, ok := entries["release"]; ok {
 			entries["release"] = RedactionMarker
+			found = true
 		}
 	}
+
+	return found
 }
 
 func isCoreV1Secret(obj map[string]any) bool {
