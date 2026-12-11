@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,10 +119,92 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 			continue
 		}
 
-		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: isSOPSEncrypted(m)})
+		encrypted := isSOPSEncrypted(m)
+		if !encrypted {
+			err := checkStringFields(m)
+			if err != nil {
+				metadata, _ := m[fieldMetadata].(map[string]any)
+
+				return nil, fmt.Errorf("%s: %v/%v: %w", source, m["kind"], metadata["name"], err)
+			}
+		}
+
+		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: encrypted})
 	}
 
 	return resources, nil
+}
+
+const (
+	fieldAPIVersion = "apiVersion"
+	fieldKind       = "kind"
+	fieldName       = "name"
+)
+
+// checkStringFields reports fields that must be strings but are not, like
+// the api-server. YAML 1.1 reads unquoted y, n, yes, no, on, off, true and
+// false as booleans and 0755 as a number: "namespace: n" would silently
+// make a namespaced resource cluster-scoped.
+func checkStringFields(obj map[string]any) error {
+	for _, field := range []string{fieldAPIVersion, fieldKind} {
+		err := checkString(obj, field, field)
+		if err != nil {
+			return err
+		}
+	}
+
+	metadata, ok := obj[fieldMetadata].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	for _, field := range []string{fieldName, "namespace", "generateName"} {
+		err := checkString(metadata, field, "metadata."+field)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, field := range []string{"labels", "annotations"} {
+		entries, _ := metadata[field].(map[string]any)
+
+		for _, key := range slices.Sorted(maps.Keys(entries)) {
+			err := checkString(entries, key, "metadata."+field+"."+key)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func checkString(m map[string]any, key, path string) error {
+	value, ok := m[key]
+	if !ok || value == nil {
+		return nil
+	}
+
+	if _, ok := value.(string); ok {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %v is a %s, not a string: quote it (YAML 1.1 reads unquoted y, n, yes, no, on, off as booleans)", path, value, yamlTypeName(value))
+}
+
+func yamlTypeName(value any) string {
+	switch value.(type) {
+	case bool:
+		return "boolean"
+	case int, int64, uint64, float64:
+		return "number"
+	case map[string]any:
+		return "map"
+	case []any:
+		return "list"
+	default:
+		return fmt.Sprintf("%T", value)
+	}
 }
 
 // setItemTypeFromList sets kind and apiVersion of an item of a typed list

@@ -295,6 +295,13 @@ exits 1.
 Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
 any combination.
 
+YAML is read with YAML 1.1 semantics, like kubectl: unquoted `y`, `n`, `yes`,
+`no`, `on`, `off`, `true` and `false` are booleans. `apiVersion`, `kind`,
+`metadata.name`, `metadata.namespace`, `metadata.generateName` and the values
+of labels and annotations must be strings, so a value like `namespace: n` or
+`enabled: on` is an error (quote it), as it is for the api-server. Without
+this, `namespace: n` would silently make a resource cluster-scoped.
+
 ```terminal
 # helm output -> normalized tree, one file per resource
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -
