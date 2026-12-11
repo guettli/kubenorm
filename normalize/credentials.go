@@ -74,12 +74,14 @@ var credentialWordPairs = map[string]bool{
 var (
 	nameSeparators = regexp.MustCompile(`[-_.]+`)
 	camelCase      = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	acronym        = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 )
 
 // isCredentialName reports whether a name (CATTLE_TOKEN, db-password,
 // dbPassword, clientSecret) ends in a word of a credential.
 func isCredentialName(name string) bool {
 	name = camelCase.ReplaceAllString(strings.Trim(name, "-_."), "${1}_${2}")
+	name = acronym.ReplaceAllString(name, "${1}_${2}") // DBPassword
 
 	words := nameSeparators.Split(strings.ToUpper(name), -1)
 	if len(words) == 0 {
@@ -181,7 +183,8 @@ var credentialFlag = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9_.-]*$`)
 // pemBase64 matches base64-encoded PEM ("-----BEGIN" is "LS0tLS1CRUdJTi"),
 // e.g. client-key-data in a kubeconfig, also wrapped over several lines.
 // Only private keys are redacted: certificates and CA bundles are public.
-var pemBase64 = regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]+(?:\r?\n[ \t]*[A-Za-z0-9+/=]+)*`)
+// Lines after the first count only if they are whole lines.
+var pemBase64 = regexp.MustCompile(`(?m)LS0tLS1CRUdJTi[A-Za-z0-9+/=]+(?:\r?\n[ \t]*[A-Za-z0-9+/=]+\r?$)*`)
 
 // redactCredentialStrings replaces credentials found by their format in
 // every string of obj. It reports whether it changed something.
@@ -252,12 +255,25 @@ func redactFlagArgs(list []any) bool {
 	return changed
 }
 
+// wrapWidths are the line widths of wrapped base64: 76 (base64, MIME) and
+// 64 (PEM, openssl).
+var wrapWidths = map[int]bool{64: true, 76: true}
+
 // pemBase64Rest returns what follows wrapped base64 in m: base64 is wrapped
-// into lines of equal width, so the lines after a shorter line (the last)
-// are not part of it, even if they consist of base64 letters.
+// into lines of equal width (wrapWidths), so the lines after a shorter
+// line (the last) are not part of it, even if they consist of base64
+// letters. A key on one line (base64 -w0) takes no line after it.
 func pemBase64Rest(m string) string {
 	lines := strings.Split(m, "\n")
+
 	width := len(strings.TrimRight(lines[0], "\r"))
+	if !wrapWidths[width] {
+		if len(lines) == 1 {
+			return ""
+		}
+
+		return "\n" + strings.Join(lines[1:], "\n")
+	}
 
 	for i := 1; i < len(lines); i++ {
 		prev := len(strings.TrimSpace(lines[i-1]))

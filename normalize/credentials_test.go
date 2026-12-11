@@ -187,6 +187,22 @@ data:
 			keeps: []string{"plain-after"},
 		},
 		{
+			name: "base64 private key on one line keeps the next line; acronym names",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: c, namespace: default}
+data:
+  config: |
+    client-key-data: ` + base64.StdEncoding.EncodeToString([]byte(longPrivateKey)) + `
+    token-file: /x
+    plain
+spec:
+  env:
+  - {name: DBPassword, value: fixture-acronym-pass}`,
+			leaks: []string{"bG9uZ2", "fixture-acronym-pass"},
+			keeps: []string{"client-key-data: " + RedactionMarker + "\n", "token-file: /x", "plain"},
+		},
+		{
 			name: "base64 private key, but not a base64 certificate; PGP; Rancher kubeconfig token; Slack webhook",
 			in: `apiVersion: v1
 kind: ConfigMap
