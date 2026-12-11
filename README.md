@@ -281,9 +281,8 @@ render everything after a CRD change, and always in CI.
 
 `norm` fails if one call reads the same resource twice with different
 content; identical copies, like a CRD that two charts ship, are written
-once. Separate calls do
-not see each other, so check the directories that are applied to one
-cluster together:
+once. Separate calls do not see each other, so check the directories that
+are applied to one cluster together:
 
 ```terminal
 kubenorm duplicates zz_rendered
@@ -508,7 +507,7 @@ latest release.
 Normalizes both sides with the same options and prints a unified diff.
 Resources are paired by identity, not by file name, so differently organized
 trees, single files and streams can be compared. Each side may contain a
-resource only once: compare one cluster at a time. The `---`/`+++` headers
+resource only once (identical copies are fine): compare one cluster at a time. The `---`/`+++` headers
 name the files a changed resource was read from (`<file>/<path>` for stdin or
 a file with several resources).
 

@@ -367,6 +367,10 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 
 	for i := range kept {
 		rel := kept[i].RelPath()
+		if _, ok := origins[rel]; ok {
+			// An identical copy: Render keeps the first, so does the header.
+			continue
+		}
 
 		origins[rel] = origin{
 			source:   diffLabel(infos[i].source),
