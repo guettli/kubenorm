@@ -224,8 +224,8 @@ kubenorm completion zsh [flags]
 Normalize both sides (file, directory or "-" for stdin) with the same
 options and print a unified diff. Resources are paired by identity
 (namespace, group, kind, name), not by file name, so differently organized
-trees can be compared. Each side must contain a resource only once, so
-compare one cluster at a time. A resource that exists on one side only is
+trees can be compared. Each side must contain a resource only once
+(identical copies are fine), so compare one cluster at a time. A resource that exists on one side only is
 reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,
@@ -301,7 +301,8 @@ resource is identified by group, kind, namespace and name, like in the
 api-server: the same resource in two API versions is a duplicate, and the
 namespace of a cluster-scoped resource does not count.
 
-"norm" rejects a duplicate within one call. If you render each component
+"norm" rejects a duplicate with different content within one call, and
+writes an identical one once. If you render each component
 into its own directory, with its own "norm --clean-out-dir", nothing checks
 across the directories. Two components that render the same resource would
 fight over it in the cluster. Run "duplicates" on the directories that are

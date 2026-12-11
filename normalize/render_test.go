@@ -39,10 +39,33 @@ func renderYAML(t *testing.T, yamlDocs string) Rendered {
 	return rendered
 }
 
-func TestRender_DuplicateIsError(t *testing.T) {
+func TestRender_IdenticalDuplicateIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 
-	resources, err := ParseYAML([]byte(cmA+"---\n"+cmA), "dup.yaml")
+	first, err := ParseYAML([]byte(cmA), "one.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := ParseYAML([]byte(cmA), "two.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rendered, err := Render(append(first, second...))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(rendered) != 1 {
+		t.Fatalf("expected one file, got %d", len(rendered))
+	}
+}
+
+func TestRender_DifferentDuplicateIsError(t *testing.T) {
+	t.Parallel()
+
+	resources, err := ParseYAML([]byte(cmA+"---\n"+strings.Replace(cmA, "data:", "data:\n  extra: x", 1)), "dup.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -608,7 +608,8 @@ func describe(r Resource) string {
 	return fmt.Sprintf("%s %s/%s from %s", u.GetKind(), u.GetNamespace(), u.GetName(), SourceLabel(r.Source))
 }
 
-// errDuplicate is returned by Render when two resources map to the same path.
+// errDuplicate is returned by Render when two resources with different
+// content map to the same path.
 var errDuplicate = errors.New("two resources map to the same file")
 
 // errFileDiffers is returned by WriteDir when a target file already exists
@@ -618,12 +619,13 @@ var errFileDiffers = errors.New("file exists with different content")
 // Rendered maps the relative output path (see RelPath) to the encoded YAML.
 type Rendered map[string][]byte
 
-// Render encodes each resource. Two resources with the same path are an
-// error (the same resource twice, or names like "a:b" and "a_b" that only
-// differ in characters RelPath replaces), because one would silently
+// Render encodes each resource. Two resources with the same path and the
+// same encoded content are written once: two components may ship the same
+// CRD. Two resources with the same path and different content are an error
+// (names like "a:b" and "a_b" that only differ in characters RelPath
+// replaces, or two versions of one resource), because one would silently
 // overwrite the other.
 func Render(resources []Resource, headerLines ...string) (Rendered, error) {
-	sources := make(map[string]string, len(resources))
 	paths := make([]string, len(resources))
 
 	for i, r := range resources {
@@ -631,13 +633,7 @@ func Render(resources []Resource, headerLines ...string) (Rendered, error) {
 			return nil, fmt.Errorf("%s: metadata.name is missing or not a string (generateName is not supported)", describe(r))
 		}
 
-		rel := r.RelPath()
-		if prev, ok := sources[rel]; ok {
-			return nil, fmt.Errorf("%w %s (%s and %s)", errDuplicate, rel, SourceLabel(prev), SourceLabel(r.Source))
-		}
-
-		sources[rel] = r.Source
-		paths[i] = rel
+		paths[i] = r.RelPath()
 	}
 
 	encoded := make([][]byte, len(resources))
@@ -659,7 +655,19 @@ func Render(resources []Resource, headerLines ...string) (Rendered, error) {
 	}
 
 	out := make(Rendered, len(resources))
+	sources := make(map[string]string, len(resources))
+
 	for i, rel := range paths {
+		if prev, ok := sources[rel]; ok {
+			if bytes.Equal(out[rel], encoded[i]) {
+				continue
+			}
+
+			return nil, fmt.Errorf("%w %s with different content (%s and %s)",
+				errDuplicate, rel, SourceLabel(prev), SourceLabel(resources[i].Source))
+		}
+
+		sources[rel] = resources[i].Source
 		out[rel] = encoded[i]
 	}
 

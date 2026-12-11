@@ -718,8 +718,8 @@ func buildDiffCmd() *cobra.Command {
 		Long: `Normalize both sides (file, directory or "-" for stdin) with the same
 options and print a unified diff. Resources are paired by identity
 (namespace, group, kind, name), not by file name, so differently organized
-trees can be compared. Each side must contain a resource only once, so
-compare one cluster at a time. A resource that exists on one side only is
+trees can be compared. Each side must contain a resource only once
+(identical copies are fine), so compare one cluster at a time. A resource that exists on one side only is
 reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,

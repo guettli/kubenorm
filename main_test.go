@@ -535,15 +535,43 @@ func TestNorm_SeveralInputs(t *testing.T) {
 		t.Fatalf("expected only stdin to be reported, got %d:\n%s%s", code, out, errOut)
 	}
 
-	// The same resource on stdin and in a file: the error names stdin.
-	code, _, errOut = runCLI(t, deploymentYAML, "norm", "-", a)
-	if code != 2 || !strings.Contains(errOut, "(stdin and "+a+")") {
-		t.Fatalf("expected duplicate error naming stdin, got %d: %s", code, errOut)
-	}
-
 	code, _, _ = runCLI(t, "", "norm", "--check", a, b)
 	if code != 1 {
 		t.Fatalf("expected --check to fail for a.yaml, got %d", code)
+	}
+}
+
+func TestNorm_SameResourceOnStdinAndInFile(t *testing.T) {
+	t.Parallel()
+
+	a := filepath.Join(t.TempDir(), "a.yaml")
+	writeFile(t, a, deploymentYAML)
+
+	// The same resource on stdin and in a file, identical after
+	// normalization: written once.
+	code, out, errOut := runCLI(t, deploymentYAML, "norm", "-", a)
+	if code != 0 || strings.Count(out, "kind: Deployment") != 1 {
+		t.Fatalf("expected identical duplicate to be written once, got %d:\n%s%s", code, out, errOut)
+	}
+
+	// The same resource with other content: the error names stdin.
+	code, _, errOut = runCLI(t, strings.Replace(deploymentYAML, "replicas: 2", "replicas: 3", 1), "norm", "-", a)
+	if code != 2 || !strings.Contains(errOut, "(stdin and "+a+")") {
+		t.Fatalf("expected duplicate error naming stdin, got %d: %s", code, errOut)
+	}
+}
+
+// A file that holds the same document twice passes --check: the check
+// compares resources, not the layout of the file, and the copy is identical.
+func TestNorm_CheckIdenticalCopyInOneFile(t *testing.T) {
+	t.Parallel()
+
+	a := filepath.Join(t.TempDir(), "a.yaml")
+	writeFile(t, a, normalizedDeployment+"---\n"+normalizedDeployment)
+
+	code, out, errOut := runCLI(t, "", "norm", "--check", a)
+	if code != 0 {
+		t.Fatalf("expected --check to pass, got %d:\n%s%s", code, out, errOut)
 	}
 }
 
