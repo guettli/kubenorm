@@ -13,7 +13,8 @@
 //
 //  1. Read: ReadPaths reads files, directories and stdin, ParseYAML splits a
 //     stream into one Resource per document (List kinds are expanded,
-//     SOPS-encrypted documents are marked).
+//     SOPS-encrypted documents are marked, fields that must be strings
+//     are checked).
 //  2. Configure: LoadConfig compiles the common config and user files into a
 //     Config. Options holds the Config plus the CLI choices (namespace
 //     handling, filters, secrets, labels and annotations to set). WithCRDs

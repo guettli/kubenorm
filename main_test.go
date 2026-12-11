@@ -349,7 +349,7 @@ func TestNorm_SecretsNotRedactedByDefault(t *testing.T) {
 	t.Parallel()
 
 	//nolint:gosec // test fixture, not a credential
-	secret := "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  namespace: n\ndata:\n  pw: c2VjcmV0\n"
+	secret := "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  namespace: ns\ndata:\n  pw: c2VjcmV0\n"
 
 	_, out, _ := runCLI(t, secret, "norm", "-")
 	if !strings.Contains(out, "pw: c2VjcmV0") {
@@ -362,7 +362,7 @@ func TestNorm_SecretsNotRedactedByDefault(t *testing.T) {
 	}
 
 	// explain does not print the values it redacts.
-	annotated := strings.Replace(secret, "  namespace: n\n", "  namespace: n\n  annotations:\n    kapp.k14s.io/original: '{\"data\":{\"pw\":\"c2VjcmV0\"}}'\n", 1)
+	annotated := strings.Replace(secret, "  namespace: ns\n", "  namespace: ns\n  annotations:\n    kapp.k14s.io/original: '{\"data\":{\"pw\":\"c2VjcmV0\"}}'\n", 1)
 
 	_, out, _ = runCLI(t, annotated, "explain", "-", "--redact-secrets")
 	if strings.Contains(out, "c2VjcmV0") || !strings.Contains(out, "kapp.k14s.io/original") {
@@ -370,7 +370,7 @@ func TestNorm_SecretsNotRedactedByDefault(t *testing.T) {
 	}
 
 	// Items of a typed list without kind (raw API output) are redacted too.
-	rawList := "apiVersion: v1\nkind: SecretList\nitems:\n- metadata:\n    name: s\n    namespace: n\n  data:\n    pw: c2VjcmV0\n"
+	rawList := "apiVersion: v1\nkind: SecretList\nitems:\n- metadata:\n    name: s\n    namespace: ns\n  data:\n    pw: c2VjcmV0\n"
 
 	_, out, _ = runCLI(t, rawList, "norm", "-", "--redact-secrets")
 	if strings.Contains(out, "c2VjcmV0") || !strings.Contains(out, "kind: Secret\n") {
@@ -628,7 +628,7 @@ spec:
               size: {anyOf: [{type: integer}, {type: string}], x-kubernetes-int-or-string: true, pattern: "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"}
 `)
 
-	in := "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: n}\nspec: {size: 2048Mi}\n"
+	in := "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: ns}\nspec: {size: 2048Mi}\n"
 
 	code, out, errOut := runCLI(t, in, "norm", "-", "--no-config-discovery", "--crds", filepath.Join(dir, "crds"))
 	if code != 0 || !strings.Contains(out, "size: 2Gi") || strings.Contains(out, "CustomResourceDefinition") {
@@ -938,7 +938,7 @@ func TestNorm_KeepField(t *testing.T) {
 	dir := t.TempDir()
 	applied := strings.Replace(deploymentYAML, "  uid: 1234\n", "  annotations:\n    kubectl.kubernetes.io/last-applied-configuration: x\n", 1)
 	writeFile(t, filepath.Join(dir, "a.yaml"), applied)
-	writeFile(t, filepath.Join(dir, "b.yaml"), strings.Replace(applied, ": x\n", ": y\n", 1))
+	writeFile(t, filepath.Join(dir, "b.yaml"), strings.Replace(applied, ": x\n", ": z\n", 1))
 
 	code, out, errOut = runCLI(t, "", "diff", "--keep-field", `metadata.annotations.kubectl\.kubernetes\.io/last-applied-configuration`,
 		filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml"))

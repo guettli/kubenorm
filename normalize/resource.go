@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -89,7 +90,10 @@ func CloneResources(resources []Resource) []Resource {
 // ParseYAML parses a (multi-document) YAML stream the way kubectl does
 // (sigs.k8s.io/yaml, YAML 1.1 semantics, duplicate keys are an error).
 // Documents without metadata (for example kustomization.yaml) and empty
-// documents are skipped.
+// documents are skipped. Like the api-server it rejects resources whose
+// apiVersion, kind, metadata.name, metadata.namespace,
+// metadata.generateName or label and annotation values are not strings
+// (unquoted "namespace: n" is the boolean false in YAML 1.1).
 func ParseYAML(data []byte, source string) ([]Resource, error) {
 	docs, err := splitDocuments(data, source)
 	if err != nil {
@@ -98,16 +102,25 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 
 	resources := make([]Resource, 0, len(docs))
 
+	// docNums: the 1-based number of the document of docs[i] in the
+	// stream (the List for its items).
+	docNums := make([]int, 0, len(docs))
+	for i := range docs {
+		docNums = append(docNums, i+1)
+	}
+
 	// Index loop: items of Lists are appended to docs while iterating.
 	for i := 0; i < len(docs); i++ {
 		m := docs[i]
 
 		// kubectl get -o yaml returns a List; its items are the resources.
-		if items, ok := m["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(m["kind"]), "List") {
+		if items, ok := m["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List") {
 			for _, item := range items {
 				if obj, ok := item.(map[string]any); ok {
 					setItemTypeFromList(obj, m)
+
 					docs = append(docs, obj)
+					docNums = append(docNums, docNums[i])
 				}
 			}
 
@@ -118,33 +131,160 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 			continue
 		}
 
-		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: isSOPSEncrypted(m)})
+		encrypted := isSOPSEncrypted(m)
+		if !encrypted {
+			err := checkStringFields(m)
+			if err != nil {
+				return nil, fmt.Errorf("document %d in %s%s: %w", docNums[i], SourceLabel(source), describeDoc(m), err)
+			}
+		}
+
+		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: encrypted})
 	}
 
 	return resources, nil
+}
+
+// describeDoc returns " (Kind name)" for an error message, or the part of
+// it that is a string.
+func describeDoc(m map[string]any) string {
+	kind, _ := m[fieldKind].(string)
+	metadata, _ := m[fieldMetadata].(map[string]any)
+	name, _ := metadata[fieldName].(string)
+
+	parts := make([]string, 0, 2)
+
+	for _, part := range []string{kind, name} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+
+	if len(parts) == 0 {
+		return ""
+	}
+
+	return " (" + strings.Join(parts, " ") + ")"
+}
+
+// checkStringFields reports fields that must be strings but are not, like
+// the api-server. YAML 1.1 reads unquoted y, n, yes, no, on, off, true and
+// false as booleans and 0755 as a number: "namespace: n" would silently
+// make a namespaced resource cluster-scoped. Documents with neither kind
+// nor apiVersion (values-like files) are not checked.
+func checkStringFields(obj map[string]any) error {
+	if obj[fieldKind] == nil && obj[fieldAPIVersion] == nil {
+		return nil
+	}
+
+	for _, field := range []string{fieldAPIVersion, fieldKind} {
+		err := checkString(obj, field, field)
+		if err != nil {
+			return err
+		}
+	}
+
+	metadata, ok := obj[fieldMetadata].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	for _, field := range []string{fieldName, fieldNamespace, fieldGenerateName} {
+		err := checkString(metadata, field, fieldMetadata+"."+field)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, field := range []string{fieldLabels, fieldAnnotations} {
+		err := checkStringMap(metadata, field)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// checkStringMap checks that metadata[field] is a map of strings.
+func checkStringMap(metadata map[string]any, field string) error {
+	value := metadata[field]
+	if value == nil {
+		return nil
+	}
+
+	entries, ok := value.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s.%s: %v is a %s, not a map", fieldMetadata, field, value, yamlTypeName(value))
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(entries)) {
+		err := checkString(entries, key, fieldMetadata+"."+field+"."+key)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func checkString(m map[string]any, key, path string) error {
+	value, ok := m[key]
+	if !ok || value == nil {
+		return nil
+	}
+
+	switch value.(type) {
+	case string:
+		return nil
+	case bool:
+		return fmt.Errorf("%s: %v is a boolean, not a string: quote it (YAML 1.1 reads unquoted y, n, yes, no, on, off as booleans)", path, value)
+	case int64, float64:
+		return fmt.Errorf("%s: %v is a number, not a string: quote it", path, value)
+	default:
+		return fmt.Errorf("%s: %v is a %s, not a string", path, value, yamlTypeName(value))
+	}
+}
+
+func yamlTypeName(value any) string {
+	switch value.(type) {
+	case bool:
+		return "boolean"
+	case int64, float64:
+		return "number"
+	case map[string]any:
+		return "map"
+	case []any:
+		return "list"
+	default:
+		return fmt.Sprintf("%T", value)
+	}
 }
 
 // setItemTypeFromList sets kind and apiVersion of an item of a typed list
 // (e.g. SecretList from the raw API) that has neither, like the decoder of
 // kubectl. A generic List has no type to take.
 func setItemTypeFromList(item, list map[string]any) {
-	listKind, _ := list["kind"].(string)
+	listKind, _ := list[fieldKind].(string)
 	if listKind == "List" {
 		return
 	}
 
-	kind, _ := item["kind"].(string)
-	apiVersion, _ := item["apiVersion"].(string)
-
-	if kind != "" || apiVersion != "" {
+	// Only if both are missing or empty: an invalid value (kind: n) is
+	// reported by checkStringFields, not replaced.
+	if !isEmptyField(item[fieldKind]) || !isEmptyField(item[fieldAPIVersion]) {
 		return
 	}
 
-	item["kind"] = strings.TrimSuffix(listKind, "List")
+	item[fieldKind] = strings.TrimSuffix(listKind, "List")
 
-	if listAPIVersion, ok := list["apiVersion"].(string); ok {
-		item["apiVersion"] = listAPIVersion
+	if listAPIVersion, ok := list[fieldAPIVersion].(string); ok {
+		item[fieldAPIVersion] = listAPIVersion
 	}
+}
+
+func isEmptyField(value any) bool {
+	return value == nil || value == ""
 }
 
 // splitDocuments decodes every non-empty document into a map.
