@@ -283,7 +283,7 @@ kubenorm diff <old> <new> [flags]
       --no-skip-summary                   Do not write the summary of skipped resources to stderr
       --output string                     Output format: text (unified diff), stat (summary per resource) or json (for scripts: {"version": 1, "resources": [...]} with one entry per differing resource) (default "text")
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -351,7 +351,7 @@ kubenorm explain <file|dir|->... [flags]
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -426,7 +426,7 @@ kubenorm norm <file|dir|->... [flags]
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value

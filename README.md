@@ -419,8 +419,9 @@ to decode `data` into readable `stringData`. `--redact-secrets` also removes
 the annotations of Secrets that hold a copy of the values, whatever the
 config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
 `objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
-(kapp). Helm release history in ConfigMaps (`HELM_DRIVER=configmap`)
-contains the rendered Secrets gzipped and stays as it is.
+(kapp). It also redacts `release` of Helm release ConfigMaps (label
+`owner=helm` with `HELM_DRIVER=configmap`, or `OWNER=TILLER` of Helm 2): the
+release contains the rendered manifests, Secrets included, gzipped.
 
 `--redact-secrets` also redacts credentials outside of Secrets, and then drops
 the same annotations of that object:

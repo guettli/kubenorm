@@ -148,3 +148,51 @@ func TestExplainHidesRedactedValues(t *testing.T) {
 		t.Fatalf("hidden=%v managedFieldsShown=%v: %+v", hidden, managedFieldsShown, explanations[0].Changes)
 	}
 }
+
+func TestRedactHelmReleaseConfigMap(t *testing.T) {
+	t.Parallel()
+
+	const release = "H4sIAAAAAAAC-fixture-helm-release"
+
+	newCM := func(labels map[string]any) map[string]any {
+		return map[string]any{
+			"apiVersion": "v1",
+			"kind":       kindConfigMap,
+			"metadata":   map[string]any{"name": "sh.helm.release.v1.app.v1", "namespace": "ns", "labels": labels},
+			"data":       map[string]any{"release": release},
+		}
+	}
+
+	for _, labels := range []map[string]any{
+		{"owner": "helm", "name": "app", "status": "deployed"},
+		{"OWNER": "TILLER", "NAME": "app"},
+	} {
+		obj := newCM(labels)
+
+		err := (&Options{RedactSecrets: true}).Normalize(obj)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if data, _ := obj["data"].(map[string]any); data["release"] != RedactionMarker {
+			t.Fatalf("%v: release not redacted: %v", labels, obj["data"])
+		}
+	}
+
+	// Without the label, or without --redact-secrets, the data stays.
+	other := newCM(map[string]any{"owner": "someone"})
+	if Redact(other) {
+		t.Fatalf("unexpected redaction: %v", other)
+	}
+
+	helm := newCM(map[string]any{"owner": "helm"})
+
+	err := (&Options{}).Normalize(helm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if data, _ := helm["data"].(map[string]any); data["release"] != release {
+		t.Fatalf("release redacted without --redact-secrets: %v", helm["data"])
+	}
+}

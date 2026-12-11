@@ -90,6 +90,13 @@ func isPrintableText(b []byte) bool {
 }
 
 func redactSecretValues(obj map[string]any) {
+	if isHelmReleaseConfigMap(obj) {
+		redactHelmRelease(obj)
+		redactSecretAnnotations(obj)
+
+		return
+	}
+
 	if !isCoreV1Secret(obj) {
 		return
 	}
@@ -97,6 +104,34 @@ func redactSecretValues(obj map[string]any) {
 	redactSecretField(obj, "data")
 	redactSecretField(obj, "stringData")
 	redactSecretAnnotations(obj)
+}
+
+// isHelmReleaseConfigMap reports whether obj is a ConfigMap that holds a
+// Helm release (HELM_DRIVER=configmap: label owner=helm; Helm 2 Tiller:
+// OWNER=TILLER). Its data.release contains the rendered manifests, Secrets
+// included (base64 of gzip).
+func isHelmReleaseConfigMap(obj map[string]any) bool {
+	kind, _ := obj["kind"].(string)
+	apiVersion, _ := obj["apiVersion"].(string)
+
+	if kind != kindConfigMap || (apiVersion != "" && apiVersion != "v1") {
+		return false
+	}
+
+	metadata, _ := obj[fieldMetadata].(map[string]any)
+	labels, _ := metadata["labels"].(map[string]any)
+
+	return labels["owner"] == "helm" || labels["OWNER"] == "TILLER"
+}
+
+// redactHelmRelease replaces the release of a Helm release ConfigMap.
+func redactHelmRelease(obj map[string]any) {
+	for _, field := range []string{"data", "binaryData"} {
+		entries, _ := obj[field].(map[string]any)
+		if _, ok := entries["release"]; ok {
+			entries["release"] = RedactionMarker
+		}
+	}
 }
 
 func isCoreV1Secret(obj map[string]any) bool {
