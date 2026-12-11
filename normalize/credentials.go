@@ -274,7 +274,7 @@ func pemBase64Rest(m string) string {
 		switch {
 		case n == width:
 			continue
-		case n < width && (i > 1 || wrapWidths[width]):
+		case n < width && (i > 1 || wrapWidths[width] || endsPEM(lines[0], lines[1])):
 			i++ // the short last line
 		}
 
@@ -286,6 +286,14 @@ func pemBase64Rest(m string) string {
 	}
 
 	return ""
+}
+
+// endsPEM reports whether two lines of base64 decode to the end of a PEM
+// block: a small key (Ed25519) wrapped at an unusual width into two lines.
+func endsPEM(first, second string) bool {
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(first) + strings.TrimSpace(second))
+
+	return err == nil && strings.Contains(string(decoded), "-----END")
 }
 
 func redactString(s string) string {
