@@ -1129,3 +1129,30 @@ func TestNorm_ExcludeKindsKeepsCRDScope(t *testing.T) {
 		t.Fatalf("exit %d: %s\n%s", code, errOut, out)
 	}
 }
+
+func TestCheckRedactSecretsHidesValues(t *testing.T) {
+	t.Parallel()
+
+	const value = "fixture-check-rancher-token"
+
+	in := `apiVersion: management.cattle.io/v3
+kind: Token
+metadata:
+  name: token-abcde
+token: ` + value + `
+userId: u-abc
+`
+
+	code, out, errOut := runCLI(t, in, "norm", "-", "--check", "--redact-secrets")
+	if code != 1 {
+		t.Fatalf("exit %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+
+	if strings.Contains(out+errOut, value) {
+		t.Fatalf("the value leaked:\nstdout:\n%s\nstderr:\n%s", out, errOut)
+	}
+
+	if !strings.Contains(errOut, "--redact-secrets hides") {
+		t.Fatalf("no note about hidden values:\n%s", errOut)
+	}
+}

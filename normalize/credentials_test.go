@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -41,7 +42,12 @@ func TestRedactCredentialsOutsideSecrets(t *testing.T) {
 		ghToken       = "gh" + "p_0123456789abcdefghijklmnopqrstuvwxyz"
 		privateKey    = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEfixture\n-----END RSA PRIVATE KEY-----"
 		password      = "fixture-url-" + "pass"
+		certificate   = "-----BEGIN " + "CERTIFICATE-----\nMIIfixturecert\n-----END CERTIFICATE-----"
+		pgpKey        = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nPGPfixture\n-----END PGP PRIVATE KEY BLOCK-----"
+		slackHook     = "hooks.slack.com/" + "services/T00000000/B00000000/fixturefixturefixture"
 	)
+
+	rancherKubeconfig := "kubeconfig-user-" + "abcde:" + rancherSecret
 
 	cases := []struct {
 		name  string
@@ -105,9 +111,67 @@ spec:
             - {name: TOKEN_FILE, value: /var/run/token}
             - {name: SECRET_NAME, value: my-secret}
             - {name: API_TOKEN, value: $(OTHER)}
-            - {name: LOG_LEVEL, value: debug}`,
-			leaks: []string{"fixture-env-token-value", "fixture-env-password", "H4sIfixture"},
-			keeps: []string{"/var/run/token", "my-secret", "$(OTHER)", "debug", "example.com/keep"},
+            - {name: LOG_LEVEL, value: debug}
+            - {name: PWD, value: /app}
+            - {name: GOOGLE_APPLICATION_CREDENTIALS, value: /var/secrets/gcp.json}
+            - {name: TOKEN_AUDIENCE, value: fixture-audience}
+            - {name: PASSWORD_MIN_LENGTH, value: "12"}
+            - {name: ENABLE_TOKEN_AUTH, value: "true"}
+            - {name: SECRET_NAMESPACE, value: fixture-namespace}
+            - {name: AWS_SECRET_ACCESS_KEY, value: fixture-aws-secret}
+            - {name: AWS_ACCESS_KEY_ID, value: fixture-key-id}
+            - {name: GITHUB_TOKEN, value: "${FROM_ENV}"}`,
+			leaks: []string{"fixture-env-token-value", "fixture-env-password", "H4sIfixture", "fixture-aws-secret"},
+			keeps: []string{
+				"/var/run/token", "my-secret", "$(OTHER)", "debug", "example.com/keep", "/app",
+				"/var/secrets/gcp.json", "fixture-audience", `"12"`, `"true"`, "fixture-namespace",
+				"fixture-key-id", "${FROM_ENV}",
+			},
+		},
+		{
+			name: "name/value lists outside of env, and flags in args",
+			in: `apiVersion: provisioning.cattle.io/v1
+kind: Cluster
+metadata: {name: c, namespace: fleet-default}
+spec:
+  agentEnvVars:
+  - {name: HTTP_PROXY_PASSWORD, value: fixture-agent-pass}
+  - {name: HTTP_PROXY, value: http://proxy:3128}
+  args:
+  - --password=fixture-flag-pass
+  - --api-token=fixture-flag-token
+  - --dynamic-serving-ca-secret-name=fixture-secret-name
+  - --oidc-client-secret-file=/etc/oidc/secret`,
+			leaks: []string{"fixture-agent-pass", "fixture-flag-pass", "fixture-flag-token"},
+			keeps: []string{"http://proxy:3128", "fixture-secret-name", "/etc/oidc/secret"},
+		},
+		{
+			name: "URLs: empty user, compact JSON, ports",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: c, namespace: default}
+data:
+  redis: redis://:fixture-redis-pass@redis:6379/0
+  json: '{"url":"http://svc:8080","contact":"ops@example.com"}'
+  at: https://user:fixture-at@pass@host/x`,
+			leaks: []string{"fixture-redis-pass", "fixture-at"},
+			keeps: []string{`{"url":"http://svc:8080","contact":"ops@example.com"}`, "@redis:6379/0"},
+		},
+		{
+			name: "base64 private key, but not a base64 certificate; PGP; Rancher kubeconfig token; Slack webhook",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: kubeconfig, namespace: default}
+data:
+  config: |
+    client-key-data: ` + base64.StdEncoding.EncodeToString([]byte(privateKey)) + `
+    certificate-authority-data: ` + base64.StdEncoding.EncodeToString([]byte(certificate)) + `
+    pgp: |
+      ` + strings.ReplaceAll(pgpKey, "\n", "\n      ") + `
+    rancher: ` + rancherKubeconfig + `
+    slack: https://` + slackHook,
+			leaks: []string{base64.StdEncoding.EncodeToString([]byte(privateKey)), "PGPfixture", rancherSecret, "T00000000/B00000000"},
+			keeps: []string{base64.StdEncoding.EncodeToString([]byte(certificate))},
 		},
 		{
 			name: "credentials by format in a ConfigMap",

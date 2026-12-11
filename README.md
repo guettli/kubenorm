@@ -429,14 +429,25 @@ the same annotations of that object:
   `SamlToken` (plain text while the Rancher feature token-hashing is off), and
   the token in the status of `ClusterRegistrationToken` (also in its commands
   and manifest URL)
-- literal values of environment variables with a credential name
-  (`CATTLE_TOKEN`, `DB_PASSWORD`, `API_KEY`), in any Pod spec or template;
-  not names of files or Secrets (`TOKEN_FILE`, `SECRET_NAME`) and not
-  references (`$(VAR)`)
+- literal values of `{name, value}` items with a credential name: `env` of
+  containers in any Pod spec or template, and lists like `agentEnvVars` of
+  Rancher. A credential name ends in `TOKEN`, `PASSWORD`, `SECRET`, `PASS`,
+  `APIKEY`, `PASSPHRASE` or `API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY`,
+  `SECRET_KEY` (`CATTLE_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`), not
+  in another word (`TOKEN_FILE`, `SECRET_NAME`, `PASSWORD_MIN_LENGTH`).
+  References (`$(VAR)`, `${VAR}`), paths, booleans and numbers stay.
+- command line flags with such a name in any string: `--password=...`,
+  `--api-token=...`
 - credentials with an unmistakable format, in any string (a config file in a
-  ConfigMap, the args of a container): private keys (PEM), JWTs, GitHub,
-  GitLab, Slack and AWS keys, Rancher tokens, and the password of a URL
-  (`scheme://user:PASSWORD@host`, but not a `${VAR}` placeholder)
+  ConfigMap, the args of a container): private keys (PEM, PGP, and
+  base64-encoded PEM like `client-key-data`; certificates stay), JWTs,
+  GitHub, GitLab and Slack tokens, Slack webhooks, AWS access key IDs,
+  Rancher API and kubeconfig tokens, and the password of a URL
+  (`scheme://user:PASSWORD@host`, also with an empty user; not a `${VAR}`
+  placeholder)
+
+`norm --check --redact-secrets` redacts the input side of its diff too, and
+reports a file with such values as not normalized.
 
 This finds what can be found without guessing. A password in a config file
 under a name of its own stays: put it in a Secret.

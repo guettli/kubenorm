@@ -628,6 +628,11 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	// Process modifies the objects in place, so keep a copy of the input.
 	clones := normalize.CloneResources(resources)
 
+	var redacted []string
+	if normOpts.RedactSecrets {
+		redacted = redactInputs(clones)
+	}
+
 	kept, err := normOpts.Process(resources)
 	if err != nil {
 		return err
@@ -651,6 +656,8 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 		return err
 	}
 
+	notNormalized = addRedacted(cmd.ErrOrStderr(), notNormalized, redacted)
+
 	if len(notNormalized) == 0 {
 		return nil
 	}
@@ -658,6 +665,41 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	fmt.Fprintf(cmd.ErrOrStderr(), "not normalized: %s\n", strings.Join(notNormalized, " "))
 
 	return errDifferences
+}
+
+// redactInputs redacts the input side of the diff of norm --check
+// --redact-secrets, so the diff never shows what the normalized side hides,
+// and returns the labels of the sources with such values.
+func redactInputs(clones []normalize.Resource) []string {
+	var redacted []string
+
+	for i := range clones {
+		if !clones[i].SOPSEncrypted && normalize.Redact(clones[i].Object) {
+			redacted = append(redacted, diffLabel(clones[i].Source))
+		}
+	}
+
+	slices.Sort(redacted)
+
+	return slices.Compact(redacted)
+}
+
+// addRedacted reports the sources with values which --redact-secrets hides
+// as not normalized, even if nothing else differs.
+func addRedacted(w io.Writer, notNormalized, redacted []string) []string {
+	if len(redacted) == 0 {
+		return notNormalized
+	}
+
+	fmt.Fprintf(w, "values which --redact-secrets hides (not shown in the diff): %s\n", strings.Join(redacted, " "))
+
+	for _, label := range redacted {
+		if !slices.Contains(notNormalized, label) {
+			notNormalized = append(notNormalized, label)
+		}
+	}
+
+	return notNormalized
 }
 
 func diffLabel(input string) string {
