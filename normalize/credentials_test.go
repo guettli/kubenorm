@@ -49,6 +49,8 @@ func TestRedactCredentialsOutsideSecrets(t *testing.T) {
 
 	rancherKubeconfig := "kubeconfig-user-" + "abcde:" + rancherSecret
 	longPrivateKey := "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Repeat("long-fixture-body-", 20) + "\n-----END PRIVATE KEY-----"
+	wrapped76 := strings.Split(wrap(base64.StdEncoding.EncodeToString([]byte(longPrivateKey)), 76, "\n"), "\n")
+	wrapped60 := strings.Split(wrap(base64.StdEncoding.EncodeToString([]byte(longPrivateKey)), 60, "\n"), "\n")
 
 	cases := []struct {
 		name  string
@@ -183,7 +185,19 @@ data:
   key: |
     ` + wrap(base64.StdEncoding.EncodeToString([]byte(longPrivateKey)), 76, "\n    ") + `
     plain-after`,
-			leaks: []string{"bG9uZ2", "fixture-body"},
+			leaks: []string{wrapped76[1], wrapped76[len(wrapped76)-1]},
+			keeps: []string{"plain-after"},
+		},
+		{
+			name: "base64 private key wrapped at an unusual width",
+			in: `apiVersion: v1
+kind: ConfigMap
+metadata: {name: c, namespace: default}
+data:
+  key: |
+    ` + wrap(base64.StdEncoding.EncodeToString([]byte(longPrivateKey)), 60, "\n    ") + `
+    plain-after`,
+			leaks: []string{wrapped60[1], wrapped60[len(wrapped60)-2], wrapped60[len(wrapped60)-1]},
 			keeps: []string{"plain-after"},
 		},
 		{
@@ -199,7 +213,7 @@ data:
 spec:
   env:
   - {name: DBPassword, value: fixture-acronym-pass}`,
-			leaks: []string{"bG9uZ2", "fixture-acronym-pass"},
+			leaks: []string{wrapped76[1], "fixture-acronym-pass"},
 			keeps: []string{"client-key-data: " + RedactionMarker + "\n", "token-file: /x", "plain"},
 		},
 		{

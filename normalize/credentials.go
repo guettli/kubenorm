@@ -255,31 +255,34 @@ func redactFlagArgs(list []any) bool {
 	return changed
 }
 
-// wrapWidths are the line widths of wrapped base64: 76 (base64, MIME) and
-// 64 (PEM, openssl).
+// wrapWidths are the usual line widths of wrapped base64: 76 (base64,
+// MIME) and 64 (PEM, openssl).
 var wrapWidths = map[int]bool{64: true, 76: true}
 
-// pemBase64Rest returns what follows wrapped base64 in m: base64 is wrapped
-// into lines of equal width (wrapWidths), so the lines after a shorter
-// line (the last) are not part of it, even if they consist of base64
-// letters. A key on one line (base64 -w0) takes no line after it.
+// pemBase64Rest returns what follows wrapped base64 in m. Wrapped base64
+// has lines of the width of the first line and a shorter last line; the
+// lines after it are not part of it, even if they consist of base64
+// letters. A short line right after the first counts only for the usual
+// widths: a key on one line (base64 -w0) takes no line after it.
 func pemBase64Rest(m string) string {
 	lines := strings.Split(m, "\n")
-
 	width := len(strings.TrimRight(lines[0], "\r"))
-	if !wrapWidths[width] {
-		if len(lines) == 1 {
+
+	for i := 1; i < len(lines); i++ {
+		n := len(strings.TrimSpace(lines[i]))
+
+		switch {
+		case n == width:
+			continue
+		case n < width && (i > 1 || wrapWidths[width]):
+			i++ // the short last line
+		}
+
+		if i >= len(lines) {
 			return ""
 		}
 
-		return "\n" + strings.Join(lines[1:], "\n")
-	}
-
-	for i := 1; i < len(lines); i++ {
-		prev := len(strings.TrimSpace(lines[i-1]))
-		if prev != width || len(strings.TrimSpace(lines[i])) > width {
-			return "\n" + strings.Join(lines[i:], "\n")
-		}
+		return "\n" + strings.Join(lines[i:], "\n")
 	}
 
 	return ""
