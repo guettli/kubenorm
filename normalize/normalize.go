@@ -82,7 +82,7 @@ type Options struct {
 	// kapp.k14s.io/original. It also redacts credentials outside of
 	// Secrets: the API tokens of Rancher (Token, SamlToken,
 	// ClusterRegistrationToken), literal values of environment variables
-	// with a credential name (CATTLE_TOKEN, DB_PASSWORD), and credentials
+	// with a credential name (API_TOKEN, DB_PASSWORD), and credentials
 	// found by their format in any string (private keys, JWTs, GitHub,
 	// GitLab, Slack and AWS keys, passwords in URLs); then it drops the
 	// same annotations of that object. It redacts the release of Helm
