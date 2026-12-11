@@ -448,7 +448,7 @@ the same annotations of that object:
   containers in any Pod spec or template, and lists like `agentEnvVars` of
   Rancher. A credential name ends in `TOKEN`, `PASSWORD`, `SECRET`, `PASS`,
   `APIKEY`, `PASSPHRASE` or `API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY`,
-  `SECRET_KEY` (`CATTLE_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`), not
+  `SECRET_KEY` (`API_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`), not
   in another word (`TOKEN_FILE`, `SECRET_NAME`, `PASSWORD_MIN_LENGTH`).
   camelCase names count too (`dbPassword`). References (`$(VAR)`, `${VAR}`),
   paths, booleans and numbers stay: an all-digit password is not redacted.

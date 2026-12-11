@@ -54,7 +54,7 @@ func redactRancherCredentials(obj map[string]any) bool {
 }
 
 // credentialWords are last words of names (of environment variables and
-// command line flags) which hold a credential: CATTLE_TOKEN, DB_PASSWORD,
+// command line flags) which hold a credential: API_TOKEN, DB_PASSWORD,
 // CLIENT_SECRET, --api-token. Names that only configure or refer to a
 // credential end in another word: TOKEN_FILE, SECRET_NAME,
 // PASSWORD_MIN_LENGTH, TOKEN_AUDIENCE.
@@ -77,7 +77,7 @@ var (
 	acronym        = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 )
 
-// isCredentialName reports whether a name (CATTLE_TOKEN, db-password,
+// isCredentialName reports whether a name (API_TOKEN, db-password,
 // dbPassword, clientSecret) ends in a word of a credential.
 func isCredentialName(name string) bool {
 	name = camelCase.ReplaceAllString(strings.Trim(name, "-_."), "${1}_${2}")
