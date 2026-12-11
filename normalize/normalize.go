@@ -72,7 +72,13 @@ type Options struct {
 	// and drops the annotations of Secrets that hold a copy of the values:
 	// kubectl.kubernetes.io/last-applied-configuration,
 	// objectset.rio.cattle.io/applied (Fleet, Rancher) and
-	// kapp.k14s.io/original. This does not depend on the config.
+	// kapp.k14s.io/original. It also redacts credentials outside of
+	// Secrets: the API tokens of Rancher (Token, SamlToken,
+	// ClusterRegistrationToken), literal values of environment variables
+	// with a credential name (CATTLE_TOKEN, DB_PASSWORD), and credentials
+	// found by their format in any string (private keys, JWTs, GitHub,
+	// GitLab, Slack and AWS keys, passwords in URLs); then it drops the
+	// same annotations of that object. This does not depend on the config.
 	RedactSecrets bool
 
 	// SecretsAsStringData converts base64 Secret data into stringData.
@@ -186,7 +192,10 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	}
 
 	if o.RedactSecrets {
-		t.stepRedacted(obj, "--redact-secrets", func() { redactSecretValues(obj) })
+		t.stepRedacted(obj, "--redact-secrets", func() {
+			redactSecretValues(obj)
+			redactCredentials(obj)
+		})
 	}
 
 	if o.SecretsAsStringData {

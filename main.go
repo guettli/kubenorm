@@ -124,7 +124,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.BoolVarP(&f.skipOwned, "skip-owned", "O", false, "Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates")
 	fl.StringArrayVar(&f.keepFields, "keep-field", nil, "Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\\.com/build'; repeatable)")
 	fl.BoolVar(&f.keepManagedFields, "keep-managed-fields", false, "Keep metadata.managedFields")
-	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker+" and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)")
+	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker+" and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs")
 	fl.BoolVar(&f.secretsAsStringData, "secrets-as-stringdata", false, "Convert base64 Secret data to stringData")
 	fl.StringVar(&f.addNamespaceIfMissing, "add-namespace-if-missing", "", "Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)")
 	fl.StringVar(&f.overwriteNamespace, "overwrite-namespace", "", "Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces")

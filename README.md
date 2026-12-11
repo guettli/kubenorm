@@ -419,8 +419,27 @@ to decode `data` into readable `stringData`. `--redact-secrets` also removes
 the annotations of Secrets that hold a copy of the values, whatever the
 config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
 `objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
-(kapp). Only Secrets are redacted: Helm release history in ConfigMaps
-(`HELM_DRIVER=configmap`) contains the rendered Secrets and stays as it is.
+(kapp). Helm release history in ConfigMaps (`HELM_DRIVER=configmap`)
+contains the rendered Secrets gzipped and stays as it is.
+
+`--redact-secrets` also redacts credentials outside of Secrets, and then drops
+the same annotations of that object:
+
+- the API tokens of Rancher (`management.cattle.io`): `token` of `Token` and
+  `SamlToken` (plain text while the Rancher feature token-hashing is off), and
+  the token in the status of `ClusterRegistrationToken` (also in its commands
+  and manifest URL)
+- literal values of environment variables with a credential name
+  (`CATTLE_TOKEN`, `DB_PASSWORD`, `API_KEY`), in any Pod spec or template;
+  not names of files or Secrets (`TOKEN_FILE`, `SECRET_NAME`) and not
+  references (`$(VAR)`)
+- credentials with an unmistakable format, in any string (a config file in a
+  ConfigMap, the args of a container): private keys (PEM), JWTs, GitHub,
+  GitLab, Slack and AWS keys, Rancher tokens, and the password of a URL
+  (`scheme://user:PASSWORD@host`, but not a `${VAR}` placeholder)
+
+This finds what can be found without guessing. A password in a config file
+under a name of its own stays: put it in a Secret.
 `explain` shows the removed values as `(hidden)`. Values that are not printable
 text (binary data, control characters other than newline, tab and carriage
 return, or invisible characters like a non-breaking space, zero-width joiner or
