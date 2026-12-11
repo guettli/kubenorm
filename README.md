@@ -419,8 +419,39 @@ to decode `data` into readable `stringData`. `--redact-secrets` also removes
 the annotations of Secrets that hold a copy of the values, whatever the
 config: `kubectl.kubernetes.io/last-applied-configuration` (kubectl apply),
 `objectset.rio.cattle.io/applied` (Fleet, Rancher) and `kapp.k14s.io/original`
-(kapp). Only Secrets are redacted: Helm release history in ConfigMaps
-(`HELM_DRIVER=configmap`) contains the rendered Secrets and stays as it is.
+(kapp). Helm release history in ConfigMaps (`HELM_DRIVER=configmap`)
+contains the rendered Secrets gzipped and stays as it is.
+
+`--redact-secrets` also redacts credentials outside of Secrets, and then drops
+the same annotations of that object:
+
+- the API tokens of Rancher (`management.cattle.io`): `token` of `Token` and
+  `SamlToken` (plain text while the Rancher feature token-hashing is off), and
+  the token in the status of `ClusterRegistrationToken` (also in its commands
+  and manifest URL)
+- literal values of `{name, value}` items with a credential name: `env` of
+  containers in any Pod spec or template, and lists like `agentEnvVars` of
+  Rancher. A credential name ends in `TOKEN`, `PASSWORD`, `SECRET`, `PASS`,
+  `APIKEY`, `PASSPHRASE` or `API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY`,
+  `SECRET_KEY` (`CATTLE_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`), not
+  in another word (`TOKEN_FILE`, `SECRET_NAME`, `PASSWORD_MIN_LENGTH`).
+  camelCase names count too (`dbPassword`). References (`$(VAR)`, `${VAR}`),
+  paths, booleans and numbers stay: an all-digit password is not redacted.
+- command line flags with such a name in any string (`--password=...`,
+  `--clientSecret=...`), and as two arguments (`["--password", "..."]`)
+- credentials with an unmistakable format, in any string (a config file in a
+  ConfigMap, the args of a container): private keys (PEM, PGP, and
+  base64-encoded PEM like `client-key-data`; certificates stay), JWTs,
+  GitHub, GitLab and Slack tokens, Slack webhooks, AWS access key IDs,
+  Rancher API and kubeconfig tokens, and the password of a URL
+  (`scheme://user:PASSWORD@host`, also with an empty user; not a `${VAR}`
+  placeholder)
+
+`norm --check --redact-secrets` redacts the input side of its diff too, and
+reports a file with such values as not normalized.
+
+This finds what can be found without guessing. A password in a config file
+under a name of its own stays: put it in a Secret.
 `explain` shows the removed values as `(hidden)`. Values that are not printable
 text (binary data, control characters other than newline, tab and carriage
 return, or invisible characters like a non-breaking space, zero-width joiner or

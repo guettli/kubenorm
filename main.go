@@ -124,7 +124,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.BoolVarP(&f.skipOwned, "skip-owned", "O", false, "Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates")
 	fl.StringArrayVar(&f.keepFields, "keep-field", nil, "Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\\.com/build'; repeatable)")
 	fl.BoolVar(&f.keepManagedFields, "keep-managed-fields", false, "Keep metadata.managedFields")
-	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker+" and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp)")
+	fl.BoolVar(&f.redactSecrets, "redact-secrets", false, "Replace values of Secrets with "+normalize.RedactionMarker+" and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs")
 	fl.BoolVar(&f.secretsAsStringData, "secrets-as-stringdata", false, "Convert base64 Secret data to stringData")
 	fl.StringVar(&f.addNamespaceIfMissing, "add-namespace-if-missing", "", "Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)")
 	fl.StringVar(&f.overwriteNamespace, "overwrite-namespace", "", "Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces")
@@ -628,6 +628,11 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	// Process modifies the objects in place, so keep a copy of the input.
 	clones := normalize.CloneResources(resources)
 
+	var redacted []string
+	if normOpts.RedactSecrets {
+		redacted = redactInputs(clones)
+	}
+
 	kept, err := normOpts.Process(resources)
 	if err != nil {
 		return err
@@ -651,6 +656,8 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 		return err
 	}
 
+	notNormalized = addRedacted(cmd.ErrOrStderr(), notNormalized, redacted)
+
 	if len(notNormalized) == 0 {
 		return nil
 	}
@@ -658,6 +665,41 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 	fmt.Fprintf(cmd.ErrOrStderr(), "not normalized: %s\n", strings.Join(notNormalized, " "))
 
 	return errDifferences
+}
+
+// redactInputs redacts the input side of the diff of norm --check
+// --redact-secrets, so the diff never shows what the normalized side hides,
+// and returns the labels of the sources with such values.
+func redactInputs(clones []normalize.Resource) []string {
+	var redacted []string
+
+	for i := range clones {
+		if !clones[i].SOPSEncrypted && normalize.Redact(clones[i].Object) {
+			redacted = append(redacted, diffLabel(clones[i].Source))
+		}
+	}
+
+	slices.Sort(redacted)
+
+	return slices.Compact(redacted)
+}
+
+// addRedacted reports the sources with values which --redact-secrets hides
+// as not normalized, even if nothing else differs.
+func addRedacted(w io.Writer, notNormalized, redacted []string) []string {
+	if len(redacted) == 0 {
+		return notNormalized
+	}
+
+	fmt.Fprintf(w, "values which --redact-secrets hides (not shown in the diff): %s\n", strings.Join(redacted, " "))
+
+	for _, label := range redacted {
+		if !slices.Contains(notNormalized, label) {
+			notNormalized = append(notNormalized, label)
+		}
+	}
+
+	return notNormalized
 }
 
 func diffLabel(input string) string {
