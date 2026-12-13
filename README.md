@@ -149,7 +149,7 @@ To let Renovate update the versions, add this to `renovate.json5`:
 customManagers: [
   {
     customType: "regex",
-    managerFilePatterns: ["render.sh"],
+    managerFilePatterns: ["**/render.sh"],
     matchStrings: [
       "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( registryUrl=(?<registryUrl>\\S+))?\\n\\w+=(?<currentValue>\\S+)",
     ],
@@ -181,7 +181,7 @@ jobs:
       - name: zz_rendered/ is up to date
         run: |
           git add --intent-to-add zz_rendered
-          git diff --exit-code --stat zz_rendered || {
+          git diff --exit-code --stat HEAD -- zz_rendered || {
             echo "Run ./render.sh and commit zz_rendered/"; exit 1; }
 ```
 

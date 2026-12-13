@@ -78,7 +78,7 @@ jobs:
           go build -o "$RUNNER_TEMP/bin/kubenorm" .
           PATH="$RUNNER_TEMP/bin:$PATH" examples/rmp/render.sh
           git add --intent-to-add examples/rmp/zz_rendered
-          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' examples/rmp/zz_rendered || {
+          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- examples/rmp/zz_rendered || {
             echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
 
   api-compat:

@@ -1,4 +1,4 @@
-# https://github.com/guettli/kubenorm version: v1.61.0+dirty
+# https://github.com/guettli/kubenorm version: v1.61.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
