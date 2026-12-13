@@ -53,6 +53,34 @@ jobs:
       - name: Check defaults
         run: scripts/check-defaults.sh
 
+  example:
+    # Renders examples/rmp with this kubenorm and fails if the committed
+    # output differs. The version header changes with every build, so it is
+    # ignored.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Installs the tools of mise.toml (go, helm, ...).
+      - uses: jdx/mise-action@v5
+
+      # setup-go cached these; mise-action caches only the tools.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
+          restore-keys: go-${{ runner.os }}-
+
+      - name: Render examples/rmp
+        run: |
+          go build -o "$RUNNER_TEMP/bin/kubenorm" .
+          PATH="$RUNNER_TEMP/bin:$PATH" examples/rmp/render.sh
+          git add --intent-to-add examples/rmp/zz_rendered
+          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- examples/rmp/zz_rendered || {
+            echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
+
   api-compat:
     # Every merge is a minor release, so the API of package normalize must
     # stay compatible with the latest release (semver v1).

@@ -1,0 +1,2 @@
+# prod only: more replicas
+replicaCount: 3
