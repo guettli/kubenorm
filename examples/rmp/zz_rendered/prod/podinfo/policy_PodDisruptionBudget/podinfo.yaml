@@ -1,0 +1,11 @@
+# https://github.com/guettli/kubenorm version: v1.61.0+dirty
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: podinfo
+  namespace: podinfo
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: podinfo

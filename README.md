@@ -124,6 +124,43 @@ version or the APIs of your cluster, and `lookup` returns nothing:
 - If a chart uses `lookup` (for example to reuse an existing Secret), set the
   value in your values file instead.
 
+### Several clusters
+
+[examples/rmp/render.sh](examples/rmp/render.sh) is a complete script for
+several clusters, tested in the CI of kubenorm. Copy it and adapt it:
+
+- one output tree per cluster (`zz_rendered/staging`, `zz_rendered/prod`),
+  each with its own `--clean-out-dir`. Point the GitOps tool of each cluster
+  at its tree; with one shared tree each cluster would prune the resources of
+  the others.
+- values in `values/common/CHART.yaml`, overrides in
+  `values/CLUSTER/CHART.yaml`; plain manifests in `plain/common/` and
+  `plain/CLUSTER/`
+- a download cache for charts: a pinned chart version is pulled once
+- every version in a variable with a `# renovate:` comment above it
+- fails if a Secret ends up in `zz_rendered/`
+
+Flux needs no `kustomization.yaml` in the tree, it generates one with every
+manifest below the path.
+
+To let Renovate update the versions, add this to `renovate.json5`:
+
+```json5
+customManagers: [
+  {
+    customType: "regex",
+    managerFilePatterns: ["render.sh"],
+    matchStrings: [
+      "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( registryUrl=(?<registryUrl>\\S+))?\\n\\w+=(?<currentValue>\\S+)",
+    ],
+  },
+],
+```
+
+A Renovate pull request changes only the version, not `zz_rendered/`: the
+CI check below fails until someone runs `./render.sh` and pushes the result
+to the branch.
+
 ### Check in CI
 
 Render in CI and fail the pull request if the committed `zz_rendered/` is not
