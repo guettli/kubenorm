@@ -2,6 +2,15 @@
   "version": 1,
   "resources": [
     {
+      "path": "_cluster/Namespace/extra.yaml",
+      "status": "added",
+      "new": {
+        "file": "testdata/golden-diff/input/new/all.yaml",
+        "managedBy": []
+      },
+      "diff": "--- /dev/null\n+++ b/_cluster/Namespace/extra.yaml\n@@ -0,0 +1,4 @@\n+apiVersion: v1\n+kind: Namespace\n+metadata:\n+  name: extra\n"
+    },
+    {
       "path": "demo/ConfigMap/added.yaml",
       "status": "added",
       "new": {
@@ -37,6 +46,44 @@
         "managedBy": []
       },
       "diff": "--- a/demo/apps_Deployment/web.yaml\n+++ b/demo/apps_Deployment/web.yaml\n@@ -4,7 +4,7 @@\n   name: web\n   namespace: demo\n spec:\n-  replicas: 2\n+  replicas: 3\n   selector:\n     matchLabels:\n       app: web\n@@ -14,5 +14,5 @@\n         app: web\n     spec:\n       containers:\n-      - image: nginx:1.27\n+      - image: nginx:1.28\n         name: web\n"
+    },
+    {
+      "path": "extra/ConfigMap/one.yaml",
+      "status": "added",
+      "new": {
+        "file": "testdata/golden-diff/input/new/all.yaml",
+        "managedBy": []
+      },
+      "diff": "--- /dev/null\n+++ b/extra/ConfigMap/one.yaml\n@@ -0,0 +1,7 @@\n+apiVersion: v1\n+data:\n+  k: v\n+kind: ConfigMap\n+metadata:\n+  name: one\n+  namespace: extra\n"
+    },
+    {
+      "path": "extra/ConfigMap/two.yaml",
+      "status": "added",
+      "new": {
+        "file": "testdata/golden-diff/input/new/all.yaml",
+        "managedBy": []
+      },
+      "diff": "--- /dev/null\n+++ b/extra/ConfigMap/two.yaml\n@@ -0,0 +1,7 @@\n+apiVersion: v1\n+data:\n+  k: v\n+kind: ConfigMap\n+metadata:\n+  name: two\n+  namespace: extra\n"
+    },
+    {
+      "path": "gone/ConfigMap/one.yaml",
+      "status": "deleted",
+      "old": {
+        "file": "testdata/golden-diff/input/old/gone/configmaps.yaml",
+        "managedBy": [
+          "helm release gone/gone"
+        ]
+      },
+      "diff": "--- a/gone/ConfigMap/one.yaml\n+++ /dev/null\n@@ -1,7 +0,0 @@\n-apiVersion: v1\n-data:\n-  k: v\n-kind: ConfigMap\n-metadata:\n-  name: one\n-  namespace: gone\n"
+    },
+    {
+      "path": "gone/ConfigMap/two.yaml",
+      "status": "deleted",
+      "old": {
+        "file": "testdata/golden-diff/input/old/gone/configmaps.yaml",
+        "managedBy": []
+      },
+      "diff": "--- a/gone/ConfigMap/two.yaml\n+++ /dev/null\n@@ -1,7 +0,0 @@\n-apiVersion: v1\n-data:\n-  k: v\n-kind: ConfigMap\n-metadata:\n-  name: two\n-  namespace: gone\n"
     }
   ]
 }

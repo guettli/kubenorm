@@ -234,6 +234,13 @@ the owners (ownerReferences) and managedFields managers. The ---/+++ headers of 
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 
+A namespace that exists on one side only (neither its Namespace object nor
+any resource in it is on the other side) is reported with one line,
+"Only in <old|new>: namespace <name> (<n> resources)" plus the tools that
+seem to manage them, instead of one line per resource. <n> counts the
+Namespace object too. Filters (--kind, --skip-owned, ...) do not change
+which namespaces a side has.
+
 --full shows the content of one-sided resources instead and labels every
 resource with a/<normalized path> and b/<normalized path>, in the format of
 "git apply" and "patch -p1". It includes the header comment of files where
@@ -243,10 +250,12 @@ norm -o writes them, so the patch applies to a tree written by norm -o
 --output json writes one JSON object {"version": 1, "resources": [...]}
 with one entry per differing resource (path, status, the file and managers
 of each side, the unified diff) for scripts, and "skipped" (see below).
+It lists every resource, also those of a namespace on one side only.
 
 --output stat writes a summary like "git diff --stat": one line per
 differing resource with its status (A added, D deleted, M modified), path
-and number of changed lines, and a total.
+and number of changed lines, and a total. A namespace on one side only
+gets one line, like in the text output.
 
 If filters dropped resources (skip rules of the config, --skip-owned,
 --namespaces, --kind, ...), a summary on stderr counts them per reason and

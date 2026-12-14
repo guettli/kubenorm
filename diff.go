@@ -402,12 +402,18 @@ const (
 )
 
 // writeDiffText writes the unified diffs and, for resources on one side
-// only without a diff, their "Only in <side>" line.
+// only without a diff, their "Only in <side>" line. A namespace that exists
+// on one side only gets one line instead of one per resource.
 func writeDiffText(w io.Writer, diffs []resourceDiff, oldSide, newSide diffSide) error {
-	for _, d := range diffs {
+	for _, e := range groupSides(diffs, oldSide, newSide) {
+		d := e.diff
 		text := d.unified
 
 		switch {
+		case e.group != nil && e.group.status == statusDeleted:
+			text = onlyInNamespaceLine(e.group, oldSide)
+		case e.group != nil:
+			text = onlyInNamespaceLine(e.group, newSide)
 		case text != "":
 		case d.status == statusDeleted:
 			text = onlyInLine(oldSide.origins[d.rel], "old")

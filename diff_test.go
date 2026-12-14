@@ -189,8 +189,8 @@ func TestWriteDiffStat(t *testing.T) {
 	var b strings.Builder
 
 	err := writeDiffStat(&b, []diffStat{
-		{rel: "ns/ConfigMap/big.yaml", status: statusModified, insertions: 3, deletions: 77},
-		{rel: "ns/ConfigMap/ü.yaml", status: statusAdded, insertions: 1},
+		{rel: "ns/ConfigMap/big.yaml", status: statusModified, insertions: 3, deletions: 77, resources: 1},
+		{rel: "ns/ConfigMap/ü.yaml", status: statusAdded, insertions: 1, resources: 1},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestWriteDiffStat(t *testing.T) {
 
 	b.Reset()
 
-	err = writeDiffStat(&b, []diffStat{{rel: "a", status: statusDeleted, deletions: 1}})
+	err = writeDiffStat(&b, []diffStat{{rel: "a", status: statusDeleted, deletions: 1, resources: 1}})
 	if want := " D a | 1 -\n 1 resource changed (1 deleted), 1 deletion(-)\n"; err != nil || b.String() != want {
 		t.Errorf("got %q, want %q", b.String(), want)
 	}
@@ -226,8 +226,103 @@ func TestComputeStatsDashLines(t *testing.T) {
 	newSide := normalize.Rendered{"a.yaml": []byte("++ y: 1\nk: v\n")}
 	diffs := compareRendered(oldSide, newSide, prefixLabels("a", "b"), false, nil)
 
-	got := computeStats(diffs, oldSide, newSide)
+	got := computeStats(diffs, diffSide{rendered: oldSide}, diffSide{rendered: newSide})
 	if len(got) != 1 || got[0].insertions != 1 || got[0].deletions != 1 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestNamespaceOf(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		rel, want string
+		ok        bool
+	}{
+		{"ns/ConfigMap/a.yaml", "ns", true},
+		{"_cluster/Namespace/ns.yaml", "ns", true},
+		{"_cluster/ClusterRole/a.yaml", "", false},
+		{"_cluster/example.com_Namespace/ns.yaml", "", false},
+		{"a.yaml", "", false},
+	} {
+		got, ok := namespaceOf(tc.rel)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("namespaceOf(%q) = %q, %v, want %q, %v", tc.rel, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestGroupNamespaces(t *testing.T) {
+	t.Parallel()
+
+	oldSide := normalize.Rendered{
+		"both/ConfigMap/a.yaml":         []byte("a\n"),
+		"gone/ConfigMap/a.yaml":         []byte("a\n"),
+		"gone/ConfigMap/b.yaml":         []byte("b\n"),
+		"single/ConfigMap/a.yaml":       []byte("a\n"),
+		"_cluster/Namespace/empty.yaml": []byte("ns\n"),
+		"filtered/ConfigMap/a.yaml":     []byte("a\n"),
+		"filtered/ConfigMap/b.yaml":     []byte("b\n"),
+	}
+	newSide := normalize.Rendered{
+		"both/ConfigMap/b.yaml":         []byte("b\n"),
+		"_cluster/Namespace/extra.yaml": []byte("ns\n"),
+		"extra/ConfigMap/a.yaml":        []byte("a\n"),
+		"_cluster/Namespace/zzz.yaml":   []byte("ns\n"),
+		"zzz/ConfigMap/a.yaml":          []byte("a\n"),
+		// A Namespace object keeps its namespace on the side.
+		"_cluster/Namespace/single.yaml": []byte("ns\n"),
+	}
+
+	namespaces := func(side normalize.Rendered) map[string]struct{} {
+		out := map[string]struct{}{}
+
+		for rel := range side {
+			if ns, ok := namespaceOf(rel); ok {
+				out[ns] = struct{}{}
+			}
+		}
+
+		return out
+	}
+
+	oldNamespaces, newNamespaces := namespaces(oldSide), namespaces(newSide)
+	// A filter dropped the resources of "filtered" on the new side: it still
+	// has the namespace.
+	newNamespaces["filtered"] = struct{}{}
+
+	diffs := compareRendered(oldSide, newSide, prefixLabels("a", "b"), false, nil)
+
+	var got []string
+
+	for _, e := range groupNamespaces(diffs, oldNamespaces, newNamespaces) {
+		if e.group != nil {
+			got = append(got, fmt.Sprintf("%c %s", e.group.status, e.group.label()))
+			continue
+		}
+
+		got = append(got, fmt.Sprintf("%c %s", e.diff.status, e.diff.rel))
+	}
+
+	want := []string{
+		"D _cluster/Namespace/empty.yaml",
+		"A _cluster/Namespace/single.yaml",
+		"D both/ConfigMap/a.yaml",
+		"A both/ConfigMap/b.yaml",
+		"A namespace extra (2 resources)",
+		"D filtered/ConfigMap/a.yaml",
+		"D filtered/ConfigMap/b.yaml",
+		"D namespace gone (2 resources)",
+		"D single/ConfigMap/a.yaml",
+		"A namespace zzz (2 resources)",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+
+	// --full: every resource keeps its diff.
+	full := compareRendered(oldSide, newSide, prefixLabels("a", "b"), true, nil)
+	if entries := groupNamespaces(full, oldNamespaces, newNamespaces); len(entries) != len(full) {
+		t.Errorf("--full: got %d entries, want %d", len(entries), len(full))
 	}
 }

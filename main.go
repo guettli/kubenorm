@@ -749,16 +749,7 @@ func diffLabel(input string) string {
 	return normalize.SourceLabel(input)
 }
 
-func buildDiffCmd() *cobra.Command {
-	var (
-		flags normFlags
-		out   diffOutput
-	)
-
-	cmd := &cobra.Command{
-		Use:   "diff <old> <new>",
-		Short: "Normalize both sides and show a unified diff",
-		Long: `Normalize both sides (file, directory or "-" for stdin) with the same
+const diffLong = `Normalize both sides (file, directory or "-" for stdin) with the same
 options and print a unified diff. Resources are paired by identity
 (namespace, group, kind, name), not by file name, so differently organized
 trees can be compared. Each side must contain a resource only once
@@ -771,6 +762,13 @@ the owners (ownerReferences) and managedFields managers. The ---/+++ headers of 
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 
+A namespace that exists on one side only (neither its Namespace object nor
+any resource in it is on the other side) is reported with one line,
+"Only in <old|new>: namespace <name> (<n> resources)" plus the tools that
+seem to manage them, instead of one line per resource. <n> counts the
+Namespace object too. Filters (--kind, --skip-owned, ...) do not change
+which namespaces a side has.
+
 --full shows the content of one-sided resources instead and labels every
 resource with a/<normalized path> and b/<normalized path>, in the format of
 "git apply" and "patch -p1". It includes the header comment of files where
@@ -780,10 +778,12 @@ norm -o writes them, so the patch applies to a tree written by norm -o
 --output json writes one JSON object {"version": 1, "resources": [...]}
 with one entry per differing resource (path, status, the file and managers
 of each side, the unified diff) for scripts, and "skipped" (see below).
+It lists every resource, also those of a namespace on one side only.
 
 --output stat writes a summary like "git diff --stat": one line per
 differing resource with its status (A added, D deleted, M modified), path
-and number of changed lines, and a total.
+and number of changed lines, and a total. A namespace on one side only
+gets one line, like in the text output.
 
 If filters dropped resources (skip rules of the config, --skip-owned,
 --namespaces, --kind, ...), a summary on stderr counts them per reason and
@@ -794,8 +794,19 @@ Exits 1 if there are differences.
 
 Examples:
   kubenorm diff zz_generated-main/tc zz_generated-pr/tc
-  helm template ./chart | kubenorm diff deployed-dump/ -`,
-		Args: cobra.ExactArgs(2),
+  helm template ./chart | kubenorm diff deployed-dump/ -`
+
+func buildDiffCmd() *cobra.Command {
+	var (
+		flags normFlags
+		out   diffOutput
+	)
+
+	cmd := &cobra.Command{
+		Use:   "diff <old> <new>",
+		Short: "Normalize both sides and show a unified diff",
+		Long:  diffLong,
+		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDiff(cmd, &flags, args[0], args[1], out)
 		},
@@ -912,7 +923,7 @@ func writeDiffOutput(cmd *cobra.Command, out diffOutput, diffs []resourceDiff, o
 	case outputJSON:
 		err = writeDiffJSON(cmd.OutOrStdout(), diffs, oldSide, newSide, skips)
 	case outputStat:
-		err = writeDiffStat(cmd.OutOrStdout(), computeStats(diffs, oldSide.rendered, newSide.rendered))
+		err = writeDiffStat(cmd.OutOrStdout(), computeStats(diffs, oldSide, newSide))
 	default:
 		err = writeDiffText(cmd.OutOrStdout(), diffs, oldSide, newSide)
 	}

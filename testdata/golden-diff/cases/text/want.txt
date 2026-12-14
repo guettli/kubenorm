@@ -18,3 +18,5 @@ Only in old: testdata/golden-diff/input/old/demo/legacy.yaml managed by: argocd 
 -      - image: nginx:1.27
 +      - image: nginx:1.28
          name: web
+Only in new: namespace extra (3 resources)
+Only in old: namespace gone (2 resources) managed by: helm release gone/gone

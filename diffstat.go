@@ -16,11 +16,14 @@ const outputStat = "stat"
 // maxStatBar is the maximal width of the +/- bar of --output stat.
 const maxStatBar = 40
 
-// diffStat counts the changed lines of one resource.
+// diffStat counts the changed lines of one resource, or of the resources
+// of a namespace that exists on one side only.
 type diffStat struct {
 	rel                   string
 	status                fileStatus
 	insertions, deletions int
+	// resources is the number of resources of the line.
+	resources int
 }
 
 // countLines returns the number of lines of a rendered resource.
@@ -34,26 +37,50 @@ func countLines(content []byte) int {
 }
 
 // computeStats counts the changed lines of the differences. The diff of a
-// modified resource is always computed by compareRendered.
-func computeStats(diffs []resourceDiff, oldSide, newSide normalize.Rendered) []diffStat {
-	stats := make([]diffStat, len(diffs))
+// modified resource is always computed by compareRendered. A namespace that
+// exists on one side only gets one line instead of one per resource.
+func computeStats(diffs []resourceDiff, oldSide, newSide diffSide) []diffStat {
+	entries := groupSides(diffs, oldSide, newSide)
+	stats := make([]diffStat, len(entries))
 
-	for i, d := range diffs {
-		s := diffStat{rel: d.rel, status: d.status}
+	for i, e := range entries {
+		if e.group == nil {
+			stats[i] = resourceStat(e.diff, oldSide.rendered, newSide.rendered)
+			continue
+		}
 
-		switch d.status {
-		case statusAdded:
-			s.insertions = countLines(newSide[d.rel])
-		case statusDeleted:
-			s.deletions = countLines(oldSide[d.rel])
-		case statusModified:
-			s.insertions, s.deletions = countChanges(d.unified)
+		s := diffStat{
+			rel:       e.group.label(),
+			status:    e.group.status,
+			resources: len(e.group.diffs),
+		}
+
+		for _, d := range e.group.diffs {
+			r := resourceStat(d, oldSide.rendered, newSide.rendered)
+			s.insertions += r.insertions
+			s.deletions += r.deletions
 		}
 
 		stats[i] = s
 	}
 
 	return stats
+}
+
+// resourceStat counts the changed lines of one resource.
+func resourceStat(d resourceDiff, oldSide, newSide normalize.Rendered) diffStat {
+	s := diffStat{rel: d.rel, status: d.status, resources: 1}
+
+	switch d.status {
+	case statusAdded:
+		s.insertions = countLines(newSide[d.rel])
+	case statusDeleted:
+		s.deletions = countLines(oldSide[d.rel])
+	case statusModified:
+		s.insertions, s.deletions = countChanges(d.unified)
+	}
+
+	return s
 }
 
 // countChanges counts the added and removed lines of a unified diff. The
@@ -89,7 +116,7 @@ func writeDiffStat(w io.Writer, stats []diffStat) error {
 		return nil
 	}
 
-	width, most := 0, 0
+	width, most, resources := 0, 0, 0
 	counts := map[fileStatus]int{}
 
 	var insertions, deletions int
@@ -97,7 +124,8 @@ func writeDiffStat(w io.Writer, stats []diffStat) error {
 	for _, s := range stats {
 		width = max(width, utf8.RuneCountInString(s.rel))
 		most = max(most, s.insertions+s.deletions)
-		counts[s.status]++
+		counts[s.status] += s.resources
+		resources += s.resources
 		insertions += s.insertions
 		deletions += s.deletions
 	}
@@ -111,7 +139,7 @@ func writeDiffStat(w io.Writer, stats []diffStat) error {
 			strings.Repeat("+", plus), strings.Repeat("-", minus))
 	}
 
-	b.WriteString(statSummary(len(stats), counts, insertions, deletions))
+	b.WriteString(statSummary(resources, counts, insertions, deletions))
 
 	_, err := io.WriteString(w, b.String())
 	if err != nil {
