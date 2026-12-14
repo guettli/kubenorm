@@ -21,7 +21,8 @@ cd "$(dirname "$0")"
 CLUSTERS=(staging prod)
 
 # One variable per version. The comment above it lets Renovate update it
-# (customManagers in renovate.json5, see the kubenorm README).
+# (customManagers in renovate.json5, see
+# https://guettli.github.io/kubenorm/rmp.html#several-clusters).
 # renovate: datasource=helm depName=podinfo registryUrl=https://stefanprodan.github.io/podinfo
 PODINFO_VERSION=7.0.0
 PODINFO_REPO=https://stefanprodan.github.io/podinfo

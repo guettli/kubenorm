@@ -1,0 +1,30 @@
+---
+title: Development
+nav_order: 8
+---
+
+# Development
+
+- `mise install` installs the tools of `mise.toml` (go, prek, golangci-lint,
+  and helm for `scripts/render-golden-inputs.sh`) in the versions CI uses,
+  `prek install` the git hook. `prek run --all-files` runs the same checks
+  as CI.
+- `go test ./...` runs unit tests, golden tests (`testdata/golden`, rendered
+  helm charts) and the seeds of the fuzz test. Update golden files with
+  `go test -run TestGolden -update`, inputs with `scripts/render-golden-inputs.sh`.
+- `go test ./normalize -run '^$' -fuzz FuzzIdempotent` checks that
+  normalizing twice changes nothing.
+- `scripts/check-defaults.sh` sends the golden outputs to a real kube-apiserver
+  (envtest, no container runtime) with `kubectl apply --dry-run=server` and
+  fails if the api-server adds a default that the common config does not
+  remove. CI runs it for every change.
+- Releases follow [semver](https://semver.org). Every merge to main creates the
+  next minor release, once CI passed for it. A release may change the
+  normalized output: re-render in the commit that updates kubenorm.
+  Breaking changes of the CLI or the `normalize` package need a new major version (module path
+  `github.com/guettli/kubenorm/v2`, tagged by hand).
+- The documentation is `docs/`, published with GitHub Pages (Jekyll, theme
+  just-the-docs, configured in `docs/_config.yml`) on every push to main.
+  `docs/reference.md` is generated from the help texts by `go run . gendocs`
+  (a prek hook). The help of a command links to its page (`docPages` in
+  `main.go`).

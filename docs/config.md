@@ -1,0 +1,134 @@
+---
+title: Config
+nav_order: 5
+---
+
+# Config
+
+```yaml
+removeFields:
+  - group: apps
+    kind: Deployment
+    namespace: prod-*
+    name: api-*
+    fields:
+      - status
+      - metadata.annotations.example\.com/build-id
+      - path: spec.replicas        # only remove if the value matches
+        value: 1
+      - path: metadata.labels      # only remove if empty
+        omitempty: true
+      - path: spec.ports.targetPort
+        omitIfEqualToSibling: port
+      - path: spec.completions     # only remove if parallelism is not set
+        value: 1
+        ifSiblingAbsent: parallelism  # also: ifSiblingPresent
+      - path: spec.clusterIP     # remove unless the value is None
+        exceptValue: None
+
+skipResources:
+  - kind: Event
+  - group: apps
+    kind: Deployment
+    namespace: test-*
+    name: debug-*
+
+excludeNamespaces:
+  - foo-*
+
+clusterScopedResources:
+  - group: example.com
+    kind: Cluster*
+
+quantityFields:
+  - group: example.com
+    kind: Database
+    fields:
+      - spec.storage.size
+      - ...resources.limits.*
+
+setMetadata:                   # set labels/annotations, after removeFields
+  - kind: Deployment
+    namespace: prod-*
+    labels:
+      team: platform
+    annotations:
+      example.com/owner: platform-team
+
+ownerHints:                    # extra "managed by" hints of kubenorm diff
+  - label: example.com/team
+    text: team {value}         # default: "<key> {value}"
+  - annotation: example.com/tool
+    value: pulumi              # only if the value matches
+    text: pulumi
+
+keepFields:                    # never removed by removeFields
+  - kind: Deployment
+    fields:
+      - metadata.annotations.configmanagement\.gke\.io/token
+```
+
+- Matchers (`group`, `kind`, `namespace`, `name`) are globs; omitted means `*`.
+  Resources without `metadata.namespace` (cluster-scoped kinds, but also
+  namespaced kinds that miss it) match the namespace `_cluster`.
+  `--namespaces` keeps them only if it lists `_cluster` (Namespace objects
+  also by their name).
+- Field paths use dots; escape literal dots as `\.`. Segments may use `*` / `?`.
+  A bare `*` matches every key, also keys containing `/`; other globs do not
+  match `/`, so `helm*` does not match `helm.sh/chart`.
+  `...` matches any depth (`...labels.helm\.sh/chart`). Lists are walked
+  automatically (`webhooks.clientConfig.caBundle`).
+- `excludeNamespaces` drops the Namespace object and everything inside.
+- `quantityFields` lists fields holding quantities. They are canonicalized
+  exactly like the api-server does (`resource.ParseQuantity(v).String()`).
+  The common config covers Pod specs of all built-in workloads, PVCs, PVs,
+  ResourceQuotas and LimitRanges. Custom resources are only touched if their
+  CRD is part of the input or given with `--crds DIR` (fields of type
+  `resource.Quantity`, recognized by `x-kubernetes-int-or-string` and the
+  quantity pattern) or if you list the fields here: other fields may only look
+  like quantities. The CRD-based detection also works with `--no-common-config`.
+  With `kubenorm diff`, put the CRDs on both sides (or on none) or use
+  `--crds`, which applies to both sides, else the quantities differ.
+  `--crds` only reads CRDs and ignores everything else, so it can point at a
+  whole rendered tree: `kubenorm norm --check ./plain --crds ./zz_rendered`.
+- Defaults of CRD schemas: if the CRD of a custom resource is part of the
+  input or given with `--crds`, fields that hold the `default` of the schema
+  (of the resource's API version) are removed, like the built-in defaults in
+  the common config: the api-server sets them when they are absent. A parent
+  is compared after its children lost their defaults, so an object that holds
+  only defaults ends up as `{}` (and goes, if that is its default, too). This
+  also works with `--no-common-config`. Like quantities, give `kubenorm diff`
+  the CRDs on both sides or with `--crds`.
+- `setMetadata` sets labels and annotations in `metadata` of the matching
+  resources (pod templates are not changed), after `removeFields`. If
+  several rules set a key, the later one wins (common config, then the
+  config files in order); `--set-label`, `--set-annotation` and
+  `--rendered-by` are applied last and win. A key without a value is an
+  error, write `''` for an empty value. Put the rule in `.kubenorm.yaml`
+  instead of repeating flags in render scripts.
+- `ownerHints` adds hints to the "managed by" list of `kubenorm diff` for
+  resources that carry a label or annotation, for tools kubenorm does not
+  know. `{value}` in `text` is the value of the key (shortened after 100
+  characters). Hints are read from the input before normalization, so keys
+  set by `setMetadata` or `--set-label` do not trigger them.
+- `keepFields` protects fields from all `removeFields` rules, also from
+  those of the common config and the defaults read from CRDs. Use it to
+  keep a single field instead of disabling the whole common config, for
+  example the commit of Config Sync in a cluster dump. Matchers and paths
+  work like in `removeFields`, but only plain paths (no `value`, `omitempty`
+  or other conditions). A path keeps exactly the field it names: `spec.template.spec.containers` keeps the list, but
+  not the defaults inside it, use `...containers.*` for that. If a rule
+  removes a parent (`status`), the kept child stays in it
+  (`status.observedGeneration`). `kubenorm explain` does not list kept
+  fields. `--keep-field PATH` (repeatable) does the same for all resources
+  without a config file. Other steps still apply: quantities are
+  canonicalized, and `managedFields` need `--keep-managed-fields`.
+- The config is parsed strictly; unknown keys are an error.
+
+`--config FILE` (repeatable) adds your rules to the common config,
+`--no-common-config` disables the embedded one.
+
+A `.kubenorm.yaml` in the current directory or a parent directory (up to the
+root of the git repository, or your home directory outside of a repository) is
+loaded automatically, before the `--config` files. Disable this with
+`--no-config-discovery`.

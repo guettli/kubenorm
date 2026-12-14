@@ -1,0 +1,13 @@
+title: kubenorm
+description: Normalize Kubernetes YAML for clean diffs
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false
+aux_links:
+  GitHub: https://github.com/guettli/kubenorm
+heading_anchors: true
+search_enabled: true
