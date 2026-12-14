@@ -7,9 +7,9 @@
 #   values/common/CHART.yaml    values of a chart for all clusters
 #   values/CLUSTER/CHART.yaml   overrides for one cluster (optional)
 #   plain/common/, plain/CLUSTER/  hand-written manifests (optional)
-#   subst/common/, subst/CLUSTER/  manifests with $VAR placeholders (optional)
+#   subst/common/, subst/CLUSTER/  manifests with ${VAR} placeholders (optional)
 #
-# Needs a8m/envsubst (mise use aqua:a8m/envsubst) for subst/.
+# Needs kubenorm v1.64.0 or newer (norm --envsubst).
 #
 # Needs bash 4.4 or newer (macOS: brew install bash).
 set -euo pipefail
@@ -25,6 +25,29 @@ CLUSTERS=(staging prod)
 # renovate: datasource=helm depName=podinfo registryUrl=https://stefanprodan.github.io/podinfo
 PODINFO_VERSION=7.0.0
 PODINFO_REPO=https://stefanprodan.github.io/podinfo
+
+# Directories whose manifests contain ${NAME} placeholders. kubenorm
+# --envsubst replaces each with the environment variable NAME; CLUSTER is the
+# name of the cluster. NAME is 1 to 64 characters a-z, A-Z, 0-9 and _.
+# $NAME without braces stays as it is; there are no defaults and no escape.
+# A variable that is not set stops the render (one that is set to "" does
+# not). List as many directories as you need; missing ones are skipped.
+subst_args() {
+	local cluster=$1 d
+	subst=()
+	for d in subst/common "subst/$cluster"; do
+		if [ -d "$d" ]; then subst+=(--envsubst "$d"); fi
+	done
+}
+
+# Check the placeholders of every cluster before rendering any: an unset
+# variable must stop the render before --clean-out-dir removes an old tree.
+for cluster in "${CLUSTERS[@]}"; do
+	subst_args "$cluster"
+	if [ ${#subst[@]} -gt 0 ]; then
+		CLUSTER=$cluster kubenorm norm "${subst[@]}" >/dev/null
+	fi
+done
 
 # chart REPO NAME VERSION: prints the path of the chart archive. A pinned
 # version never changes, so each one is downloaded once and then read from
@@ -49,52 +72,6 @@ chart() {
 
 podinfo=$(chart "$PODINFO_REPO" podinfo "$PODINFO_VERSION")
 
-# Directories whose manifests contain placeholders. envsubst replaces every
-# $NAME and ${NAME} before kubenorm reads the files, also in embedded shell
-# scripts: write $$ for a literal $. ${NAME:-default} sets a default, $1, $2,
-# ... are kept. CLUSTER is the name of the cluster, every other variable comes
-# from the environment. A variable that is not set stops the render (one that
-# is set to "" does not). Paths are relative to this directory, without "..".
-# List as many directories as you need; missing ones are skipped.
-set_subst_dirs() {
-	local cluster=$1
-	subst_dirs=(subst/common "subst/$cluster")
-}
-
-# a8m/envsubst, not the envsubst of GNU gettext: only it has -no-unset.
-if [[ $(envsubst -h 2>&1 || true) != *-no-unset* ]]; then
-	echo "Error: render.sh needs a8m/envsubst (mise use aqua:a8m/envsubst)" >&2
-	exit 1
-fi
-
-# Substitute for every cluster before rendering any: an unset variable must
-# stop the render before --clean-out-dir removes an old tree. kubenorm reads
-# the files from the temporary directory, so its error messages name
-# TMPDIR/CLUSTER/subst/...
-substituted=$(mktemp -d)
-trap 'rm -rf "$substituted"' EXIT
-for cluster in "${CLUSTERS[@]}"; do
-	set_subst_dirs "$cluster"
-	for d in "${subst_dirs[@]}"; do
-		if [[ $d == /* || /$d/ == */../* ]]; then
-			echo "Error: subst directory $d: use a path below $PWD without .." >&2
-			exit 1
-		fi
-		if [ ! -d "$d" ]; then continue; fi
-		# Not `< <(find ...)`: set -e would not see a failing find.
-		find "$d" -type f \( -name '*.yaml' -o -name '*.yml' \) -print0 >"$substituted/files"
-		while IFS= read -r -d '' f; do
-			out="$substituted/$cluster/$f"
-			mkdir -p "$(dirname "$out")"
-			if ! CLUSTER=$cluster envsubst -no-unset -no-digit -i "$f" -o "$out"; then
-				echo "Error: envsubst $f (cluster $cluster) failed, see above" >&2
-				exit 1
-			fi
-		done <"$substituted/files"
-	done
-done
-rm "$substituted/files"
-
 for cluster in "${CLUSTERS[@]}"; do
 	podinfo_values=()
 	for f in values/common/podinfo.yaml "values/$cluster/podinfo.yaml"; do
@@ -104,13 +81,14 @@ for cluster in "${CLUSTERS[@]}"; do
 	for d in plain/common "plain/$cluster"; do
 		if [ -d "$d" ]; then plain+=("$d"); fi
 	done
-	if [ -d "$substituted/$cluster" ]; then plain+=("$substituted/$cluster"); fi
+	subst_args "$cluster"
 
 	# Everything of one cluster in one call: kubenorm fails if two sources
 	# define the same resource differently. --clean-out-dir removes the old
 	# tree first, so the files of deleted resources disappear.
 	helm template podinfo "$podinfo" --namespace podinfo "${podinfo_values[@]}" |
-		kubenorm norm - "${plain[@]}" --add-namespace-if-missing podinfo \
+		CLUSTER=$cluster kubenorm norm - "${plain[@]}" "${subst[@]}" \
+			--add-namespace-if-missing podinfo \
 			--clean-out-dir -o "zz_rendered/$cluster"
 done
 

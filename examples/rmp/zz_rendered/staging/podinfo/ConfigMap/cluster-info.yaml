@@ -2,8 +2,8 @@
 apiVersion: v1
 data:
   cluster: staging
-  greeting: Hello from staging, have a nice day
-  price: $5
+  greeting: Hello from staging
+  script: echo $HOME
 kind: ConfigMap
 metadata:
   name: cluster-info

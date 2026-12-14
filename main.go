@@ -313,11 +313,20 @@ With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
 
+--envsubst reads files and directories like the arguments, but replaces
+${NAME} with the value of the environment variable NAME first. NAME is 1 to
+64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
+there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
+writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
+followed by a valid name and }. Values are inserted as they are, not quoted.
+A file must not be read both as an argument and via --envsubst.
+
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
   helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
-  kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/`
+  kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
+  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod`
 
 func buildNormCmd() *cobra.Command {
 	var (
@@ -328,13 +337,20 @@ func buildNormCmd() *cobra.Command {
 		check       bool
 		comment     string
 		verbose     bool
+		envsubst    []string
 	)
 
 	cmd := &cobra.Command{
-		Use:   "norm <file|dir|->...",
+		Use:   "norm [<file|dir|->...]",
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
-		Args:  cobra.MinimumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(envsubst) > 0 {
+				return nil
+			}
+
+			return cobra.MinimumNArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mode := outDirMode{clean: cleanOutDir, allowExisting: allowExists}
 
@@ -344,6 +360,10 @@ func buildNormCmd() *cobra.Command {
 			}
 
 			if check {
+				if len(envsubst) > 0 {
+					return errors.New("--check and --envsubst are mutually exclusive")
+				}
+
 				return runCheck(cmd, &flags, args)
 			}
 
@@ -351,7 +371,7 @@ func buildNormCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, args, outDir, mode, comment, verbose)
+			return runNorm(cmd, &flags, args, envsubst, outDir, mode, comment, verbose)
 		},
 	}
 
@@ -364,6 +384,7 @@ func buildNormCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
+	cmd.Flags().StringArrayVar(&envsubst, "envsubst", nil, "Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)")
 
 	return cmd
 }
@@ -385,22 +406,44 @@ func readInputs(cmd *cobra.Command, inputs ...string) ([]normalize.Resource, err
 		return nil, err
 	}
 
+	noteSOPS(cmd, resources)
+
+	return resources, nil
+}
+
+// noteSOPS notes skipped SOPS-encrypted documents on stderr.
+func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 	for _, r := range resources {
 		if r.SOPSEncrypted {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Skipped SOPS-encrypted %s (normalizing would break its MAC)\n", r.RelPath())
 		}
 	}
+}
+
+// readNormInputs reads the inputs and the --envsubst paths, see
+// normalize.ReadPathsEnvsubst.
+func readNormInputs(cmd *cobra.Command, inputs, envsubst []string) ([]normalize.Resource, error) {
+	if len(envsubst) == 0 {
+		return readInputs(cmd, inputs...)
+	}
+
+	resources, err := normalize.ReadPathsEnvsubst(inputs, envsubst, os.LookupEnv, cmd.InOrStdin())
+	if err != nil {
+		return nil, err
+	}
+
+	noteSOPS(cmd, resources)
 
 	return resources, nil
 }
 
-func runNorm(cmd *cobra.Command, flags *normFlags, inputs []string, outDir string, mode outDirMode, comment string, verbose bool) error {
+func runNorm(cmd *cobra.Command, flags *normFlags, inputs, envsubst []string, outDir string, mode outDirMode, comment string, verbose bool) error {
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 
-	resources, err := readInputs(cmd, inputs...)
+	resources, err := readNormInputs(cmd, inputs, envsubst)
 	if err != nil {
 		return err
 	}

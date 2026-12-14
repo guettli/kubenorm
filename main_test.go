@@ -1191,3 +1191,33 @@ userId: u-abc
 		t.Fatalf("no note about hidden values:\n%s", errOut)
 	}
 }
+
+func TestNorm_Envsubst(t *testing.T) {
+	dir := t.TempDir()
+	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: cm, namespace: ns}\ndata: {k: '${KUBENORM_CLI_VAR}'}\n"
+	writeFile(t, filepath.Join(dir, "subst", "cm.yaml"), cm)
+	out := filepath.Join(dir, "out")
+
+	// Unset: an error naming file and line, and nothing is written.
+	code, _, errOut := runCLI(t, "", "norm", "--envsubst", filepath.Join(dir, "subst"), "-o", out)
+	if code != 2 || !strings.Contains(errOut, "cm.yaml:4: variable KUBENORM_CLI_VAR is not set") {
+		t.Fatalf("expected unset error, got %d: %s", code, errOut)
+	}
+
+	_, err := os.Stat(out)
+	if !os.IsNotExist(err) {
+		t.Fatalf("out dir was created: %v", err)
+	}
+
+	t.Setenv("KUBENORM_CLI_VAR", "value")
+
+	code, stdout, errOut := runCLI(t, deploymentYAML, "norm", "-", "--envsubst", filepath.Join(dir, "subst"))
+	if code != 0 || !strings.Contains(stdout, "k: value") || !strings.Contains(stdout, "kind: Deployment") {
+		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "norm", "--check", "--envsubst", filepath.Join(dir, "subst"))
+	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
+		t.Fatalf("expected --check to be rejected, got %d: %s", code, errOut)
+	}
+}
