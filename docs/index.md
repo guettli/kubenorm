@@ -66,7 +66,7 @@ status:
 After:
 
 ```yaml
-# https://github.com/guettli/kubenorm version: v1.64.0
+# https://github.com/guettli/kubenorm version: vX.Y.Z
 ---
 apiVersion: apps/v1
 kind: Deployment
