@@ -63,6 +63,8 @@ status:
 </td><td>
 
 ```yaml
+# https://github.com/guettli/kubenorm version: v1.64.0
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -102,7 +104,8 @@ _cluster/[GROUP_]KIND/NAME.yaml         without metadata.namespace, e.g. _cluste
 kubenorm does not ask an api-server which kinds are namespaced. A resource
 without `metadata.namespace` goes to `_cluster/`, even if its kind is
 namespaced. `--add-namespace-if-missing NS` sets the namespace for such
-resources.
+resources; known cluster-scoped kinds (ClusterRole, Namespace, CRDs, ...)
+stay without, see [Namespaces of rendered charts](#namespaces-of-rendered-charts).
 
 The rules live in an [embedded common config](normalize/common-config.yaml)
 (`kubenorm show-common-config`) and can be extended with your own config files.
@@ -149,14 +152,12 @@ set -euo pipefail
   helm template cert-manager cert-manager --repo https://charts.jetstack.io \
     --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml |
     kubenorm norm - --add-namespace-if-missing cert-manager
-
-  kubenorm norm k8s/plain
-} | kubenorm norm --clean-out-dir -o zz_rendered -
+} | kubenorm norm --clean-out-dir -o zz_rendered - k8s/plain
 ```
 
-The inner `kubenorm norm` calls prepare one source each (here: set the
-namespace of the cert-manager chart) and write to stdout. The last call reads
-all of them and writes the whole tree. `--clean-out-dir` deletes the old
+A chart that needs its own flags, like the namespace of the cert-manager
+chart, gets an inner `kubenorm norm` call that writes to stdout. The last call
+reads stdin and the plain manifests of `k8s/plain`, and writes the whole tree. `--clean-out-dir` deletes the old
 `zz_rendered/` first, so every file is created from scratch. This is
 important: otherwise the files of deleted resources stay in `zz_rendered/`,
 the pull request does not show the deletion, and the GitOps tool keeps the
@@ -165,7 +166,8 @@ contains nothing but `*.yaml` files.
 
 Every document on stdout starts with `---`, so the output of several
 `kubenorm norm` calls can be piped into one. Two charts that render the same
-resource fail the last call.
+resource with different content fail the last call; identical copies are
+written once.
 
 ```yaml
 # For example an Argo CD Application
@@ -446,8 +448,13 @@ inputs, but `${NAME}` is replaced with the environment variable `NAME` first
 
 ```yaml
 # subst/common/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-info
+  namespace: podinfo
 data:
-  greeting: hello from ${CLUSTER}   # replaced
+  greeting: Hello from ${CLUSTER}   # replaced: Hello from prod
   script: echo $HOME                # stays: no braces
 ```
 
@@ -461,10 +468,20 @@ The rules are strict on purpose, so a typo can't slip through:
   scripts in ConfigMaps keep working.
 - NAME is 1 to 64 characters `a-z`, `A-Z`, `0-9` and `_`. Anything else after
   `${` is an error, also defaults like `${NAME:-x}`. There is no escape.
+- `${NAME}` is replaced everywhere in the file, also in YAML comments.
 - A variable that is not set is an error; set to `""` is fine. kubenorm
-  reports every error with file and line, and writes nothing.
+  reports every placeholder error with file and line, and writes nothing.
 - Values are inserted as they are, not quoted. A value with `: ` or a newline
   can break the YAML.
+
+Directories are read recursively (`*.yaml`, `*.yml`). A file must not be
+read both as an argument and via `--envsubst`, so keep `subst/` outside the
+directories you pass as arguments. `--envsubst` can't be combined with
+`--check`. To check the placeholders only, without writing anything:
+
+```terminal
+CLUSTER=prod kubenorm norm --envsubst subst/common >/dev/null
+```
 
 The output depends on the environment, so render in CI with the same
 variables. Don't put secrets in variables: they end up in `zz_rendered/`.
@@ -908,8 +925,8 @@ keepFields:                    # never removed by removeFields
   those of the common config and the defaults read from CRDs. Use it to
   keep a single field instead of disabling the whole common config, for
   example the commit of Config Sync in a cluster dump. Matchers and paths
-  work like in `removeFields`. A path keeps exactly
-  the field it names: `spec.template.spec.containers` keeps the list, but
+  work like in `removeFields`, but only plain paths (no `value`, `omitempty`
+  or other conditions). A path keeps exactly the field it names: `spec.template.spec.containers` keeps the list, but
   not the defaults inside it, use `...containers.*` for that. If a rule
   removes a parent (`status`), the kept child stays in it
   (`status.observedGeneration`). `kubenorm explain` does not list kept
