@@ -600,8 +600,8 @@ func TestExplain(t *testing.T) {
 
 	for _, want := range []string{
 		"demo/apps_Deployment/web.yaml (from stdin)\n",
-		"  - metadata.uid: 1234  [removeFields[1] in common config: metadata.uid]\n",
-		"  - status: {\"readyReplicas\":2}  [removeFields[1] in common config: status]\n",
+		"  - metadata.uid: 1234  [removeFields[server-metadata] in common config: metadata.uid]\n",
+		"  - status: {\"readyReplicas\":2}  [removeFields[server-metadata] in common config: status]\n",
 		"  - spec.progressDeadlineSeconds: 600  [removeFields[",
 		"demo/Pod/p.yaml (from stdin)\n  dropped: skipResources[",
 	} {

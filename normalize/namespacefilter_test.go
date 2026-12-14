@@ -205,9 +205,9 @@ func TestSkipCounts(t *testing.T) {
 	t.Parallel()
 
 	counts := NewSkipCounts("old", "new")
-	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "p"))
-	counts.Add(0, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "a", "q"))
-	counts.Add(1, Skip{Reason: "skipResources[3] in common config"}, nsTestItem("Pod", "b", "p"))
+	counts.Add(0, Skip{Reason: "skipResources[pods] in common config"}, nsTestItem("Pod", "a", "p"))
+	counts.Add(0, Skip{Reason: "skipResources[pods] in common config"}, nsTestItem("Pod", "a", "q"))
+	counts.Add(1, Skip{Reason: "skipResources[pods] in common config"}, nsTestItem("Pod", "b", "p"))
 
 	encrypted := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "ENC[AES256_GCM,data:x/y,iv:1,tag:2,type:str]",
@@ -231,7 +231,7 @@ func TestSkipCounts(t *testing.T) {
 		"    RoleBinding.rbac.authorization.k8s.io    1    0\n" +
 		"  SOPS-encrypted\n" +
 		"    (encrypted)                              0    1\n" +
-		"  skipResources[3] in common config\n" +
+		"  skipResources[pods] in common config\n" +
 		"    Pod                                      2    1\n"
 	if got := b.String(); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
