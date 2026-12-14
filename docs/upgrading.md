@@ -17,7 +17,7 @@ in their own section, "Changes of the normalized output" (label
 Renovate shows these notes in its pull request.
 
 The texts of `kubenorm explain` and of the skip summary of `kubenorm diff`
-are for humans and may change in any release. Since v1.68.0 they name the
+are for humans and may change in any release. Since v1.69.0 they name the
 rules of the common config by id (`skipResources[pods]`) instead of by
 position (`skipResources[3]`). Scripts should use `diff --output json`.
 
