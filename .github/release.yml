@@ -1,0 +1,9 @@
+# Sections of the release notes (gh release create --generate-notes in
+# auto-release.yml). Renovate shows them in the pull request that updates
+# kubenorm, so users see first whether the normalized output changes.
+changelog:
+  categories:
+    - title: Changes of the normalized output
+      labels: [output-change]
+    - title: Other changes
+      labels: ["*"]

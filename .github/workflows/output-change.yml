@@ -1,0 +1,43 @@
+name: Output change label
+
+# A pull request that changes the normalized output needs the label
+# output-change: the release notes list these pull requests in their own
+# section (.github/release.yml), so users know to re-render.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Changed golden output needs the label output-change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'output-change') }}
+        run: |
+          # A golden test whose output changed although its input did not.
+          changed=$(git diff --name-status "$BASE"...HEAD -- testdata/golden)
+          outputs=$(awk '$1 == "M" && $2 ~ /\/want\.yaml$/ {print $2}' <<<"$changed")
+          inputs=$(awk '$1 != "D" && $2 ~ /\/(input\.yaml|args)$/ {print $2}' <<<"$changed")
+          found=
+          for want in $outputs; do
+            dir=$(dirname "$want")
+            if ! grep -q "^$dir/" <<<"$inputs"; then
+              echo "output changed: $want"
+              found=1
+            fi
+          done
+          if [ -n "$found" ] && [ "$HAS_LABEL" != "true" ]; then
+            echo "::error::This pull request changes the normalized output. Add the label output-change."
+            exit 1
+          fi
+          if [ -z "$found" ] && [ "$HAS_LABEL" = "true" ]; then
+            echo "Label output-change set, no golden output changed (fine if another output changed)."
+          fi

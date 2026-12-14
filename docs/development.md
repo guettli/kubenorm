@@ -1,6 +1,6 @@
 ---
 title: Development
-nav_order: 8
+nav_order: 9
 ---
 
 # Development
@@ -19,8 +19,9 @@ nav_order: 8
   fails if the api-server adds a default that the common config does not
   remove. CI runs it for every change.
 - Releases follow [semver](https://semver.org). Every merge to main creates the
-  next minor release, once CI passed for it. A release may change the
-  normalized output: re-render in the commit that updates kubenorm.
+  next minor release, once CI passed for it. A pull request that changes the
+  normalized output (the `want.yaml` of a golden test with unchanged input)
+  needs the label `output-change`, see [Upgrading](upgrading.md).
   Breaking changes of the CLI or the `normalize` package need a new major version (module path
   `github.com/guettli/kubenorm/v2`, tagged by hand).
 - The documentation is `docs/`, published with GitHub Pages (Jekyll, theme
