@@ -25,14 +25,84 @@ What normalization does:
   CertificateRequests, ...)
 - sorts keys and writes every resource to its own stable path
 
+An example, `kubenorm norm deploy.yaml`:
+
+<table>
+<tr><th>before</th><th>after</th></tr>
+<tr><td>
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+  labels:
+    app: web
+    helm.sh/chart: web-1.2.3
+  creationTimestamp: "2026-01-01T00:00:00Z"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        imagePullPolicy: IfNotPresent
+        resources:
+          limits: {cpu: 1000m, memory: 1024Mi}
+status:
+  replicas: 2
+```
+
+</td><td>
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: web
+  name: web
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - image: nginx:1.27
+        name: web
+        resources:
+          limits:
+            cpu: "1"
+            memory: 1Gi
+```
+
+</td></tr>
+</table>
+
+With `-o DIR` every resource gets its own file:
+
 ```text
 NAMESPACE/[GROUP_]KIND/NAME.yaml        e.g. demo/apps_Deployment/web.yaml
 _cluster/[GROUP_]KIND/NAME.yaml         without metadata.namespace, e.g. _cluster/Namespace/demo.yaml
 ```
 
-kubenorm never asks an api-server, so every resource without
-`metadata.namespace` goes to `_cluster/`, also one of a namespaced kind (see
-`--add-namespace-if-missing`).
+kubenorm does not ask an api-server which kinds are namespaced. A resource
+without `metadata.namespace` goes to `_cluster/`, even if its kind is
+namespaced. `--add-namespace-if-missing NS` sets the namespace for such
+resources.
 
 The rules live in an [embedded common config](normalize/common-config.yaml)
 (`kubenorm show-common-config`) and can be extended with your own config files.
@@ -84,7 +154,9 @@ set -euo pipefail
 } | kubenorm norm --clean-out-dir -o zz_rendered -
 ```
 
-The last call writes the whole tree. `--clean-out-dir` deletes the old
+The inner `kubenorm norm` calls prepare one source each (here: set the
+namespace of the cert-manager chart) and write to stdout. The last call reads
+all of them and writes the whole tree. `--clean-out-dir` deletes the old
 `zz_rendered/` first, so every file is created from scratch. This is
 important: otherwise the files of deleted resources stay in `zz_rendered/`,
 the pull request does not show the deletion, and the GitOps tool keeps the
@@ -137,14 +209,9 @@ several clusters, tested in the CI of kubenorm. Copy it and adapt it:
   `values/CLUSTER/CHART.yaml`; plain manifests in `plain/common/` and
   `plain/CLUSTER/`
 - manifests with `${VAR}` placeholders in `subst/common/` and
-  `subst/CLUSTER/`, or any other directories you list in `subst_args`.
-  `kubenorm norm --envsubst DIR` fills them in from the environment
-  ([simplesub](https://github.com/guettli/simplesub));
-  `${CLUSTER}` is the name of the cluster. If a variable is not set, the
-  render stops before it writes anything. Only `${NAME}` is replaced (NAME:
-  1 to 64 characters a-z, A-Z, 0-9, _), `$NAME` stays as it is. There are no
-  defaults and no escape. The output depends on the environment, so render
-  in CI with the same variables.
+  `subst/CLUSTER/` (`${CLUSTER}` is the name of the cluster), see
+  [Variables](#variables---envsubst). If a variable is not set, the render
+  stops before it writes anything.
 - a download cache for charts: a pinned chart version is pulled once
 - every version in a variable with a `# renovate:` comment above it
 - fails if a Secret ends up in `zz_rendered/`
@@ -371,6 +438,37 @@ content or drop a resource (for example a Pod, which the common config
 skips). Resources outside `--namespaces`, `--kind`, `--exclude-kinds` or
 `--name-regex` are not checked.
 
+### Variables (`--envsubst`)
+
+Files and directories given with `--envsubst` are read like the other
+inputs, but `${NAME}` is replaced with the environment variable `NAME` first
+(with [simplesub](https://github.com/guettli/simplesub)):
+
+```yaml
+# subst/common/configmap.yaml
+data:
+  greeting: hello from ${CLUSTER}   # replaced
+  script: echo $HOME                # stays: no braces
+```
+
+```terminal
+CLUSTER=prod kubenorm norm plain/ --envsubst subst/common -o zz_rendered/prod
+```
+
+The rules are strict on purpose, so a typo can't slip through:
+
+- Only `${NAME}` is replaced. `$NAME` without braces stays as it is, so shell
+  scripts in ConfigMaps keep working.
+- NAME is 1 to 64 characters `a-z`, `A-Z`, `0-9` and `_`. Anything else after
+  `${` is an error, also defaults like `${NAME:-x}`. There is no escape.
+- A variable that is not set is an error; set to `""` is fine. kubenorm
+  reports every error with file and line, and writes nothing.
+- Values are inserted as they are, not quoted. A value with `: ` or a newline
+  can break the YAML.
+
+The output depends on the environment, so render in CI with the same
+variables. Don't put secrets in variables: they end up in `zz_rendered/`.
+
 ### Helm and kustomize
 
 kubenorm reads stdin, so it fits behind every renderer:
@@ -553,9 +651,9 @@ latest release.
 Normalizes both sides with the same options and prints a unified diff.
 Resources are paired by identity, not by file name, so differently organized
 trees, single files and streams can be compared. Each side may contain a
-resource only once (identical copies are fine): compare one cluster at a time. The `---`/`+++` headers
-name the files a changed resource was read from (`<file>/<path>` for stdin or
-a file with several resources).
+resource only once (identical copies are fine): compare one cluster at a
+time. The `---`/`+++` headers name the files a changed resource was read
+from (`<file>/<path>` for stdin or a file with several resources).
 
 A resource that exists on one side only is reported with one line instead
 of its whole content. It names the file the resource was read from (plus
@@ -659,8 +757,8 @@ Like the text format, the stat format may change between releases.
 If filters dropped resources, a summary on stderr counts them per reason and
 kind, for the old and the new side. Reasons are the skip rules of the
 config, `--skip-name-glob`, `--skip-owned`, `--namespaces`, `--kind`,
-`--exclude-kinds`, `--name-regex`, `excludeNamespaces` and SOPS-encrypted files (kind
-`(encrypted)`); `kubenorm explain` names them per resource:
+`--exclude-kinds`, `--name-regex`, `excludeNamespaces` and SOPS-encrypted
+files (kind `(encrypted)`); `kubenorm explain` names them per resource:
 
 ```text
 Skipped resources                          old  new
@@ -810,7 +908,7 @@ keepFields:                    # never removed by removeFields
   those of the common config and the defaults read from CRDs. Use it to
   keep a single field instead of disabling the whole common config, for
   example the commit of Config Sync in a cluster dump. Matchers and paths
-  work like in `removeFields` (without `version`). A path keeps exactly
+  work like in `removeFields`. A path keeps exactly
   the field it names: `spec.template.spec.containers` keeps the list, but
   not the defaults inside it, use `...containers.*` for that. If a rule
   removes a parent (`status`), the kept child stays in it
@@ -901,8 +999,8 @@ _ = rendered.WriteDir("out")
   fails if the api-server adds a default that the common config does not
   remove. CI runs it for every change.
 - Releases follow [semver](https://semver.org). Every merge to main creates the
-  next minor release, once CI passed for it. It may change the normalized output: re-render in the
-  commit that updates kubenorm. Breaking changes of the CLI or the
+  next minor release, once CI passed for it. A release may change the
+  normalized output: re-render in the commit that updates kubenorm. Breaking changes of the CLI or the
   `normalize` package need a new major version (module path
   `github.com/guettli/kubenorm/v2`, tagged by hand).
 
