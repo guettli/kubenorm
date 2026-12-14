@@ -1,0 +1,10 @@
+# https://github.com/guettli/kubenorm version: v1.66.1-0.20261214210003-71921ced4779+dirty
+apiVersion: v1
+data:
+  cluster: prod-us
+  domain: us.example.com
+  owner: platform-team
+kind: ConfigMap
+metadata:
+  name: cluster-info
+  namespace: kube-public

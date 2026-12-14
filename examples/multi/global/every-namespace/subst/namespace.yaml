@@ -1,0 +1,9 @@
+# In every namespace of every cluster. NAMESPACE is the name of the
+# directory below clusters/CLUSTER/namespaces/.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}
+  labels:
+    example.com/cluster: ${CLUSTER}
+    example.com/owner: ${OWNER}
