@@ -3,7 +3,6 @@ module github.com/guettli/kubenorm
 go 1.27.0
 
 require (
-	github.com/gavv/cobradoc v1.3.2
 	github.com/guettli/simplesub v0.1.0
 	github.com/hexops/gotextdiff v1.0.3
 	github.com/spf13/cobra v1.10.2

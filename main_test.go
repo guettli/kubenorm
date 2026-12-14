@@ -1225,6 +1225,14 @@ func TestNorm_Envsubst(t *testing.T) {
 func TestHelpLinksToDocs(t *testing.T) {
 	t.Parallel()
 
+	// Every command has a page, except these.
+	for _, c := range buildRootCmd(nil, nil, nil).Commands() {
+		_, ok := docPages[c.Name()]
+		if !ok && !c.Hidden && c.Name() != "version" {
+			t.Errorf("command %s has no entry in docPages", c.Name())
+		}
+	}
+
 	for name, page := range docPages {
 		args := []string{"-h"}
 		if name != toolName {
@@ -1236,15 +1244,54 @@ func TestHelpLinksToDocs(t *testing.T) {
 			t.Errorf("%v: no link to %s%s:\n%s", args, docsURL, page, stdout)
 		}
 
-		// The page exists in docs/.
-		file, _, _ := strings.Cut(page, "#")
-		if file == "" {
-			file = "index.html"
-		}
+		checkDocPage(t, page)
+	}
+}
 
-		_, err := os.Stat(filepath.Join("docs", strings.TrimSuffix(file, ".html")+".md"))
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
+// checkDocPage fails if the page (like "rmp.html#some-heading") is not in
+// docs/, or has no heading for the anchor.
+func checkDocPage(t *testing.T, page string) {
+	t.Helper()
+
+	file, anchor, _ := strings.Cut(page, "#")
+	if file == "" {
+		file = "index.html"
+	}
+
+	data, err := os.ReadFile(filepath.Join("docs", strings.TrimSuffix(file, ".html")+".md"))
+	if err != nil {
+		t.Error(err)
+
+		return
+	}
+
+	if anchor == "" {
+		return
+	}
+
+	for line := range strings.SplitSeq(string(data), "\n") {
+		heading, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " ")
+		if ok && strings.HasPrefix(line, "#") && headingID(heading) == anchor {
+			return
 		}
 	}
+
+	t.Errorf("%s: no heading for #%s", file, anchor)
+}
+
+// headingID returns the id kramdown (GitHub Pages) gives a heading: lower
+// case, only letters, digits, spaces and dashes, spaces become dashes.
+func headingID(heading string) string {
+	var b strings.Builder
+
+	for _, r := range strings.ToLower(heading) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteRune('-')
+		}
+	}
+
+	return b.String()
 }

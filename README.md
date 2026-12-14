@@ -16,7 +16,8 @@ helm template my-release ./chart | kubenorm norm - --clean-out-dir -o zz_rendere
 kubenorm diff ../main/zz_rendered zz_rendered
 ```
 
-**Documentation: <https://guettli.github.io/kubenorm/>**
+**Documentation: <https://guettli.github.io/kubenorm/>**, including
+related tools like [dumpall](https://github.com/guettli/dumpall).
 
 ## Install
 
@@ -26,9 +27,3 @@ mise use --pin github:guettli/kubenorm@latest
 
 Or download a binary from the
 [releases](https://github.com/guettli/kubenorm/releases).
-
-## Related
-
-- [dumpall](https://github.com/guettli/dumpall) Dump all resources of a cluster into the same layout.
-- [konmon](https://github.com/guettli/konmon) Kubernetes Condition Monitor: watch all resources, keep a history in SQLite, alert via Alertmanager.
-- [korphan](https://github.com/guettli/korphan) Find orphaned Kubernetes resources.
