@@ -136,14 +136,15 @@ several clusters, tested in the CI of kubenorm. Copy it and adapt it:
 - values in `values/common/CHART.yaml`, overrides in
   `values/CLUSTER/CHART.yaml`; plain manifests in `plain/common/` and
   `plain/CLUSTER/`
-- manifests with `$VAR` placeholders in `subst/common/` and
-  `subst/CLUSTER/`, or any other directories you list in `set_subst_dirs`.
-  [a8m/envsubst](https://github.com/a8m/envsubst) fills them in from the
-  environment; `${CLUSTER}` is the name of the cluster. If a variable is not
-  set, the render stops before it writes anything. envsubst replaces every
-  `$NAME` and `${NAME}`, also in embedded shell scripts: `$$` is a literal
-  `$`, `${VAR:-default}` sets a default. The output depends on the
-  environment, so render in CI with the same variables.
+- manifests with `${VAR}` placeholders in `subst/common/` and
+  `subst/CLUSTER/`, or any other directories you list in `subst_args`.
+  `kubenorm norm --envsubst DIR` fills them in from the environment
+  ([simplesub](https://github.com/guettli/simplesub));
+  `${CLUSTER}` is the name of the cluster. If a variable is not set, the
+  render stops before it writes anything. Only `${NAME}` is replaced (NAME:
+  1 to 64 characters a-z, A-Z, 0-9, _), `$NAME` stays as it is. There are no
+  defaults and no escape. The output depends on the environment, so render
+  in CI with the same variables.
 - a download cache for charts: a pinned chart version is pulled once
 - every version in a variable with a `# renovate:` comment above it
 - fails if a Secret ends up in `zz_rendered/`

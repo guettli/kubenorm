@@ -395,11 +395,19 @@ With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
 
+--envsubst reads files and directories like the arguments, but replaces
+${NAME} with the value of the environment variable NAME first. NAME is 1 to
+64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
+there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
+writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
+followed by a valid name and }.
+
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
   helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
+  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
 
 ```text
 kubenorm norm <file|dir|->... [flags]
@@ -415,6 +423,7 @@ kubenorm norm <file|dir|->... [flags]
       --comment string                    Additional comment line at the top of each output file
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
+      --envsubst stringArray              Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
   -h, --help                              help for norm

@@ -1,4 +1,5 @@
-# envsubst replaces ${CLUSTER} with the name of the cluster, see render.sh.
+# kubenorm --envsubst replaces ${CLUSTER} with the name of the cluster, see
+# render.sh. $HOME without braces stays as it is.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,5 +7,5 @@ metadata:
   namespace: podinfo
 data:
   cluster: ${CLUSTER}
-  greeting: Hello from ${CLUSTER}, ${GREETING_SUFFIX:-have a nice day}
-  price: $$5
+  greeting: Hello from ${CLUSTER}
+  script: echo $HOME
