@@ -1130,7 +1130,7 @@ roleRef:
 	}
 }
 
-// The split render of the README: the CRDs go into their own directory,
+// The split render of docs/rmp.md: the CRDs go into their own directory,
 // every other component excludes them and reads them with --crds.
 func TestNorm_ExcludeKinds(t *testing.T) {
 	t.Parallel()
@@ -1219,5 +1219,32 @@ func TestNorm_Envsubst(t *testing.T) {
 	code, _, errOut = runCLI(t, "", "norm", "--check", "--envsubst", filepath.Join(dir, "subst"))
 	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
 		t.Fatalf("expected --check to be rejected, got %d: %s", code, errOut)
+	}
+}
+
+func TestHelpLinksToDocs(t *testing.T) {
+	t.Parallel()
+
+	for name, page := range docPages {
+		args := []string{"-h"}
+		if name != toolName {
+			args = []string{name, "-h"}
+		}
+
+		code, stdout, _ := runCLI(t, "", args...)
+		if code != 0 || !strings.Contains(stdout, "Documentation: "+docsURL+page+"\n") {
+			t.Errorf("%v: no link to %s%s:\n%s", args, docsURL, page, stdout)
+		}
+
+		// The page exists in docs/.
+		file, _, _ := strings.Cut(page, "#")
+		if file == "" {
+			file = "index.html"
+		}
+
+		_, err := os.Stat(filepath.Join("docs", strings.TrimSuffix(file, ".html")+".md"))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -1,4 +1,9 @@
-# Kubenorm Manual
+---
+title: CLI reference
+nav_order: 6
+---
+
+# CLI reference
 
 kubenorm normalizes Kubernetes YAML manifests on disk.
 
@@ -13,6 +18,8 @@ cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
 Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
+
+Documentation: https://guettli.github.io/kubenorm/
 
 ```text
 kubenorm [command] [global flags] [command flags]
@@ -55,6 +62,8 @@ Examples:
   helm template my-chart --api-versions "$api_versions"
 
   kubenorm api-versions zz_rendered/crds --separator ' ' | tr ' ' '\n'
+
+Documentation: https://guettli.github.io/kubenorm/rmp.html#split-the-render-by-component
 
 ```text
 kubenorm api-versions <file|dir|->... [flags]
@@ -268,6 +277,8 @@ Examples:
   kubenorm diff zz_generated-main/tc zz_generated-pr/tc
   helm template ./chart | kubenorm diff deployed-dump/ -
 
+Documentation: https://guettli.github.io/kubenorm/diff.html
+
 ```text
 kubenorm diff <old> <new> [flags]
 ```
@@ -320,6 +331,8 @@ applied to one cluster together.
 Example:
   kubenorm duplicates zz_rendered
 
+Documentation: https://guettli.github.io/kubenorm/rmp.html#split-the-render-by-component
+
 ```text
 kubenorm duplicates <file|dir|->... [flags]
 ```
@@ -339,6 +352,8 @@ rule or option that made it. Useful to write and debug your own config.
 
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml
+
+Documentation: https://guettli.github.io/kubenorm/diff.html#kubenorm-explain
 
 ```text
 kubenorm explain <file|dir|->... [flags]
@@ -419,6 +434,8 @@ Examples:
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
   CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
 
+Documentation: https://guettli.github.io/kubenorm/norm.html
+
 ```text
 kubenorm norm [<file|dir|->...] [flags]
 ```
@@ -459,6 +476,8 @@ kubenorm norm [<file|dir|->...] [flags]
 ## `kubenorm show-common-config`
 
 Print the embedded common config
+
+Documentation: https://guettli.github.io/kubenorm/config.html
 
 ```text
 kubenorm show-common-config [flags]

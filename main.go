@@ -80,8 +80,41 @@ Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 	root.SetErr(stderr)
 
 	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildAPIVersionsCmd(), buildDuplicatesCmd(), buildShowCommonConfigCmd(), buildVersionCmd(), buildGendocsCmd())
+	addDocLinks(root)
 
 	return root
+}
+
+// docsURL is the documentation, built from docs/ with GitHub Pages.
+const docsURL = "https://guettli.github.io/kubenorm/"
+
+// docPages maps a command to its page below docsURL.
+var docPages = map[string]string{
+	toolName:             "",
+	"norm":               "norm.html",
+	"diff":               "diff.html",
+	"explain":            "diff.html#kubenorm-explain",
+	"api-versions":       "rmp.html#split-the-render-by-component",
+	"duplicates":         "rmp.html#split-the-render-by-component",
+	"show-common-config": "config.html",
+}
+
+// addDocLinks appends a link to the documentation to the help of cmd and
+// its subcommands.
+func addDocLinks(cmd *cobra.Command) {
+	page, ok := docPages[cmd.Name()]
+	if ok {
+		long := cmd.Long
+		if long == "" {
+			long = cmd.Short
+		}
+
+		cmd.Long = long + "\n\nDocumentation: " + docsURL + page
+	}
+
+	for _, c := range cmd.Commands() {
+		addDocLinks(c)
+	}
 }
 
 // normFlags are shared by norm and diff.
@@ -966,20 +999,24 @@ func buildVersionCmd() *cobra.Command {
 func buildGendocsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "gendocs",
-		Short:  "Generate usage.md from the command tree",
+		Short:  "Generate docs/reference.md from the command tree",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			b := &bytes.Buffer{}
+			// Front matter for the GitHub Pages theme (docs/_config.yml).
+			b.WriteString("---\ntitle: CLI reference\nnav_order: 6\n---\n\n")
 
 			err := cobradoc.WriteDocument(b, cmd.Root(), cobradoc.Markdown, cobradoc.Options{})
 			if err != nil {
 				return fmt.Errorf("generating docs: %w", err)
 			}
 
-			err = os.WriteFile("usage.md", b.Bytes(), 0o600)
+			out := bytes.Replace(b.Bytes(), []byte("# Kubenorm Manual"), []byte("# CLI reference"), 1)
+
+			err = os.WriteFile("docs/reference.md", out, 0o600)
 			if err != nil {
-				return fmt.Errorf("writing usage.md: %w", err)
+				return fmt.Errorf("writing docs/reference.md: %w", err)
 			}
 
 			return nil

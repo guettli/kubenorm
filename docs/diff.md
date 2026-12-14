@@ -1,0 +1,156 @@
+---
+title: kubenorm diff and explain
+nav_order: 4
+---
+
+# `kubenorm diff` and `kubenorm explain`
+
+## `kubenorm diff`
+
+Normalizes both sides with the same options and prints a unified diff.
+Resources are paired by identity, not by file name, so differently organized
+trees, single files and streams can be compared. Each side may contain a
+resource only once (identical copies are fine): compare one cluster at a
+time. The `---`/`+++` headers name the files a changed resource was read
+from (`<file>/<path>` for stdin or a file with several resources).
+
+A resource that exists on one side only is reported with one line instead
+of its whole content. It names the file the resource was read from (plus
+its path if the file holds several resources) and the tools that seem to
+manage it, read from labels, annotations, ownerReferences and managedFields
+before normalization removes them:
+
+```text
+Only in old: current/demo/apps_Deployment/web.yaml managed by: helm release demo/web, manager helm
+Only in new: stdin (demo/ConfigMap/extra.yaml)
+```
+
+The side (`old` or `new`) is the argument the resource was found in.
+
+Known tools: Helm, Argo CD, Flux, Fleet and other Wrangler objectsets,
+Rancher, kapp, `kubectl apply`, `--rendered-by`, Config Sync, kpt/cli-utils
+inventories, OLM, cert-manager, Kyverno generate rules, Crossplane, Gardener,
+the Kubernetes addon-manager, Kluctl, and the copies of Reflector, kubed
+(config-syncer) and kubernetes-replicator. A copy is named first: it carries
+the labels and annotations of its source, so the hints after it may describe
+the source. Add your own tools with `ownerHints` (see [Config](config.md)).
+
+Use `--full` to see the content as a diff from or to `/dev/null`. It labels
+every resource with `a/<normalized path>` and `b/<normalized path>`, like
+git, in the format of `git apply` and `patch -p1`. The header comment of a
+file at the place where `norm -o` writes it is part of the diff, so the
+patch applies to a tree written by `norm -o`. Apply it in the old
+directory:
+
+```terminal
+kubenorm diff --full ../main/zz_rendered zz_rendered > changes.diff
+patch -p1 -d ../main/zz_rendered < changes.diff   # or: cd ../main/zz_rendered && git apply ...
+```
+
+Whether a resource differs is decided without the header, so the files of
+unchanged resources keep their old header (for example an older kubenorm
+version).
+
+```terminal
+# What does this PR really change?
+git worktree add ../main main
+kubenorm diff ../main/zz_rendered zz_rendered
+
+# Compare a cluster dump (from dumpall) with the desired state
+dumpall --read-resource-names-from zz_rendered --clean-out-dir --ignore-config-use-common -o current
+kubenorm diff current zz_rendered
+```
+
+A dump also contains what controllers and operators create from the desired
+state (ReplicaSets, the RoleBindings of a Strimzi Kafka, ...).
+`--skip-owned` drops them: every resource with an ownerReference, controlling
+or not (a rendered manifest cannot contain one: it needs the owner's uid),
+and the objects that Kubernetes autogenerates (default ServiceAccount,
+`kube-root-ca.crt`, RBAC bootstrap objects, ...). A few controllers add an
+ownerReference to objects you wrote: Cluster API to the ConfigMaps and
+Secrets of a ClusterResourceSet and to the templates of a ClusterClass.
+`kubenorm explain --skip-owned` shows why a resource is dropped.
+
+### Only some namespaces
+
+`-n`/`--namespaces` (also for `norm`) takes a comma-separated list of
+namespace names and globs. `_cluster` selects the cluster-scoped resources,
+including all Namespace objects, like the `_cluster/` directory of `norm -o`.
+A Namespace object is also selected by its own name. Globs match `_cluster`
+too, so `*` keeps everything:
+
+```terminal
+kubenorm diff -n 'demo,team-*,_cluster' current zz_rendered
+```
+
+An entry that matches no resource of the input (on neither side) prints a
+warning, so a misspelled namespace does not look like "no differences".
+Entries that are not a valid namespace name, glob or `_cluster` are an
+error.
+
+`--output json` writes the differences for scripts:
+`{"version": 1, "resources": [...]}` with, per resource, its normalized
+`path`, `status` (`added`, `deleted`, `modified`), `old` and `new` (left out
+for the side without the resource) with the `file` (`-` for stdin) and
+`managedBy`, and the unified `diff` (for added and deleted resources only
+with `--full`; labeled like the text output, with `--full` including the
+file header comments), plus the counts of skipped resources in `skipped`
+(see below). The text format may change between releases; the JSON fields
+stay within a `version`. The values of `managedBy` are for humans and may
+change.
+
+`--output stat` writes a summary, like `git diff --stat`: one line per
+differing resource with its status (`A`dded, `D`eleted, `M`odified), the
+normalized path and the number of changed lines, then a total:
+
+```text
+ A demo/ConfigMap/added.yaml     | 9 +++++++++
+ D demo/ConfigMap/legacy.yaml    | 7 -------
+ M demo/apps_Deployment/web.yaml | 4 ++--
+ 3 resources changed (1 added, 1 deleted, 1 modified), 11 insertions(+), 9 deletions(-)
+```
+
+The files and managers of the resources are in the text and JSON output.
+Like the text format, the stat format may change between releases.
+
+If filters dropped resources, a summary on stderr counts them per reason and
+kind, for the old and the new side. Reasons are the skip rules of the
+config, `--skip-name-glob`, `--skip-owned`, `--namespaces`, `--kind`,
+`--exclude-kinds`, `--name-regex`, `excludeNamespaces` and SOPS-encrypted
+files (kind `(encrypted)`); `kubenorm explain` names them per resource:
+
+```text
+Skipped resources                          old  new
+  --skip-owned: has ownerReference
+    RoleBinding.rbac.authorization.k8s.io   12    0
+  skipResources[3] in common config
+    Pod                                     85    0
+```
+
+The JSON output has the same counts in `skipped` (left out if nothing was
+skipped): `[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`. Like
+`managedBy`, the `reason` texts are for humans and may change.
+`--no-skip-summary` hides the summary on stderr; `skipped` stays in the JSON.
+
+For colors, write both sides with `norm -o` and use git:
+`git diff --no-index old/ new/`.
+
+Exit codes: `0` no differences, `1` differences, `2` error.
+
+## `kubenorm explain`
+
+Shows, per resource, every change and the rule that made it, or why the
+resource is dropped. Useful when writing your own config: to turn a path of
+the output into a field path, drop list indexes and write quoted keys with
+escaped dots (`containers[0].image` -> `containers.image`,
+`labels["helm.sh/chart"]` -> `labels.helm\.sh/chart`).
+
+```text
+$ kubenorm explain deploy.yaml
+demo/apps_Deployment/web.yaml (from deploy.yaml)
+  ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[4] in common config: ...*ontainers.resources.limits.*]
+  - metadata.uid: "1234"  [removeFields[1] in common config: metadata.uid]
+  - spec.progressDeadlineSeconds: 600  [removeFields[19] in common config: spec.progressDeadlineSeconds]
+demo/Pod/p.yaml (from deploy.yaml)
+  dropped: skipResources[3] in common config
+```
