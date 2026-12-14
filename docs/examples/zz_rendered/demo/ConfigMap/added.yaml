@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: added
+  namespace: demo
+data:
+  mode: new

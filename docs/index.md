@@ -34,6 +34,7 @@ An example, `kubenorm norm deploy.yaml`:
 
 Before:
 
+<!-- gendocs: file deploy.yaml -->
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
@@ -65,6 +66,7 @@ status:
 
 After:
 
+<!-- gendocs: run kubenorm norm deploy.yaml -->
 ```yaml
 # https://github.com/guettli/kubenorm version: vX.Y.Z
 ---

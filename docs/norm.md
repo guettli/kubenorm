@@ -41,10 +41,11 @@ skips). Resources outside `--namespaces`, `--kind`, `--exclude-kinds` or
 
 Files and directories given with `--envsubst` are read like the other
 inputs, but `${NAME}` is replaced with the environment variable `NAME` first
-(with [simplesub](https://github.com/guettli/simplesub)):
+(with [simplesub](https://github.com/guettli/simplesub)).
+`subst/common/configmap.yaml`:
 
+<!-- gendocs: file subst/common/configmap.yaml -->
 ```yaml
-# subst/common/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -57,6 +58,23 @@ data:
 
 ```terminal
 CLUSTER=prod kubenorm norm plain/ --envsubst subst/common -o zz_rendered/prod
+```
+
+To stdout, without `-o`:
+
+<!-- gendocs: session CLUSTER=prod kubenorm norm --envsubst subst/common -->
+```text
+$ CLUSTER=prod kubenorm norm --envsubst subst/common
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+---
+apiVersion: v1
+data:
+  greeting: Hello from prod
+  script: echo $HOME
+kind: ConfigMap
+metadata:
+  name: cluster-info
+  namespace: podinfo
 ```
 
 The rules are strict on purpose, so a typo can't slip through:

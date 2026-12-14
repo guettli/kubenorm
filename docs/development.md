@@ -26,5 +26,10 @@ nav_order: 8
 - The documentation is `docs/`, published with GitHub Pages (Jekyll, theme
   just-the-docs, configured in `docs/_config.yml`) on every push to main.
   `docs/reference.md` is generated from the help texts by `go run . gendocs`
-  (a prek hook). The help of a command links to its page (`docPages` in
+  (a prek hook). The same command updates the examples in `docs/*.md`: a
+  code block after `<!-- gendocs: file F -->`, `<!-- gendocs: run CMD -->` or
+  `<!-- gendocs: session CMD -->` is replaced with the file of
+  `docs/examples/`, the output of the command, or both the command and its
+  output. The commands run in `docs/examples/`. `go test` fails if an
+  example is not up to date. The help of a command links to its page (`docPages` in
   `main.go`).
