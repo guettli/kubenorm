@@ -31,5 +31,8 @@ nav_order: 8
   `<!-- gendocs: session CMD -->` is replaced with the file of
   `docs/examples/`, the output of the command, or both the command and its
   output. The commands run in `docs/examples/`. `go test` fails if an
-  example is not up to date. The help of a command links to its page (`docPages` in
+  example is not up to date.
+- The `docs` job of CI builds `docs/` like GitHub Pages does and checks the
+  links between the pages with [lychee](https://lychee.cli.rs), anchors
+  included. `docs-links.yml` checks the external links once a week. The help of a command links to its page (`docPages` in
   `main.go`).

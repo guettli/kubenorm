@@ -1,5 +1,9 @@
 title: kubenorm
 description: Normalize Kubernetes YAML for clean diffs
+# Project pages are served below /kubenorm/. The docs job of CI checks the
+# links with it.
+baseurl: /kubenorm
+url: https://guettli.github.io
 remote_theme: just-the-docs/just-the-docs@v0.12.0
 plugins:
   - jekyll-remote-theme
