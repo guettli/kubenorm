@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -25,7 +26,8 @@ const examplesDir = "docs/examples"
 // environment while it runs. stdout and stderr are both shown. So the
 // examples always show what the current kubenorm prints.
 var (
-	exampleMarker = regexp.MustCompile("(?m)^<!-- gendocs: (file|run|session) (.+?) -->\n```[a-z]*\n(?s:.*?)```\n")
+	exampleMarker = regexp.MustCompile("(?m)^<!-- gendocs: (file|run|session) (.+?) -->\n```[a-z0-9-]*\n(?s:.*?\n)??```\n")
+	anyMarker     = regexp.MustCompile("(?m)^<!-- gendocs:")
 	envAssignment = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*=`)
 	versionHeader = regexp.MustCompile(`(?m)^(# https://github\.com/guettli/kubenorm version: ).*$`)
 )
@@ -62,6 +64,13 @@ func generateExamples() error {
 }
 
 func replaceExamples(data []byte) ([]byte, error) {
+	// A marker without a code block right after it would be skipped
+	// silently, and its example would go stale.
+	markers, blocks := len(anyMarker.FindAllIndex(data, -1)), len(exampleMarker.FindAllIndex(data, -1))
+	if markers != blocks {
+		return nil, fmt.Errorf("%d gendocs markers, but only %d are followed directly by a code block (```, LF line endings)", markers, blocks)
+	}
+
 	var firstErr error
 
 	out := exampleMarker.ReplaceAllFunc(data, func(match []byte) []byte {
@@ -91,37 +100,44 @@ func renderExample(mode, arg string) (string, error) {
 			return "", fmt.Errorf("reading example input: %w", err)
 		}
 
-		return codeBlock(languageOf(arg), string(content)), nil
+		return codeBlock(languageOf(arg), string(content))
 	}
 
-	output, err := runExample(arg)
+	env, words := splitEnv(arg)
+
+	output, err := runExample(env, words)
 	if err != nil {
 		return "", err
 	}
 
 	if mode == "session" {
-		return codeBlock("text", "$ "+arg+"\n"+output), nil
+		return codeBlock("text", "$ "+arg+"\n"+output)
 	}
 
 	lang := "text"
-	if strings.HasPrefix(arg, "kubenorm norm ") || strings.HasPrefix(arg, "kubenorm show-common-config") {
+	if len(words) > 1 && words[1] == "norm" {
 		lang = "yaml"
 	}
 
-	return codeBlock(lang, output), nil
+	return codeBlock(lang, output)
 }
 
-// runExample runs a kubenorm command line in examplesDir and returns
-// stdout and stderr. Exit code 1 (differences) is fine, 2 is an error.
-func runExample(command string) (string, error) {
-	words := strings.Fields(command)
-
-	var env []string
+// splitEnv splits a command line at spaces (no quoting) into the leading
+// NAME=value assignments and the command.
+func splitEnv(command string) (env, words []string) {
+	words = strings.Fields(command)
 	for len(words) > 0 && envAssignment.MatchString(words[0]) {
 		env = append(env, words[0])
 		words = words[1:]
 	}
 
+	return env, words
+}
+
+// runExample runs a kubenorm command in examplesDir with the environment
+// assignments and returns stdout and stderr. Exit code 1 (differences) is
+// fine, 2 is an error.
+func runExample(env, words []string) (output string, err error) {
 	if len(words) == 0 || words[0] != toolName {
 		return "", errors.New("the command must start with " + toolName)
 	}
@@ -142,20 +158,22 @@ func runExample(command string) (string, error) {
 		return "", fmt.Errorf("changing to %s: %w", examplesDir, err)
 	}
 
-	output := &bytes.Buffer{}
-	code := run(words[1:], strings.NewReader(""), output, output)
+	defer func() {
+		cdErr := os.Chdir(wd)
+		if cdErr != nil && err == nil {
+			err = fmt.Errorf("changing back to %s: %w", wd, cdErr)
+		}
+	}()
 
-	err = os.Chdir(wd)
-	if err != nil {
-		return "", fmt.Errorf("changing back to %s: %w", wd, err)
-	}
+	buf := &bytes.Buffer{}
 
+	code := run(words[1:], strings.NewReader(""), buf, buf)
 	if code == exitError {
-		return "", fmt.Errorf("exit code %d:\n%s", code, output)
+		return "", fmt.Errorf("exit code %d:\n%s", code, buf)
 	}
 
 	// The version changes with every release.
-	return versionHeader.ReplaceAllString(output.String(), "${1}vX.Y.Z"), nil
+	return versionHeader.ReplaceAllString(buf.String(), "${1}vX.Y.Z"), nil
 }
 
 // setEnv sets NAME=value assignments and returns a function that restores
@@ -163,8 +181,9 @@ func runExample(command string) (string, error) {
 func setEnv(assignments []string) (func(), error) {
 	var undo []func()
 
+	// In reverse order, so NAME=1 NAME=2 restores the value before both.
 	restore := func() {
-		for _, u := range undo {
+		for _, u := range slices.Backward(undo) {
 			u()
 		}
 	}
@@ -200,10 +219,16 @@ func languageOf(file string) string {
 	}
 }
 
-func codeBlock(lang, content string) string {
+// codeBlock returns content as a fenced code block. Content with a fence
+// would end the block early, so it is an error.
+func codeBlock(lang, content string) (string, error) {
+	if strings.Contains(content, "```") {
+		return "", errors.New("the content contains ```, which would end the code block")
+	}
+
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
 
-	return "```" + lang + "\n" + content + "```\n"
+	return "```" + lang + "\n" + content + "```\n", nil
 }

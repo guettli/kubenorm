@@ -31,9 +31,10 @@ nav_order: 10
   code block after `<!-- gendocs: file F -->`, `<!-- gendocs: run CMD -->` or
   `<!-- gendocs: session CMD -->` is replaced with the file of
   `docs/examples/`, the output of the command, or both the command and its
-  output. The commands run in `docs/examples/`. `go test` fails if an
-  example is not up to date.
+  output. The commands run in `docs/examples/` (config discovery included,
+  so don't put a `.kubenorm.yaml` above the repository). `go test` fails if
+  an example is not up to date. The help of a command links to its page
+  (`docPages` in `main.go`).
 - The `docs` job of CI builds `docs/` like GitHub Pages does and checks the
   links between the pages with [lychee](https://lychee.cli.rs), anchors
-  included. `docs-links.yml` checks the external links once a week. The help of a command links to its page (`docPages` in
-  `main.go`).
+  included. `docs-links.yml` checks the external links once a week.

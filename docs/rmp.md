@@ -209,7 +209,7 @@ jobs:
 Every written file starts with a header naming the kubenorm version, so a
 render with another version shows up in the diff.
 
-## Migrate
+## Migrate to the Rendered Manifests Pattern
 
 To move an existing cluster to the Rendered Manifests Pattern without
 recreating anything, see [Migrate to the Rendered Manifests Pattern](migrate.md).

@@ -15,7 +15,7 @@ work well together with kubenorm.
 | kubenorm | files, stdin | no | yes, configurable | normalized files, diff |
 | `kubectl diff` | files | yes | the api-server applies the defaults | diff against the live objects |
 | helm-diff | Helm release | yes | no | diff of a `helm upgrade` |
-| `argocd app diff`, `flux diff` | the app of the GitOps tool | yes | partly | diff against the live objects |
+| `argocd app diff`, `flux diff kustomization` | the app or Kustomization of the GitOps tool | yes | partly | diff against the live objects |
 | kubectl-neat | `kubectl get` output | no | yes, fixed rules | cleaned YAML on stdout |
 | dyff | two YAML files | no | no | semantic diff |
 
@@ -38,7 +38,7 @@ result is committed: every chart update and values change is reviewed in
 the pull request, whatever renders it (Helm, kustomize, plain manifests),
 and stays in the git history.
 
-## `argocd app diff` and `flux diff`
+## `argocd app diff` and `flux diff kustomization`
 
 The GitOps tools compare their desired state with the live objects. They
 render charts at deploy time, so a pull request that changes a chart

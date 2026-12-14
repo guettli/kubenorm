@@ -20,10 +20,13 @@ jobs:
       - name: Changed golden output needs the label output-change
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          # The head of the pull request, not the merge commit: GitHub builds
+          # that from the current main, which may contain other changes.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'output-change') }}
         run: |
           # A golden test whose output changed although its input did not.
-          changed=$(git diff --name-status "$BASE"...HEAD -- testdata/golden)
+          changed=$(git diff --name-status "$BASE...$HEAD_SHA" -- testdata/golden)
           outputs=$(awk '$1 == "M" && $2 ~ /\/want\.yaml$/ {print $2}' <<<"$changed")
           inputs=$(awk '$1 != "D" && $2 ~ /\/(input\.yaml|args)$/ {print $2}' <<<"$changed")
           found=

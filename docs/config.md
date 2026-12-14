@@ -125,9 +125,10 @@ keepFields:                    # never removed by removeFields
   without a config file. Other steps still apply: quantities are
   canonicalized, and `managedFields` need `--keep-managed-fields`.
 - `id` (optional, in `removeFields`, `skipResources`, `quantityFields` and
-  `setMetadata`) names the rule in `kubenorm explain` and in the skip summary
-  of `kubenorm diff`: `removeFields[prod-api] in .kubenorm.yaml` instead of
-  `removeFields[1] in .kubenorm.yaml`, which changes when you add a rule
+  `setMetadata`) names the rule in `kubenorm explain` (and, for
+  `skipResources`, in the skip summary of `kubenorm diff`):
+  `removeFields[prod-api] in <config file>` instead of
+  `removeFields[1] in <config file>`, which changes when you add a rule
   before it. Lowercase letters, digits and `-`, starting with a letter,
   unique within the section of the file. Every rule of the common config has
   one.

@@ -50,7 +50,8 @@ find zz_rendered -type f
 git add zz_rendered && git commit -m "Render podinfo"
 ```
 
-Change a value and render again. The diff shows the change, nothing else:
+Change a value and render again. The diff shows the change, nothing else
+(shortened):
 
 ```terminal
 helm template podinfo podinfo --repo https://stefanprodan.github.io/podinfo \

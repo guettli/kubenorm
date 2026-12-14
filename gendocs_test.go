@@ -40,6 +40,8 @@ func TestReplaceExamplesErrors(t *testing.T) {
 		{"<!-- gendocs: file missing.yaml -->\n```\n```\n", "reading example input"},
 		{"<!-- gendocs: run ls -->\n```\n```\n", "must start with kubenorm"},
 		{"<!-- gendocs: run kubenorm norm missing.yaml -->\n```\n```\n", "exit code 2"},
+		{"<!-- gendocs: file deploy.yaml -->\n\n```\n```\n", "only 0 are followed directly by a code block"},
+		{"<!-- gendocs: file deploy.yaml -->\r\n```\r\n```\r\n", "only 0 are followed"},
 	} {
 		_, err := replaceExamples([]byte(tc.page))
 		if err == nil || !strings.Contains(err.Error(), tc.err) {
@@ -67,5 +69,33 @@ func TestDocsConfigExamples(t *testing.T) {
 		if err != nil {
 			t.Errorf("%v\n%s", err, b[1])
 		}
+	}
+}
+
+func TestCodeBlockRejectsFence(t *testing.T) {
+	t.Parallel()
+
+	_, err := codeBlock("text", "a\n```\nb\n")
+	if err == nil {
+		t.Fatal("want an error for content with a fence")
+	}
+}
+
+func TestSetEnvRestoresInReverse(t *testing.T) {
+	t.Setenv("KUBENORM_GENDOCS_TEST", "before")
+
+	restore, err := setEnv([]string{"KUBENORM_GENDOCS_TEST=1", "KUBENORM_GENDOCS_TEST=2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := os.Getenv("KUBENORM_GENDOCS_TEST"); got != "2" {
+		t.Fatalf("got %q, want 2", got)
+	}
+
+	restore()
+
+	if got := os.Getenv("KUBENORM_GENDOCS_TEST"); got != "before" {
+		t.Fatalf("got %q after restore, want before", got)
 	}
 }
