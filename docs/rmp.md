@@ -114,6 +114,73 @@ A Renovate pull request changes only the version, not `zz_rendered/`: the
 CI check below fails until someone runs `./render.sh` and pushes the result
 to the branch.
 
+## Many clusters and namespaces
+
+[examples/multi](https://github.com/guettli/kubenorm/tree/main/examples/multi)
+renders N clusters with M namespaces each, all built the same way, with a
+podinfo release in every namespace. It is tested in the CI of kubenorm.
+
+Everything is configured on three levels. Each level has the same
+directories, all optional:
+
+```text
+global/                           every cluster
+clusters/CLUSTER/                 one cluster
+clusters/CLUSTER/namespaces/NS/   one namespace; the directory decides that NS exists
+                                  (an empty one needs a file like .gitkeep for git)
+
+  values/podinfo.yaml   helm values, a later level overrides an earlier one
+  static/               plain manifests
+  subst/                manifests with ${NAME} placeholders (--envsubst)
+```
+
+On the first two levels, `every-namespace/` (with `static/` and `subst/`)
+holds manifests that are rendered into every namespace: of every cluster in
+`global/every-namespace/`, of one cluster in
+`clusters/CLUSTER/every-namespace/`. Typical content is the Namespace object,
+a default-deny NetworkPolicy, a LimitRange or an Ingress.
+
+On the namespace levels (`every-namespace/` and `namespaces/NS/`), manifests
+without `metadata.namespace` get the namespace, and `${NAMESPACE}` is its
+name. On `global/` and `clusters/CLUSTER/` there is no namespace: a
+namespaced resource there must set `metadata.namespace`, otherwise it ends
+up below `_cluster/`, and `${NAMESPACE}` is an unset variable.
+
+[mise](https://mise.jdx.dev) pins kubenorm and helm, holds the variables
+and runs the clusters in parallel. `mise.toml` has no scripts, only one
+task per cluster that calls `render.sh` with the variables of the cluster:
+
+```toml
+[env]                 # variables of all clusters
+OWNER = "platform-team"
+
+[tasks."render:prod-eu"]
+run = "./render.sh"
+env = { CLUSTER = "prod-eu", DOMAIN = "eu.example.com" }
+
+[tasks.render]        # mise run render: all clusters, in parallel
+depends = ["render:*"]
+```
+
+`render.sh` renders one cluster. Per namespace it pipes `helm template`
+with the values of the three levels, together with the `every-namespace/`
+manifests and the manifests of the namespace, into
+`kubenorm norm --add-namespace-if-missing NS`, which writes a normalized
+stream to a temporary directory. One last `kubenorm norm` reads these
+streams plus `static/` and `subst/` of `global/` and of the cluster, and
+writes `zz_rendered/CLUSTER/` with `--clean-out-dir`. So:
+
+- a new namespace is a new directory, a new cluster a directory plus a task;
+- two sources that define the same resource differently fail the render;
+- a variable that is not set stops the render. `render.sh` writes the new
+  tree next to the old one and swaps them at the end, so a failed or stopped
+  render (mise stops the other clusters when one fails) leaves the old tree
+  complete.
+
+`render.sh` needs bash 4.4 or newer (macOS: `brew install bash`). Helm
+values files are not run through `--envsubst`: put values that differ
+per cluster or namespace into the values file of that level.
+
 ## Check in CI
 
 Render in CI and fail the pull request if the committed `zz_rendered/` is not

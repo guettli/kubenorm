@@ -1,0 +1,4 @@
+# Only team-a in prod-eu.
+replicaCount: 4
+ui:
+  color: "#34577c"

@@ -1,0 +1,6 @@
+# In this cluster, once.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: business-critical
+value: 1000000

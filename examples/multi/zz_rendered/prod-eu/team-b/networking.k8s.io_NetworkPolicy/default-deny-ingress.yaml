@@ -1,0 +1,10 @@
+# https://github.com/guettli/kubenorm version: v1.66.0
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: team-b
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress

@@ -1,0 +1,9 @@
+# https://github.com/guettli/kubenorm version: v1.66.0
+apiVersion: v1
+data:
+  script: tar czf - $HOME
+  target: s3://backup-prod-us/team-c
+kind: ConfigMap
+metadata:
+  name: backup
+  namespace: team-c

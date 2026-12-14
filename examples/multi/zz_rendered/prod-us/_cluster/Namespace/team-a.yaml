@@ -1,0 +1,8 @@
+# https://github.com/guettli/kubenorm version: v1.66.0
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    example.com/cluster: prod-us
+    example.com/owner: platform-team
+  name: team-a

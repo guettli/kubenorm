@@ -54,7 +54,7 @@ jobs:
         run: scripts/check-defaults.sh
 
   example:
-    # Renders examples/rmp with this kubenorm and fails if the committed
+    # Renders examples/rmp and examples/multi with this kubenorm and fails if the committed
     # output differs. The version header changes with every build, so it is
     # ignored.
     runs-on: ubuntu-latest
@@ -73,13 +73,53 @@ jobs:
           key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
           restore-keys: go-${{ runner.os }}-
 
+      - name: Build kubenorm
+        run: go build -o "$RUNNER_TEMP/bin/kubenorm" .
+
       - name: Render examples/rmp
         run: |
-          go build -o "$RUNNER_TEMP/bin/kubenorm" .
           PATH="$RUNNER_TEMP/bin:$PATH" examples/rmp/render.sh
           git add --intent-to-add examples/rmp/zz_rendered
           git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- examples/rmp/zz_rendered || {
             echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
+
+      - name: Render examples/multi
+        working-directory: examples/multi
+        env:
+          # Use the kubenorm built above, not the release of mise.toml.
+          MISE_DISABLE_TOOLS: github:guettli/kubenorm
+        run: |
+          mise trust mise.toml
+          for d in clusters/*/; do
+            c=$(basename "$d")
+            mise tasks info "render:$c" >/dev/null 2>&1 || { echo "No task render:$c in mise.toml"; exit 1; }
+          done
+          PATH="$RUNNER_TEMP/bin:$PATH" mise run render
+          git add --intent-to-add zz_rendered
+          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- zz_rendered || {
+            echo "Run mise run render in examples/multi and commit zz_rendered/"; exit 1; }
+
+      - name: examples/multi keeps the old tree on an unset variable
+        env:
+          MISE_DISABLE_TOOLS: github:guettli/kubenorm
+        run: |
+          multi="$RUNNER_TEMP/multi"
+          cp -r examples/multi "$multi"
+          cd "$multi"
+          mise trust mise.toml
+          printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\ndata: {k: "${KUBENORM_UNSET}"}\n' \
+            >clusters/prod-us/namespaces/team-c/subst/unset.yaml
+          before=$(find zz_rendered/prod-us -type f | sort | xargs sha256sum)
+          if PATH="$RUNNER_TEMP/bin:$PATH" mise run render 2>"$RUNNER_TEMP/err"; then
+            echo "mise run render succeeded although KUBENORM_UNSET is not set"; exit 1
+          fi
+          cat "$RUNNER_TEMP/err"
+          grep -q 'KUBENORM_UNSET' "$RUNNER_TEMP/err" || {
+            echo "mise run render failed, but not because of KUBENORM_UNSET"; exit 1; }
+          after=$(find zz_rendered/prod-us -type f | sort | xargs sha256sum)
+          if [ "$before" != "$after" ]; then
+            echo "zz_rendered/prod-us changed although its render failed"; exit 1
+          fi
 
       - name: examples/rmp stops on an unset variable
         # The file is in subst/prod, the last cluster: if render.sh rendered
