@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # render.sh: render the manifests of every cluster into zz_rendered/CLUSTER/.
-# Run it after every change of a version, a values file or plain/, and commit
-# zz_rendered/ together with the change.
+# Run it after every change of a version, a values file, plain/ or subst/,
+# and commit zz_rendered/ together with the change. The output of subst/
+# depends on the environment: render in CI with the same variables.
 #
 #   values/common/CHART.yaml    values of a chart for all clusters
 #   values/CLUSTER/CHART.yaml   overrides for one cluster (optional)
 #   plain/common/, plain/CLUSTER/  hand-written manifests (optional)
-#   subst/common/, subst/CLUSTER/  manifests with ${VAR} placeholders (optional)
+#   subst/common/, subst/CLUSTER/  manifests with $VAR placeholders (optional)
 #
 # Needs a8m/envsubst (mise use aqua:a8m/envsubst) for subst/.
 #
@@ -48,25 +49,40 @@ chart() {
 
 podinfo=$(chart "$PODINFO_REPO" podinfo "$PODINFO_VERSION")
 
-# Directories whose manifests contain ${VAR} placeholders. envsubst replaces
-# them before kubenorm reads the files. CLUSTER is the name of the cluster,
-# every other variable comes from the environment. A variable that is not set
-# stops the render: it would end up as an empty string in the cluster. Write
-# $$ for a literal $; ${VAR:-default} sets a default. $1, $2, ... are kept.
-# Add as many directories as you need; missing ones are skipped.
-subst_dirs() {
+# Directories whose manifests contain placeholders. envsubst replaces every
+# $NAME and ${NAME} before kubenorm reads the files, also in embedded shell
+# scripts: write $$ for a literal $. ${NAME:-default} sets a default, $1, $2,
+# ... are kept. CLUSTER is the name of the cluster, every other variable comes
+# from the environment. A variable that is not set stops the render (one that
+# is set to "" does not). Paths are relative to this directory, without "..".
+# List as many directories as you need; missing ones are skipped.
+set_subst_dirs() {
 	local cluster=$1
-	echo subst/common "subst/$cluster"
+	subst_dirs=(subst/common "subst/$cluster")
 }
 
+# a8m/envsubst, not the envsubst of GNU gettext: only it has -no-unset.
+if [[ $(envsubst -h 2>&1 || true) != *-no-unset* ]]; then
+	echo "Error: render.sh needs a8m/envsubst (mise use aqua:a8m/envsubst)" >&2
+	exit 1
+fi
+
 # Substitute for every cluster before rendering any: an unset variable must
-# stop the render before --clean-out-dir removes the old tree.
+# stop the render before --clean-out-dir removes an old tree. kubenorm reads
+# the files from the temporary directory, so its error messages name
+# TMPDIR/CLUSTER/subst/...
 substituted=$(mktemp -d)
 trap 'rm -rf "$substituted"' EXIT
 for cluster in "${CLUSTERS[@]}"; do
-	read -ra dirs <<<"$(subst_dirs "$cluster")"
-	for d in "${dirs[@]}"; do
+	set_subst_dirs "$cluster"
+	for d in "${subst_dirs[@]}"; do
+		if [[ $d == /* || /$d/ == */../* ]]; then
+			echo "Error: subst directory $d: use a path below $PWD without .." >&2
+			exit 1
+		fi
 		if [ ! -d "$d" ]; then continue; fi
+		# Not `< <(find ...)`: set -e would not see a failing find.
+		find "$d" -type f \( -name '*.yaml' -o -name '*.yml' \) -print0 >"$substituted/files"
 		while IFS= read -r -d '' f; do
 			out="$substituted/$cluster/$f"
 			mkdir -p "$(dirname "$out")"
@@ -74,9 +90,10 @@ for cluster in "${CLUSTERS[@]}"; do
 				echo "Error: envsubst $f (cluster $cluster) failed, see above" >&2
 				exit 1
 			fi
-		done < <(find "$d" -type f \( -name '*.yaml' -o -name '*.yml' \) -print0)
+		done <"$substituted/files"
 	done
 done
+rm "$substituted/files"
 
 for cluster in "${CLUSTERS[@]}"; do
 	podinfo_values=()

@@ -82,18 +82,24 @@ jobs:
             echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
 
       - name: examples/rmp stops on an unset variable
+        # The file is in subst/prod, the last cluster: if render.sh rendered
+        # staging before it substituted prod, a file below zz_rendered/ would
+        # be newer than the marker.
         run: |
           rmp="$RUNNER_TEMP/rmp"
           cp -r examples/rmp "$rmp"
+          mkdir -p "$rmp/subst/prod"
           printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: podinfo}\ndata: {k: "${KUBENORM_UNSET}"}\n' \
-            >"$rmp/subst/common/unset.yaml"
-          before=$(cd "$rmp" && find zz_rendered -type f -exec sha256sum {} + | sort)
-          if PATH="$RUNNER_TEMP/bin:$PATH" "$rmp/render.sh"; then
+            >"$rmp/subst/prod/unset.yaml"
+          touch "$RUNNER_TEMP/marker"
+          if PATH="$RUNNER_TEMP/bin:$PATH" "$rmp/render.sh" 2>"$RUNNER_TEMP/err"; then
             echo "render.sh succeeded although KUBENORM_UNSET is not set"; exit 1
           fi
-          after=$(cd "$rmp" && find zz_rendered -type f -exec sha256sum {} + | sort)
-          if [ "$before" != "$after" ]; then
-            echo "render.sh changed zz_rendered/ although it failed"; exit 1
+          cat "$RUNNER_TEMP/err"
+          grep -q 'KUBENORM_UNSET' "$RUNNER_TEMP/err" || {
+            echo "render.sh failed, but not because of KUBENORM_UNSET"; exit 1; }
+          if find "$rmp/zz_rendered" -newer "$RUNNER_TEMP/marker" | grep .; then
+            echo "render.sh wrote zz_rendered/ although it failed"; exit 1
           fi
 
   api-compat:
