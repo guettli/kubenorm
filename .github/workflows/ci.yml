@@ -81,6 +81,21 @@ jobs:
           git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- examples/rmp/zz_rendered || {
             echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
 
+      - name: examples/rmp stops on an unset variable
+        run: |
+          rmp="$RUNNER_TEMP/rmp"
+          cp -r examples/rmp "$rmp"
+          printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: podinfo}\ndata: {k: "${KUBENORM_UNSET}"}\n' \
+            >"$rmp/subst/common/unset.yaml"
+          before=$(cd "$rmp" && find zz_rendered -type f -exec sha256sum {} + | sort)
+          if PATH="$RUNNER_TEMP/bin:$PATH" "$rmp/render.sh"; then
+            echo "render.sh succeeded although KUBENORM_UNSET is not set"; exit 1
+          fi
+          after=$(cd "$rmp" && find zz_rendered -type f -exec sha256sum {} + | sort)
+          if [ "$before" != "$after" ]; then
+            echo "render.sh changed zz_rendered/ although it failed"; exit 1
+          fi
+
   api-compat:
     # Every merge is a minor release, so the API of package normalize must
     # stay compatible with the latest release (semver v1).

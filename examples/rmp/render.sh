@@ -6,6 +6,9 @@
 #   values/common/CHART.yaml    values of a chart for all clusters
 #   values/CLUSTER/CHART.yaml   overrides for one cluster (optional)
 #   plain/common/, plain/CLUSTER/  hand-written manifests (optional)
+#   subst/common/, subst/CLUSTER/  manifests with ${VAR} placeholders (optional)
+#
+# Needs a8m/envsubst (mise use aqua:a8m/envsubst) for subst/.
 #
 # Needs bash 4.4 or newer (macOS: brew install bash).
 set -euo pipefail
@@ -45,6 +48,36 @@ chart() {
 
 podinfo=$(chart "$PODINFO_REPO" podinfo "$PODINFO_VERSION")
 
+# Directories whose manifests contain ${VAR} placeholders. envsubst replaces
+# them before kubenorm reads the files. CLUSTER is the name of the cluster,
+# every other variable comes from the environment. A variable that is not set
+# stops the render: it would end up as an empty string in the cluster. Write
+# $$ for a literal $; ${VAR:-default} sets a default. $1, $2, ... are kept.
+# Add as many directories as you need; missing ones are skipped.
+subst_dirs() {
+	local cluster=$1
+	echo subst/common "subst/$cluster"
+}
+
+# Substitute for every cluster before rendering any: an unset variable must
+# stop the render before --clean-out-dir removes the old tree.
+substituted=$(mktemp -d)
+trap 'rm -rf "$substituted"' EXIT
+for cluster in "${CLUSTERS[@]}"; do
+	read -ra dirs <<<"$(subst_dirs "$cluster")"
+	for d in "${dirs[@]}"; do
+		if [ ! -d "$d" ]; then continue; fi
+		while IFS= read -r -d '' f; do
+			out="$substituted/$cluster/$f"
+			mkdir -p "$(dirname "$out")"
+			if ! CLUSTER=$cluster envsubst -no-unset -no-digit -i "$f" -o "$out"; then
+				echo "Error: envsubst $f (cluster $cluster) failed, see above" >&2
+				exit 1
+			fi
+		done < <(find "$d" -type f \( -name '*.yaml' -o -name '*.yml' \) -print0)
+	done
+done
+
 for cluster in "${CLUSTERS[@]}"; do
 	podinfo_values=()
 	for f in values/common/podinfo.yaml "values/$cluster/podinfo.yaml"; do
@@ -54,6 +87,7 @@ for cluster in "${CLUSTERS[@]}"; do
 	for d in plain/common "plain/$cluster"; do
 		if [ -d "$d" ]; then plain+=("$d"); fi
 	done
+	if [ -d "$substituted/$cluster" ]; then plain+=("$substituted/$cluster"); fi
 
 	# Everything of one cluster in one call: kubenorm fails if two sources
 	# define the same resource differently. --clean-out-dir removes the old

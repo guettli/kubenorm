@@ -1,0 +1,10 @@
+# envsubst replaces ${CLUSTER} with the name of the cluster, see render.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-info
+  namespace: podinfo
+data:
+  cluster: ${CLUSTER}
+  greeting: Hello from ${CLUSTER}, ${GREETING_SUFFIX:-have a nice day}
+  price: $$5

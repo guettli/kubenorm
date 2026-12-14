@@ -136,6 +136,12 @@ several clusters, tested in the CI of kubenorm. Copy it and adapt it:
 - values in `values/common/CHART.yaml`, overrides in
   `values/CLUSTER/CHART.yaml`; plain manifests in `plain/common/` and
   `plain/CLUSTER/`
+- manifests with `${VAR}` placeholders in `subst/common/` and
+  `subst/CLUSTER/`, or any other directories you list in `subst_dirs`.
+  [envsubst](https://github.com/a8m/envsubst) fills them in from the
+  environment; `${CLUSTER}` is the name of the cluster. If a variable is not
+  set, the render stops before it writes anything. `$$` is a literal `$`,
+  `${VAR:-default}` sets a default.
 - a download cache for charts: a pinned chart version is pulled once
 - every version in a variable with a `# renovate:` comment above it
 - fails if a Secret ends up in `zz_rendered/`
