@@ -1,0 +1,4 @@
+Only in new: testdata/golden-diff/input/new/all.yaml (demo/ConfigMap/added.yaml) managed by: helm release demo/web, rendered by foo/render.sh
+Only in old: testdata/golden-diff/input/old/demo/legacy.yaml managed by: argocd app shop, manager kubectl-edit
+Only in new: namespace extra (2 resources)
+Only in old: namespace gone (2 resources) managed by: helm release gone/gone

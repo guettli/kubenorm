@@ -1,0 +1,21 @@
+# A namespace only in old, without a Namespace object.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: one
+  namespace: gone
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: gone
+    meta.helm.sh/release-namespace: gone
+data:
+  k: v
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: two
+  namespace: gone
+data:
+  k: v

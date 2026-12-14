@@ -1,4 +1,11 @@
 --- /dev/null
++++ b/_cluster/Namespace/extra.yaml
+@@ -0,0 +1,4 @@
++apiVersion: v1
++kind: Namespace
++metadata:
++  name: extra
+--- /dev/null
 +++ b/demo/ConfigMap/added.yaml
 @@ -0,0 +1,9 @@
 +apiVersion: v1
@@ -38,3 +45,43 @@
 -      - image: nginx:1.27
 +      - image: nginx:1.28
          name: web
+--- /dev/null
++++ b/extra/ConfigMap/one.yaml
+@@ -0,0 +1,7 @@
++apiVersion: v1
++data:
++  k: v
++kind: ConfigMap
++metadata:
++  name: one
++  namespace: extra
+--- /dev/null
++++ b/extra/ConfigMap/two.yaml
+@@ -0,0 +1,7 @@
++apiVersion: v1
++data:
++  k: v
++kind: ConfigMap
++metadata:
++  name: two
++  namespace: extra
+--- a/gone/ConfigMap/one.yaml
++++ /dev/null
+@@ -1,7 +0,0 @@
+-apiVersion: v1
+-data:
+-  k: v
+-kind: ConfigMap
+-metadata:
+-  name: one
+-  namespace: gone
+--- a/gone/ConfigMap/two.yaml
++++ /dev/null
+@@ -1,7 +0,0 @@
+-apiVersion: v1
+-data:
+-  k: v
+-kind: ConfigMap
+-metadata:
+-  name: two
+-  namespace: gone

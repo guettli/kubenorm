@@ -31,3 +31,25 @@ metadata:
     kubenorm.guettli.github.io/rendered-by: foo/render.sh
 data:
   k: v
+---
+# A namespace only in new: one line in text and stat output.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: extra
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: one
+  namespace: extra
+data:
+  k: v
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: two
+  namespace: extra
+data:
+  k: v
