@@ -146,11 +146,11 @@ escaped dots (`containers[0].image` -> `containers.image`,
 `labels["helm.sh/chart"]` -> `labels.helm\.sh/chart`).
 
 ```text
-$ kubenorm explain deploy.yaml
-demo/apps_Deployment/web.yaml (from deploy.yaml)
+$ kubenorm explain manifests.yaml
+demo/apps_Deployment/web.yaml (from manifests.yaml)
   ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[4] in common config: ...*ontainers.resources.limits.*]
   - metadata.uid: "1234"  [removeFields[1] in common config: metadata.uid]
-  - spec.progressDeadlineSeconds: 600  [removeFields[19] in common config: spec.progressDeadlineSeconds]
-demo/Pod/p.yaml (from deploy.yaml)
+  - spec.progressDeadlineSeconds: 600  [removeFields[35] in common config: spec.progressDeadlineSeconds]
+demo/Pod/p.yaml (from manifests.yaml)
   dropped: skipResources[3] in common config
 ```
