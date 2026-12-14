@@ -127,6 +127,7 @@ directories, all optional:
 global/                           every cluster
 clusters/CLUSTER/                 one cluster
 clusters/CLUSTER/namespaces/NS/   one namespace; the directory decides that NS exists
+                                  (an empty one needs a file like .gitkeep for git)
 
   values/podinfo.yaml   helm values, a later level overrides an earlier one
   static/               plain manifests
@@ -137,8 +138,13 @@ On the first two levels, `every-namespace/` (with `static/` and `subst/`)
 holds manifests that are rendered into every namespace: of every cluster in
 `global/every-namespace/`, of one cluster in
 `clusters/CLUSTER/every-namespace/`. Typical content is the Namespace object,
-a default-deny NetworkPolicy, a LimitRange or an Ingress. Manifests without
-`metadata.namespace` get the namespace, and `${NAMESPACE}` is its name.
+a default-deny NetworkPolicy, a LimitRange or an Ingress.
+
+On the namespace levels (`every-namespace/` and `namespaces/NS/`), manifests
+without `metadata.namespace` get the namespace, and `${NAMESPACE}` is its
+name. On `global/` and `clusters/CLUSTER/` there is no namespace: a
+namespaced resource there must set `metadata.namespace`, otherwise it ends
+up below `_cluster/`, and `${NAMESPACE}` is an unset variable.
 
 [mise](https://mise.jdx.dev) pins kubenorm and helm, holds the variables
 and runs the clusters in parallel. `mise.toml` has no scripts, only one
@@ -166,11 +172,13 @@ writes `zz_rendered/CLUSTER/` with `--clean-out-dir`. So:
 
 - a new namespace is a new directory, a new cluster a directory plus a task;
 - two sources that define the same resource differently fail the render;
-- a variable that is not set stops the render of the cluster before it
-  writes anything. Other clusters running in parallel may finish; each tree
-  is either old or new, never half.
+- a variable that is not set stops the render. `render.sh` writes the new
+  tree next to the old one and swaps them at the end, so a failed or stopped
+  render (mise stops the other clusters when one fails) leaves the old tree
+  complete.
 
-Helm values files are not run through `--envsubst`: put values that differ
+`render.sh` needs bash 4.4 or newer (macOS: `brew install bash`). Helm
+values files are not run through `--envsubst`: put values that differ
 per cluster or namespace into the values file of that level.
 
 ## Check in CI

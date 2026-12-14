@@ -1,4 +1,4 @@
-# https://github.com/guettli/kubenorm version: v1.66.1-0.20261214210003-71921ced4779+dirty
+# https://github.com/guettli/kubenorm version: v1.66.0
 apiVersion: v1
 data:
   text: This is staging, not production. Data is deleted every night.

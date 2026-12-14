@@ -17,8 +17,8 @@ cd "$(dirname "$0")"
 
 : "${CLUSTER:?not set, run: mise run render:CLUSTER}"
 cluster_dir=clusters/$CLUSTER
-if [ ! -d "$cluster_dir/namespaces" ]; then
-	echo "Error: $cluster_dir/namespaces does not exist" >&2
+if [ ! -d "$cluster_dir" ]; then
+	echo "Error: $cluster_dir does not exist" >&2
 	exit 1
 fi
 
@@ -27,7 +27,11 @@ PODINFO_VERSION=7.0.0
 PODINFO_REPO=https://stefanprodan.github.io/podinfo
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# The new tree is written next to the old one, then swapped, see below.
+new=zz_rendered/.$CLUSTER.new
+trap 'rm -rf "$work" "$new"' EXIT
+# mise stops the other clusters with SIGTERM if one fails: clean up then too.
+trap 'exit 143' TERM
 
 # chart REPO NAME VERSION: prints the path of the chart archive. A pinned
 # version never changes, so each one is downloaded once and then read from
@@ -42,9 +46,9 @@ chart() {
 		local tmp
 		tmp=$(mktemp -d "$dir/.pull.XXXXXX")
 		if [[ $repo == oci://* ]]; then
-			helm pull "$repo/$name" --version "$version" -d "$tmp" >&2
+			helm pull "$repo/$name" --version "$version" -d "$tmp" >&2 || { rm -rf "$tmp"; return 1; }
 		else
-			helm pull "$name" --repo "$repo" --version "$version" -d "$tmp" >&2
+			helm pull "$name" --repo "$repo" --version "$version" -d "$tmp" >&2 || { rm -rf "$tmp"; return 1; }
 		fi
 		mv "$tmp"/*.tgz "$tgz"
 		rm -rf "$tmp"
@@ -89,15 +93,19 @@ for ns_dir in "$cluster_dir"/namespaces/*/; do
 done
 
 # One call for the whole cluster: kubenorm fails if two sources define the
-# same resource differently. --clean-out-dir removes the old tree first, so
-# the files of deleted resources disappear. Nothing is written if a step
-# above failed, for example because of an unset variable.
+# same resource differently. The tree is written from scratch, so the files
+# of deleted resources disappear. ${NAMESPACE} is not set on this level.
 level global "$cluster_dir"
-kubenorm norm "$work" "${args[@]}" --clean-out-dir -o "zz_rendered/$CLUSTER"
+env -u NAMESPACE kubenorm norm "$work" "${args[@]}" --clean-out-dir -o "$new"
 
 # Secrets do not belong in git. Use Sealed Secrets or External Secrets, or
 # deploy SOPS-encrypted Secrets separately: kubenorm skips them.
-if grep -rlx 'kind: Secret' "zz_rendered/$CLUSTER"; then
-	echo "Error: Secrets in zz_rendered/$CLUSTER/ (listed above)" >&2
+if grep -rlx 'kind: Secret' "$new"; then
+	echo "Error: Secrets in the render of $CLUSTER (listed above)" >&2
 	exit 1
 fi
+
+# Swap in one step at the end: if anything above failed, or mise stopped
+# this task because another cluster failed, the old tree stays complete.
+rm -rf "zz_rendered/$CLUSTER"
+mv "$new" "zz_rendered/$CLUSTER"
