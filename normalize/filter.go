@@ -34,7 +34,7 @@ func (o *Options) Include(item *unstructured.Unstructured, isNamespaced bool) bo
 // Skip tells why a resource is dropped. The zero value means it is kept.
 type Skip struct {
 	// Reason names the rule or option that drops the resource, e.g.
-	// "skipResources[3] in common config". It contains no names of the
+	// "skipResources[pods] in common config". It contains no names of the
 	// resource or its owners, so resources with the same Reason can be
 	// counted together.
 	Reason string

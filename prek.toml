@@ -77,7 +77,7 @@ hooks = [
   },
   {
     id = "gendocs",
-    name = "Generate docs/reference.md",
+    name = "Generate docs/reference.md and examples",
     language = "system",
     entry = "go run . gendocs",
     pass_filenames = false,

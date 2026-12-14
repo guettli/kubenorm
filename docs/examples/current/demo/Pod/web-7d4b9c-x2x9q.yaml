@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-7d4b9c-x2x9q
+  namespace: demo
+  labels:
+    app: web
+spec:
+  containers:
+  - name: web
+    image: nginx:1.27

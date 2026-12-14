@@ -16,6 +16,51 @@ helm template my-release ./chart | kubenorm norm - --clean-out-dir -o zz_rendere
 kubenorm diff ../main/zz_rendered zz_rendered
 ```
 
+`diff -u deploy.yaml <(kubenorm norm deploy.yaml)`, the example of the
+[documentation](https://guettli.github.io/kubenorm/):
+
+```diff
++# https://github.com/guettli/kubenorm version: vX.Y.Z
++---
+ apiVersion: apps/v1
+ kind: Deployment
+ metadata:
+-  name: web
+-  namespace: demo
+   labels:
+     app: web
+-    helm.sh/chart: web-1.2.3
+-  creationTimestamp: "2026-01-01T00:00:00Z"
++  name: web
++  namespace: demo
+ spec:
+   replicas: 2
+-  revisionHistoryLimit: 10
+   selector:
+-    matchLabels: {app: web}
++    matchLabels:
++      app: web
+   template:
+     metadata:
+-      labels: {app: web}
++      labels:
++        app: web
+     spec:
+       containers:
+-      - name: web
+-        image: nginx:1.27
+-        imagePullPolicy: IfNotPresent
++      - image: nginx:1.27
++        name: web
+         resources:
+-          limits: {cpu: 1000m, memory: 1024Mi}
+-status:
+-  replicas: 2
++          limits:
++            cpu: "1"
++            memory: 1Gi
+```
+
 **Documentation: <https://guettli.github.io/kubenorm/>**, including
 related tools like [dumpall](https://github.com/guettli/dumpall).
 

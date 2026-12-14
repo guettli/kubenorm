@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -150,6 +151,7 @@ type configFile struct {
 // (cpu, memory, storage, ...). They are rewritten to the canonical form the
 // api-server returns: 1000m -> "1", 0.5 -> 500m, 1024Mi -> 1Gi.
 type quantityRuleFile struct {
+	ID        string   `yaml:"id"`
 	Group     *string  `yaml:"group"`
 	Kind      *string  `yaml:"kind"`
 	Namespace *string  `yaml:"namespace"`
@@ -158,6 +160,7 @@ type quantityRuleFile struct {
 }
 
 type skipRuleFile struct {
+	ID        string  `yaml:"id"`
 	Group     *string `yaml:"group"`
 	Kind      *string `yaml:"kind"`
 	Namespace *string `yaml:"namespace"`
@@ -206,6 +209,7 @@ type skipRule struct {
 }
 
 type removeRuleFile struct {
+	ID        string           `yaml:"id"`
 	Group     *string          `yaml:"group"`
 	Kind      *string          `yaml:"kind"`
 	Namespace *string          `yaml:"namespace"`
@@ -420,14 +424,20 @@ func ParseConfig(name string, data []byte) (*Config, error) {
 
 func compileRemoveRules(name string, files []removeRuleFile) ([]removeRule, error) {
 	rules := make([]removeRule, 0, len(files))
+	ids := make(map[string]bool)
 
 	for idx := range files {
+		err := checkRuleID("removeFields", idx, files[idx].ID, name, ids)
+		if err != nil {
+			return nil, err
+		}
+
 		rule, err := compileRemoveRule(files[idx])
 		if err != nil {
 			return nil, fmt.Errorf("invalid removeFields[%d] in %s: %w", idx+1, name, err)
 		}
 
-		rule.Origin = fmt.Sprintf("removeFields[%d] in %s", idx+1, name)
+		rule.Origin = ruleOrigin("removeFields", idx, files[idx].ID, name)
 		rules = append(rules, rule)
 	}
 
@@ -436,14 +446,20 @@ func compileRemoveRules(name string, files []removeRuleFile) ([]removeRule, erro
 
 func compileSkipRules(name string, files []skipRuleFile) ([]skipRule, error) {
 	skips := make([]skipRule, 0, len(files))
+	ids := make(map[string]bool)
 
 	for idx := range files {
+		err := checkRuleID("skipResources", idx, files[idx].ID, name, ids)
+		if err != nil {
+			return nil, err
+		}
+
 		skip, err := compileSkipRule(files[idx])
 		if err != nil {
 			return nil, fmt.Errorf("invalid skipResources[%d] in %s: %w", idx+1, name, err)
 		}
 
-		skip.Origin = fmt.Sprintf("skipResources[%d] in %s", idx+1, name)
+		skip.Origin = ruleOrigin("skipResources", idx, files[idx].ID, name)
 		skips = append(skips, skip)
 	}
 
@@ -479,8 +495,14 @@ func decodeConfigFile(name string, data []byte) (configFile, error) {
 
 func compileQuantityRules(name string, quantities []quantityRuleFile) ([]removeRule, error) {
 	quantityRules := make([]removeRule, 0, len(quantities))
+	ids := make(map[string]bool)
 
 	for idx, q := range quantities {
+		err := checkRuleID("quantityFields", idx, q.ID, name, ids)
+		if err != nil {
+			return nil, err
+		}
+
 		fields := make([]fieldEntryFile, 0, len(q.Fields))
 		for _, f := range q.Fields {
 			fields = append(fields, fieldEntryFile{Path: f})
@@ -491,7 +513,7 @@ func compileQuantityRules(name string, quantities []quantityRuleFile) ([]removeR
 			return nil, fmt.Errorf("invalid quantityFields[%d] in %s: %w", idx+1, name, err)
 		}
 
-		rule.Origin = fmt.Sprintf("quantityFields[%d] in %s", idx+1, name)
+		rule.Origin = ruleOrigin("quantityFields", idx, q.ID, name)
 		quantityRules = append(quantityRules, rule)
 	}
 
@@ -729,4 +751,39 @@ func (c *Config) merge(other *Config) {
 	c.setMetadataRules = append(c.setMetadataRules, other.setMetadataRules...)
 	c.ownerHints = append(c.ownerHints, other.ownerHints...)
 	c.keepRules = append(c.keepRules, other.keepRules...)
+}
+
+// ruleIDPattern is the syntax of the optional id of a rule. It starts with
+// a letter, so it can't be mistaken for the position of a rule.
+var ruleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// checkRuleID validates the optional id of the rule at idx of section in
+// the config name. seen collects the ids of the section; an id must be
+// unique within it.
+func checkRuleID(section string, idx int, id, name string, seen map[string]bool) error {
+	if id == "" {
+		return nil
+	}
+
+	if !ruleIDPattern.MatchString(id) {
+		return fmt.Errorf("invalid %s[%d] in %s: id %q: use lowercase letters, digits and -, starting with a letter", section, idx+1, name, id)
+	}
+
+	if seen[id] {
+		return fmt.Errorf("invalid %s[%d] in %s: id %q is used twice", section, idx+1, name, id)
+	}
+
+	seen[id] = true
+
+	return nil
+}
+
+// ruleOrigin names a rule for explain and the skip summary: by its id if it
+// has one, else by its position (1-based).
+func ruleOrigin(section string, idx int, id, name string) string {
+	if id != "" {
+		return fmt.Sprintf("%s[%s] in %s", section, id, name)
+	}
+
+	return fmt.Sprintf("%s[%d] in %s", section, idx+1, name)
 }

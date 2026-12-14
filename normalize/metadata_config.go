@@ -17,6 +17,7 @@ const (
 // setMetadataRuleFile sets labels and annotations on the selected resources,
 // see the setMetadata key of the config.
 type setMetadataRuleFile struct {
+	ID          string             `yaml:"id"`
 	Group       *string            `yaml:"group"`
 	Kind        *string            `yaml:"kind"`
 	Namespace   *string            `yaml:"namespace"`
@@ -36,14 +37,20 @@ type setMetadataRule struct {
 
 func compileSetMetadataRules(name string, files []setMetadataRuleFile) ([]setMetadataRule, error) {
 	rules := make([]setMetadataRule, 0, len(files))
+	ids := make(map[string]bool)
 
 	for idx, f := range files {
+		err := checkRuleID("setMetadata", idx, f.ID, name, ids)
+		if err != nil {
+			return nil, err
+		}
+
 		rule, err := compileSetMetadataRule(f)
 		if err != nil {
 			return nil, fmt.Errorf("invalid setMetadata[%d] in %s: %w", idx+1, name, err)
 		}
 
-		rule.Origin = fmt.Sprintf("setMetadata[%d] in %s", idx+1, name)
+		rule.Origin = ruleOrigin("setMetadata", idx, f.ID, name)
 		rules = append(rules, rule)
 	}
 

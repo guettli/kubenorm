@@ -15,7 +15,71 @@ It is made for the [Rendered Manifests Pattern](rmp.md)
 (RMP): render Helm charts, kustomize overlays and plain manifests, normalize
 the result, commit it, and review the real change in every pull request.
 
-What normalization does:
+## Install
+
+With [mise](https://mise.jdx.dev), pinned to the latest release:
+
+```terminal
+mise use --pin github:guettli/kubenorm@latest
+```
+
+This writes the exact version to `mise.toml`, so your laptop and CI use the
+same kubenorm. `mise upgrade --bump github:guettli/kubenorm` moves to a newer
+release. mise skips releases younger than 24 hours (`minimum_release_age`),
+so `@latest` can be one release behind for a day. For `render.sh` and CI pin
+helm the same way: `mise use --pin helm@latest`.
+
+Alternatives: download a binary from the
+[releases](https://github.com/guettli/kubenorm/releases), or
+`go run github.com/guettli/kubenorm@latest` (needs Go).
+
+## Quickstart
+
+Needs kubenorm and helm, installed as above. Render a chart into one
+file per resource and commit the result:
+
+```terminal
+helm template podinfo podinfo --repo https://stefanprodan.github.io/podinfo \
+  --version 7.0.0 --namespace demo |
+  kubenorm norm - --add-namespace-if-missing demo --clean-out-dir -o zz_rendered
+
+find zz_rendered -type f
+# zz_rendered/demo/Service/podinfo.yaml
+# zz_rendered/demo/apps_Deployment/podinfo.yaml
+
+git add zz_rendered && git commit -m "Render podinfo"
+```
+
+Change a value and render again. The diff shows the change, nothing else
+(shortened):
+
+```terminal
+helm template podinfo podinfo --repo https://stefanprodan.github.io/podinfo \
+  --version 7.0.0 --namespace demo --set replicaCount=3 |
+  kubenorm norm - --add-namespace-if-missing demo --clean-out-dir -o zz_rendered
+
+git diff
+```
+
+```diff
+--- a/zz_rendered/demo/apps_Deployment/podinfo.yaml
++++ b/zz_rendered/demo/apps_Deployment/podinfo.yaml
+@@ -8,7 +8,7 @@ metadata:
+   name: podinfo
+   namespace: demo
+ spec:
+-  replicas: 1
++  replicas: 3
+   selector:
+     matchLabels:
+       app.kubernetes.io/name: podinfo
+```
+
+Next: put the commands into a `render.sh` and check in CI that
+`zz_rendered/` is up to date, see [Rendered Manifests Pattern](rmp.md).
+
+## What normalization does
+
 
 - removes server-managed fields (`status`, `managedFields`, `uid`,
   `resourceVersion`, `creationTimestamp`, ...)
@@ -34,6 +98,7 @@ An example, `kubenorm norm deploy.yaml`:
 
 Before:
 
+<!-- gendocs: file deploy.yaml -->
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
@@ -65,6 +130,7 @@ status:
 
 After:
 
+<!-- gendocs: run kubenorm norm deploy.yaml -->
 ```yaml
 # https://github.com/guettli/kubenorm version: vX.Y.Z
 ---
@@ -110,32 +176,18 @@ stay without, see [Namespaces of rendered charts](norm.md#namespaces-of-rendered
 The rules live in an [embedded common config](https://github.com/guettli/kubenorm/blob/main/normalize/common-config.yaml)
 (`kubenorm show-common-config`) and can be extended with your own config files.
 
-## Install
-
-With [mise](https://mise.jdx.dev), pinned to the latest release:
-
-```terminal
-mise use --pin github:guettli/kubenorm@latest
-```
-
-This writes the exact version to `mise.toml`, so your laptop and CI use the
-same kubenorm. `mise upgrade --bump github:guettli/kubenorm` moves to a newer
-release. mise skips releases younger than 24 hours (`minimum_release_age`),
-so `@latest` can be one release behind for a day. For `render.sh` and CI pin
-helm the same way: `mise use --pin helm@latest`.
-
-Alternatives: download a binary from the
-[releases](https://github.com/guettli/kubenorm/releases), or
-`go run github.com/guettli/kubenorm@latest` (needs Go).
-
 ## Documentation
 
 - [Rendered Manifests Pattern](rmp.md): render, normalize, commit, review
+- [Migrate to the Rendered Manifests Pattern](migrate.md): move a running cluster over
 - [kubenorm norm](norm.md): normalize files and streams
+- [Secrets](secrets.md): redact or decode Secret values
 - [kubenorm diff and explain](diff.md): compare two trees, see which rule changed what
 - [Config](config.md): your own rules
 - [CLI reference](reference.md): every command and flag
 - [Go library](library.md)
+- [Upgrading](upgrading.md): output changes between releases
+- [Compared to other tools](alternatives.md)
 - [Development](development.md)
 
 ## Related

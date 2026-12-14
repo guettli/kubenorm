@@ -1,6 +1,7 @@
 removeFields:
   # Server-managed metadata and status.
-  - fields:
+  - id: server-metadata
+    fields:
       - metadata.creationTimestamp
       - metadata.generation
       - metadata.managedFields
@@ -107,53 +108,73 @@ removeFields:
   # CRD schemas and opaque parameters (resource.k8s.io) keep [], only null
   # goes.
   # Runs before the {} rules below, so they see the emptied parents.
-  - group: apiextensions.k8s.io
+  - id: null-fields-apiextensions
+    group: apiextensions.k8s.io
     fields: &nullOnlyFields
       - path: ...*
         value: null
-  - group: resource.k8s.io
+  - id: null-fields-resource
+    group: resource.k8s.io
     fields: *nullOnlyFields
-  - group: ""
+  - id: null-fields-core
+    group: ""
     fields: &nullFields
       - path: ...*
         value: null
       - path: ...*
         value: []
-  - group: apps
+  - id: null-fields-apps
+    group: apps
     fields: *nullFields
-  - group: batch
+  - id: null-fields-batch
+    group: batch
     fields: *nullFields
-  - group: autoscaling
+  - id: null-fields-autoscaling
+    group: autoscaling
     fields: *nullFields
-  - group: policy
+  - id: null-fields-policy
+    group: policy
     fields: *nullFields
-  - group: admissionregistration.k8s.io
+  - id: null-fields-admissionregistration
+    group: admissionregistration.k8s.io
     fields: *nullFields
-  - group: apiregistration.k8s.io
+  - id: null-fields-apiregistration
+    group: apiregistration.k8s.io
     fields: *nullFields
-  - group: certificates.k8s.io
+  - id: null-fields-certificates
+    group: certificates.k8s.io
     fields: *nullFields
-  - group: coordination.k8s.io
+  - id: null-fields-coordination
+    group: coordination.k8s.io
     fields: *nullFields
-  - group: discovery.k8s.io
+  - id: null-fields-discovery
+    group: discovery.k8s.io
     fields: *nullFields
-  - group: events.k8s.io
+  - id: null-fields-events
+    group: events.k8s.io
     fields: *nullFields
-  - group: flowcontrol.apiserver.k8s.io
+  - id: null-fields-flowcontrol
+    group: flowcontrol.apiserver.k8s.io
     fields: *nullFields
-  - group: networking.k8s.io
+  - id: null-fields-networking
+    group: networking.k8s.io
     fields: *nullFields
-  - group: node.k8s.io
+  - id: null-fields-node
+    group: node.k8s.io
     fields: *nullFields
-  - group: rbac.authorization.k8s.io
+  - id: null-fields-rbac
+    group: rbac.authorization.k8s.io
     fields: *nullFields
-  - group: scheduling.k8s.io
+  - id: null-fields-scheduling
+    group: scheduling.k8s.io
     fields: *nullFields
-  - group: storage.k8s.io
+  - id: null-fields-storage
+    group: storage.k8s.io
     fields: *nullFields
 
   # Namespace-specific noise added by the API server.
-  - kind: Namespace
+  - id: namespace-defaults
+    kind: Namespace
     fields:
       - metadata.labels.kubernetes\.io/metadata\.name
       # Set by liqo-controller-manager for a NamespaceOffloading (the
@@ -165,7 +186,8 @@ removeFields:
         value: {}
   # Webhook defaults and injected CA bundles. Values other than the defaults
   # are explicit choices and kept.
-  - group: admissionregistration.k8s.io
+  - id: webhook-defaults
+    group: admissionregistration.k8s.io
     kind: "*WebhookConfiguration"
     fields:
       - webhooks.clientConfig.caBundle
@@ -187,7 +209,8 @@ removeFields:
         value: 10
   # Defaults of Validating/MutatingAdmissionPolicy (spec.matchConstraints)
   # and their bindings (spec.matchResources).
-  - group: admissionregistration.k8s.io
+  - id: admission-policy-defaults
+    group: admissionregistration.k8s.io
     kind: "*AdmissionPolicy*"
     fields:
       - path: spec.failurePolicy
@@ -202,7 +225,8 @@ removeFields:
       - path: spec.match*.*esourceRules.scope
         value: "*"
   # CRD conversion webhook defaults and None-strategy cleanup.
-  - group: apiextensions.k8s.io
+  - id: crd-defaults
+    group: apiextensions.k8s.io
     kind: CustomResourceDefinition
     fields:
       - spec.conversion.webhook.clientConfig.caBundle
@@ -217,7 +241,8 @@ removeFields:
         value: {}
 
   # ── PersistentVolumeClaim ────────────────────────────────────────────────────
-  - kind: PersistentVolumeClaim
+  - id: pvc-defaults
+    kind: PersistentVolumeClaim
     fields:
       # Annotations written by the PV controller at bind time. Never in user YAML.
       - metadata.annotations.pv\.kubernetes\.io/bind-completed
@@ -239,7 +264,8 @@ removeFields:
         value: Filesystem
 
   # ── Service ───────────────────────────────────────────────────────────────────
-  - kind: Service
+  - id: service-defaults
+    kind: Service
     fields:
       # Assigned by the API server from the cluster's service CIDR at creation
       # time. Never written in source YAML. Changes on every new Service object.
@@ -290,7 +316,8 @@ removeFields:
         value: true
 
   # ── Secret ────────────────────────────────────────────────────────────────────
-  - kind: Secret
+  - id: secret-defaults
+    kind: Secret
     fields:
       # Default Secret type.
       - path: type
@@ -300,7 +327,8 @@ removeFields:
       - path: stringData
         value: {}
 
-  - group: apiregistration.k8s.io
+  - id: apiservice-defaults
+    group: apiregistration.k8s.io
     kind: APIService
     fields:
       # Injected (cert-manager cainjector), like the caBundle of webhooks.
@@ -309,13 +337,15 @@ removeFields:
         value: 443
 
   # Finalizers that controllers add to the objects they manage.
-  - group: "*.toolkit.fluxcd.io"
+  - id: flux-finalizers
+    group: "*.toolkit.fluxcd.io"
     fields:
       - path: metadata.finalizers
         value: [finalizers.fluxcd.io]
   # GitHub Actions Runner Controller: the controller records the scale set
   # it registered at GitHub and adds its finalizer.
-  - group: actions.github.com
+  - id: arc-runner-scale-set
+    group: actions.github.com
     kind: AutoscalingRunnerSet
     fields:
       - metadata.annotations.actions\.github\.com/change-hash
@@ -328,7 +358,8 @@ removeFields:
       - path: metadata.finalizers
         value: [autoscalingrunnerset.actions.github.com/finalizer]
 
-  - group: storage.k8s.io
+  - id: storageclass-defaults
+    group: storage.k8s.io
     kind: StorageClass
     fields:
       - path: reclaimPolicy
@@ -337,7 +368,8 @@ removeFields:
         value: Immediate
 
   # ── ConfigMap ─────────────────────────────────────────────────────────────────
-  - kind: ConfigMap
+  - id: configmap-defaults
+    kind: ConfigMap
     fields:
       # Empty data maps are equivalent to absent data.
       - path: data
@@ -348,7 +380,8 @@ removeFields:
   # Job and CronJob via a YAML anchor. "...template" matches spec.template and
   # spec.jobTemplate.spec.template. Fields are removed leaf-to-root, so an
   # emptied parent matches its {} rule afterwards.
-  - group: apps
+  - id: apps-pod-template-defaults
+    group: apps
     kind: "*"
     fields: &podTemplateDefaults
       # Always null in the API response for pod templates.
@@ -478,13 +511,15 @@ removeFields:
       - path: ...template.spec.volumes.projected.sources.serviceAccountToken.expirationSeconds
         value: 3600
 
-  - group: apps
+  - id: apps-min-ready-seconds
+    group: apps
     kind: "*"
     fields:
       - path: spec.minReadySeconds
         value: 0
 
-  - group: apps
+  - id: deployment-defaults
+    group: apps
     kind: Deployment
     fields:
       - path: spec.paused
@@ -506,7 +541,8 @@ removeFields:
       - path: spec.strategy
         value: {}
 
-  - group: apps
+  - id: statefulset-defaults
+    group: apps
     kind: StatefulSet
     fields:
       - path: spec.podManagementPolicy
@@ -534,7 +570,8 @@ removeFields:
       - path: spec.volumeClaimTemplates.spec.volumeMode
         value: Filesystem
 
-  - group: apps
+  - id: daemonset-defaults
+    group: apps
     kind: DaemonSet
     fields:
       - path: spec.revisionHistoryLimit
@@ -553,14 +590,16 @@ removeFields:
   # Labels and selector the Job controller generates from the Job's uid and
   # name (unless manualSelector is used). Must run before the shared
   # template rules, which then remove the emptied labels map.
-  - group: batch
+  - id: job-generated-template-labels
+    group: batch
     fields:
       - ...template.metadata.labels.batch\.kubernetes\.io/controller-uid
       - ...template.metadata.labels.batch\.kubernetes\.io/job-name
       - ...template.metadata.labels.controller-uid
       - ...template.metadata.labels.job-name
   # The same labels on the Job itself.
-  - group: batch
+  - id: job-generated-labels
+    group: batch
     kind: Job
     fields:
       - metadata.labels.batch\.kubernetes\.io/controller-uid
@@ -569,11 +608,13 @@ removeFields:
       - metadata.labels.job-name
       - path: metadata.labels
         omitempty: true
-  - group: batch
+  - id: batch-pod-template-defaults
+    group: batch
     kind: "*"
     fields: *podTemplateDefaults
 
-  - group: batch
+  - id: job-defaults
+    group: batch
     kind: Job
     fields:
       # The defaults of these depend on other fields.
@@ -613,7 +654,8 @@ removeFields:
       - path: spec.selector
         value: {}
 
-  - group: batch
+  - id: cronjob-defaults
+    group: batch
     kind: CronJob
     fields:
       - path: spec.suspend
@@ -629,7 +671,8 @@ removeFields:
         value: {}
 
   # ── HorizontalPodAutoscaler ───────────────────────────────────────────────────
-  - group: autoscaling
+  - id: hpa-defaults
+    group: autoscaling
     kind: HorizontalPodAutoscaler
     fields:
       # Default: 1.
@@ -637,7 +680,8 @@ removeFields:
         value: 1
 
   # ── NetworkPolicy ────────────────────────────────────────────────────────────
-  - group: networking.k8s.io
+  - id: networkpolicy-defaults
+    group: networking.k8s.io
     kind: NetworkPolicy
     fields:
       # Default protocol for NetworkPolicy port rules.
@@ -647,7 +691,8 @@ removeFields:
         value: TCP
 
   # ── RoleBinding / ClusterRoleBinding ──────────────────────────────────────────
-  - group: rbac.authorization.k8s.io
+  - id: rolebinding-defaults
+    group: rbac.authorization.k8s.io
     kind: "*RoleBinding"
     fields:
       # The API server omits apiGroup: "" on ServiceAccount subjects (it is the
@@ -658,7 +703,8 @@ removeFields:
 # Quantities (cpu, memory, storage, ...) are rewritten to the canonical form
 # the api-server returns: 1000m -> "1", 0.5 -> 500m, 1024Mi -> 1Gi, 2 -> "2".
 quantityFields:
-  - kind: Pod
+  - id: pod
+    kind: Pod
     fields: &podSpecQuantities
       # containers, initContainers and ephemeralContainers.
       - ...*ontainers.resources.limits.*
@@ -670,32 +716,41 @@ quantityFields:
       - ...volumes.emptyDir.sizeLimit
       - ...volumes.ephemeral.volumeClaimTemplate.spec.resources.requests.*
       - ...volumes.ephemeral.volumeClaimTemplate.spec.resources.limits.*
-  - kind: PodTemplate
+  - id: podtemplate
+    kind: PodTemplate
     fields: *podSpecQuantities
-  - kind: ReplicationController
+  - id: replicationcontroller
+    kind: ReplicationController
     fields: *podSpecQuantities
-  - group: apps
+  - id: apps-pod-template
+    group: apps
     kind: "*"
     fields: *podSpecQuantities
-  - group: batch
+  - id: batch-pod-template
+    group: batch
     kind: "*"
     fields: *podSpecQuantities
-  - group: apps
+  - id: statefulset-volume-claims
+    group: apps
     kind: StatefulSet
     fields:
       - spec.volumeClaimTemplates.spec.resources.requests.*
       - spec.volumeClaimTemplates.spec.resources.limits.*
-  - kind: PersistentVolumeClaim
+  - id: pvc
+    kind: PersistentVolumeClaim
     fields:
       - spec.resources.requests.*
       - spec.resources.limits.*
-  - kind: PersistentVolume
+  - id: pv
+    kind: PersistentVolume
     fields:
       - spec.capacity.*
-  - kind: ResourceQuota
+  - id: resourcequota
+    kind: ResourceQuota
     fields:
       - spec.hard.*
-  - kind: LimitRange
+  - id: limitrange
+    kind: LimitRange
     fields:
       - spec.limits.default.*
       - spec.limits.defaultRequest.*
@@ -705,51 +760,66 @@ quantityFields:
 
 skipResources:
   # Ephemeral metrics resources
-  - group: metrics.k8s.io
+  - id: pod-metrics
+    group: metrics.k8s.io
     kind: PodMetrics
-  - group: metrics.k8s.io
+  - id: node-metrics
+    group: metrics.k8s.io
     kind: NodeMetrics
 
   # Runtime Pod resources (usually managed by Deployments/StatefulSets/DaemonSets)
-  - kind: Pod
+  - id: pods
+    kind: Pod
 
   # Events are runtime records, never desired state.
-  - kind: Event
+  - id: events
+    kind: Event
 
   # Node resources (representing physical/virtual machines)
-  - kind: Node
+  - id: nodes
+    kind: Node
 
   # IP address allocations
-  - group: networking.k8s.io
+  - id: ip-addresses
+    group: networking.k8s.io
     kind: IPAddress
 
   # Volume attachments created dynamically by the PV controller
-  - group: storage.k8s.io
+  - id: volume-attachments
+    group: storage.k8s.io
     kind: VolumeAttachment
 
   # CertificateSigningRequest resources
-  - group: certificates.k8s.io
+  - id: certificate-signing-requests
+    group: certificates.k8s.io
     kind: CertificateSigningRequest
 
   # Controller revisions (history of DaemonSets/StatefulSets)
-  - group: apps
+  - id: controller-revisions
+    group: apps
     kind: ControllerRevision
 
   # Cert-manager transient validation resources
-  - group: cert-manager.io
+  - id: cert-manager-certificate-requests
+    group: cert-manager.io
     kind: CertificateRequest
-  - group: acme.cert-manager.io
+  - id: acme-orders
+    group: acme.cert-manager.io
     kind: Order
-  - group: acme.cert-manager.io
+  - id: acme-challenges
+    group: acme.cert-manager.io
     kind: Challenge
 
   # Automatically injected root CA certificate configmap
-  - kind: ConfigMap
+  - id: kube-root-ca
+    kind: ConfigMap
     name: kube-root-ca.crt
 
   # Helm release metadata secrets
-  - kind: Secret
+  - id: helm-release-secrets
+    kind: Secret
     name: "sh.helm.release.v1.*"
   # ... and ConfigMaps (HELM_DRIVER=configmap)
-  - kind: ConfigMap
+  - id: helm-release-configmaps
+    kind: ConfigMap
     name: "sh.helm.release.v1.*"

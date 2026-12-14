@@ -16,16 +16,43 @@ from (`<file>/<path>` for stdin or a file with several resources).
 
 A resource that exists on one side only is reported with one line instead
 of its whole content. It names the file the resource was read from (plus
-its path if the file holds several resources) and the tools that seem to
-manage it, read from labels, annotations, ownerReferences and managedFields
-before normalization removes them:
+its path if the file holds several resources, like `stdin
+(demo/ConfigMap/extra.yaml)`) and the tools that seem to manage it, read
+from labels, annotations, ownerReferences and managedFields before
+normalization removes them. The side (`old` or `new`) is the argument the
+resource was found in. Here `current/` is a cluster dump and
+`zz_rendered/` the desired state:
 
+<!-- gendocs: session kubenorm diff current zz_rendered -->
 ```text
-Only in old: current/demo/apps_Deployment/web.yaml managed by: helm release demo/web, manager helm
-Only in new: stdin (demo/ConfigMap/extra.yaml)
+$ kubenorm diff current zz_rendered
+Only in new: zz_rendered/demo/ConfigMap/added.yaml
+Only in old: current/demo/ConfigMap/legacy.yaml managed by: kubectl apply
+--- current/demo/apps_Deployment/web.yaml
++++ zz_rendered/demo/apps_Deployment/web.yaml
+@@ -6,7 +6,7 @@
+   name: web
+   namespace: demo
+ spec:
+-  replicas: 2
++  replicas: 3
+   selector:
+     matchLabels:
+       app: web
+@@ -16,5 +16,5 @@
+         app: web
+     spec:
+       containers:
+-      - image: nginx:1.27
++      - image: nginx:1.28
+         name: web
+Skipped resources  old  new
+  skipResources[pods] in common config
+    Pod              1    0
 ```
 
-The side (`old` or `new`) is the argument the resource was found in.
+The summary at the end goes to stderr, see
+[skipped resources](#skipped-resources) below.
 
 Known tools: Helm, Argo CD, Flux, Fleet and other Wrangler objectsets,
 Rancher, kapp, `kubectl apply`, `--rendered-by`, Config Sync, kpt/cli-utils
@@ -71,6 +98,11 @@ ownerReference to objects you wrote: Cluster API to the ConfigMaps and
 Secrets of a ClusterResourceSet and to the templates of a ClusterClass.
 `kubenorm explain --skip-owned` shows why a resource is dropped.
 
+For colors, write both sides with `norm -o` and use git:
+`git diff --no-index old/ new/`.
+
+Exit codes: `0` no differences, `1` differences, `2` error.
+
 ### Only some namespaces
 
 `-n`/`--namespaces` (also for `norm`) takes a comma-separated list of
@@ -88,6 +120,8 @@ warning, so a misspelled namespace does not look like "no differences".
 Entries that are not a valid namespace name, glob or `_cluster` are an
 error.
 
+### Output formats
+
 `--output json` writes the differences for scripts:
 `{"version": 1, "resources": [...]}` with, per resource, its normalized
 `path`, `status` (`added`, `deleted`, `modified`), `old` and `new` (left out
@@ -103,15 +137,19 @@ change.
 differing resource with its status (`A`dded, `D`eleted, `M`odified), the
 normalized path and the number of changed lines, then a total:
 
+<!-- gendocs: session kubenorm diff --output stat --no-skip-summary current zz_rendered -->
 ```text
- A demo/ConfigMap/added.yaml     | 9 +++++++++
+$ kubenorm diff --output stat --no-skip-summary current zz_rendered
+ A demo/ConfigMap/added.yaml     | 7 +++++++
  D demo/ConfigMap/legacy.yaml    | 7 -------
  M demo/apps_Deployment/web.yaml | 4 ++--
- 3 resources changed (1 added, 1 deleted, 1 modified), 11 insertions(+), 9 deletions(-)
+ 3 resources changed (1 added, 1 deleted, 1 modified), 9 insertions(+), 9 deletions(-)
 ```
 
 The files and managers of the resources are in the text and JSON output.
 Like the text format, the stat format may change between releases.
+
+### Skipped resources
 
 If filters dropped resources, a summary on stderr counts them per reason and
 kind, for the old and the new side. Reasons are the skip rules of the
@@ -123,7 +161,7 @@ files (kind `(encrypted)`); `kubenorm explain` names them per resource:
 Skipped resources                          old  new
   --skip-owned: has ownerReference
     RoleBinding.rbac.authorization.k8s.io   12    0
-  skipResources[3] in common config
+  skipResources[pods] in common config
     Pod                                     85    0
 ```
 
@@ -132,25 +170,24 @@ skipped): `[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`. Like
 `managedBy`, the `reason` texts are for humans and may change.
 `--no-skip-summary` hides the summary on stderr; `skipped` stays in the JSON.
 
-For colors, write both sides with `norm -o` and use git:
-`git diff --no-index old/ new/`.
-
-Exit codes: `0` no differences, `1` differences, `2` error.
-
 ## `kubenorm explain`
 
 Shows, per resource, every change and the rule that made it, or why the
-resource is dropped. Useful when writing your own config: to turn a path of
+resource is dropped. A rule is named by its section and its `id`, or by its
+position if it has no id (see [Config](config.md)); `kubenorm
+show-common-config` shows the rules of the common config. Useful when
+writing your own config: to turn a path of
 the output into a field path, drop list indexes and write quoted keys with
 escaped dots (`containers[0].image` -> `containers.image`,
 `labels["helm.sh/chart"]` -> `labels.helm\.sh/chart`).
 
+<!-- gendocs: session kubenorm explain manifests.yaml -->
 ```text
 $ kubenorm explain manifests.yaml
 demo/apps_Deployment/web.yaml (from manifests.yaml)
-  ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[4] in common config: ...*ontainers.resources.limits.*]
-  - metadata.uid: "1234"  [removeFields[1] in common config: metadata.uid]
-  - spec.progressDeadlineSeconds: 600  [removeFields[35] in common config: spec.progressDeadlineSeconds]
-demo/Pod/p.yaml (from manifests.yaml)
-  dropped: skipResources[3] in common config
+  ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[apps-pod-template] in common config: ...*ontainers.resources.limits.*]
+  - metadata.uid: "1234"  [removeFields[server-metadata] in common config: metadata.uid]
+  - spec.progressDeadlineSeconds: 600  [removeFields[deployment-defaults] in common config: spec.progressDeadlineSeconds]
+demo/Pod/debug.yaml (from manifests.yaml)
+  dropped: skipResources[pods] in common config
 ```

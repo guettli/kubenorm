@@ -1,6 +1,6 @@
 ---
 title: Development
-nav_order: 8
+nav_order: 10
 ---
 
 # Development
@@ -19,12 +19,22 @@ nav_order: 8
   fails if the api-server adds a default that the common config does not
   remove. CI runs it for every change.
 - Releases follow [semver](https://semver.org). Every merge to main creates the
-  next minor release, once CI passed for it. A release may change the
-  normalized output: re-render in the commit that updates kubenorm.
+  next minor release, once CI passed for it. A pull request that changes the
+  normalized output (the `want.yaml` of a golden test with unchanged input)
+  needs the label `output-change`, see [Upgrading](upgrading.md).
   Breaking changes of the CLI or the `normalize` package need a new major version (module path
   `github.com/guettli/kubenorm/v2`, tagged by hand).
 - The documentation is `docs/`, published with GitHub Pages (Jekyll, theme
   just-the-docs, configured in `docs/_config.yml`) on every push to main.
   `docs/reference.md` is generated from the help texts by `go run . gendocs`
-  (a prek hook). The help of a command links to its page (`docPages` in
-  `main.go`).
+  (a prek hook). The same command updates the examples in `docs/*.md`: a
+  code block after `<!-- gendocs: file F -->`, `<!-- gendocs: run CMD -->` or
+  `<!-- gendocs: session CMD -->` is replaced with the file of
+  `docs/examples/`, the output of the command, or both the command and its
+  output. The commands run in `docs/examples/` (config discovery included,
+  so don't put a `.kubenorm.yaml` above the repository). `go test` fails if
+  an example is not up to date. The help of a command links to its page
+  (`docPages` in `main.go`).
+- The `docs` job of CI builds `docs/` like GitHub Pages does and checks the
+  links between the pages with [lychee](https://lychee.cli.rs), anchors
+  included. `docs-links.yml` checks the external links once a week.

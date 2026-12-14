@@ -1,0 +1,34 @@
+# A Deployment as dumpall writes it from the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+  uid: 5b4f3c2a-0000-4000-8000-000000000001
+  resourceVersion: "4711"
+  generation: 3
+  labels:
+    app: web
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: web
+    meta.helm.sh/release-namespace: demo
+    deployment.kubernetes.io/revision: "3"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        imagePullPolicy: IfNotPresent
+status:
+  replicas: 2

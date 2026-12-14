@@ -1,0 +1,23 @@
+name: Docs links
+
+# Checks the external links of the documentation once a week. Not part of
+# CI: a site that is down for an hour should not block a release.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: jdx/mise-action@v5
+      - name: Check links
+        env:
+          # Higher rate limit for github.com links.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: lychee --include-fragments --no-progress --max-retries 3 README.md docs/*.md

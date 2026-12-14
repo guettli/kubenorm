@@ -142,7 +142,7 @@ func (c *SkipCounts) Rows() []SkipCount {
 // SetUncountedNote:
 //
 //	Skipped resources        old  new
-//	  skipResources[3] in common config
+//	  skipResources[pods] in common config
 //	    Pod                   85    0
 func (c *SkipCounts) WriteSummary(w io.Writer) error {
 	rows := c.Rows()

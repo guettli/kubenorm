@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+  labels:
+    app: web
+    helm.sh/chart: web-1.2.3
+  creationTimestamp: "2026-01-01T00:00:00Z"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        imagePullPolicy: IfNotPresent
+        resources:
+          limits: {cpu: 1000m, memory: 1024Mi}
+status:
+  replicas: 2

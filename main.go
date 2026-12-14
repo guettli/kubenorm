@@ -998,7 +998,7 @@ func buildVersionCmd() *cobra.Command {
 func buildGendocsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "gendocs",
-		Short:  "Generate docs/reference.md from the command tree",
+		Short:  "Generate docs/reference.md and the examples in docs/*.md",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1012,7 +1012,7 @@ func buildGendocsCmd() *cobra.Command {
 				return fmt.Errorf("writing docs/reference.md: %w", err)
 			}
 
-			return nil
+			return generateExamples()
 		},
 	}
 }

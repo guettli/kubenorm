@@ -172,3 +172,19 @@ jobs:
           base=$(git describe --tags --abbrev=0 --match 'v*')
           next=$(echo "$base" | awk -F. '{print $1"."$2+1".0"}')
           go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261113113407-e3970619a1a4 -base="$base" -version="$next"
+
+  # Builds docs/ like GitHub Pages does and checks the links between the
+  # pages, including anchors. External links: docs-links.yml.
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/jekyll-build-pages@v1.0.13
+        with:
+          source: ./docs
+          # Below _site/kubenorm, so that links with the baseurl /kubenorm
+          # resolve and links without it fail.
+          destination: ./_site/kubenorm
+      - uses: jdx/mise-action@v5
+      - name: Check links
+        run: lychee --offline --include-fragments --no-progress --root-dir "$PWD/_site" _site

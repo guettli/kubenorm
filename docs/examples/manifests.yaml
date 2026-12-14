@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+  uid: "1234"
+spec:
+  progressDeadlineSeconds: 600
+  template:
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        resources:
+          limits:
+            cpu: 1000m
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug
+  namespace: demo
+spec:
+  containers:
+  - name: shell
+    image: busybox
