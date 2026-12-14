@@ -318,7 +318,8 @@ ${NAME} with the value of the environment variable NAME first. NAME is 1 to
 64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
 there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
 writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
-followed by a valid name and }.
+followed by a valid name and }. Values are inserted as they are, not quoted.
+A file must not be read both as an argument and via --envsubst.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
@@ -340,7 +341,7 @@ func buildNormCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "norm <file|dir|->...",
+		Use:   "norm [<file|dir|->...]",
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
 		Args: func(cmd *cobra.Command, args []string) error {
@@ -405,43 +406,35 @@ func readInputs(cmd *cobra.Command, inputs ...string) ([]normalize.Resource, err
 		return nil, err
 	}
 
+	noteSOPS(cmd, resources)
+
+	return resources, nil
+}
+
+// noteSOPS notes skipped SOPS-encrypted documents on stderr.
+func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 	for _, r := range resources {
 		if r.SOPSEncrypted {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Skipped SOPS-encrypted %s (normalizing would break its MAC)\n", r.RelPath())
 		}
 	}
-
-	return resources, nil
 }
 
-// readNormInputs reads the inputs and the --envsubst paths (see
-// normalize.ReadEnvsubstPaths). The --envsubst paths come first, before
-// stdin is read: an unset variable should fail at once, not after a slow
-// "helm template" in front of kubenorm has finished.
+// readNormInputs reads the inputs and the --envsubst paths, see
+// normalize.ReadPathsEnvsubst.
 func readNormInputs(cmd *cobra.Command, inputs, envsubst []string) ([]normalize.Resource, error) {
-	var substituted []normalize.Resource
-
-	if len(envsubst) > 0 {
-		var err error
-
-		substituted, err = normalize.ReadEnvsubstPaths(envsubst)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, r := range substituted {
-			if r.SOPSEncrypted {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Skipped SOPS-encrypted %s (normalizing would break its MAC)\n", r.RelPath())
-			}
-		}
+	if len(envsubst) == 0 {
+		return readInputs(cmd, inputs...)
 	}
 
-	resources, err := readInputs(cmd, inputs...)
+	resources, err := normalize.ReadPathsEnvsubst(inputs, envsubst, os.LookupEnv, cmd.InOrStdin())
 	if err != nil {
 		return nil, err
 	}
 
-	return append(resources, substituted...), nil
+	noteSOPS(cmd, resources)
+
+	return resources, nil
 }
 
 func runNorm(cmd *cobra.Command, flags *normFlags, inputs, envsubst []string, outDir string, mode outDirMode, comment string, verbose bool) error {

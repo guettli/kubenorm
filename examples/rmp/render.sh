@@ -9,6 +9,8 @@
 #   plain/common/, plain/CLUSTER/  hand-written manifests (optional)
 #   subst/common/, subst/CLUSTER/  manifests with ${VAR} placeholders (optional)
 #
+# Needs kubenorm v1.64.0 or newer (norm --envsubst).
+#
 # Needs bash 4.4 or newer (macOS: brew install bash).
 set -euo pipefail
 # Without this, a failed command inside $(...) does not stop the script.
@@ -23,29 +25,6 @@ CLUSTERS=(staging prod)
 # renovate: datasource=helm depName=podinfo registryUrl=https://stefanprodan.github.io/podinfo
 PODINFO_VERSION=7.0.0
 PODINFO_REPO=https://stefanprodan.github.io/podinfo
-
-# chart REPO NAME VERSION: prints the path of the chart archive. A pinned
-# version never changes, so each one is downloaded once and then read from
-# the cache. `rm -rf ~/.cache/render-charts` is always safe.
-chart() {
-	local repo=$1 name=$2 version=$3
-	local dir="${XDG_CACHE_HOME:-$HOME/.cache}/render-charts/${repo//[^A-Za-z0-9.-]/_}"
-	local tgz="$dir/$name-$version.tgz"
-	if [ ! -s "$tgz" ]; then
-		mkdir -p "$dir"
-		tmp=$(mktemp -d "$dir/.pull.XXXXXX")
-		trap 'rm -rf "$tmp"' EXIT
-		if [[ $repo == oci://* ]]; then
-			helm pull "$repo/$name" --version "$version" -d "$tmp" >&2
-		else
-			helm pull "$name" --repo "$repo" --version "$version" -d "$tmp" >&2
-		fi
-		mv "$tmp"/*.tgz "$tgz"
-	fi
-	echo "$tgz"
-}
-
-podinfo=$(chart "$PODINFO_REPO" podinfo "$PODINFO_VERSION")
 
 # Directories whose manifests contain ${NAME} placeholders. kubenorm
 # --envsubst replaces each with the environment variable NAME; CLUSTER is the
@@ -69,6 +48,29 @@ for cluster in "${CLUSTERS[@]}"; do
 		CLUSTER=$cluster kubenorm norm "${subst[@]}" >/dev/null
 	fi
 done
+
+# chart REPO NAME VERSION: prints the path of the chart archive. A pinned
+# version never changes, so each one is downloaded once and then read from
+# the cache. `rm -rf ~/.cache/render-charts` is always safe.
+chart() {
+	local repo=$1 name=$2 version=$3
+	local dir="${XDG_CACHE_HOME:-$HOME/.cache}/render-charts/${repo//[^A-Za-z0-9.-]/_}"
+	local tgz="$dir/$name-$version.tgz"
+	if [ ! -s "$tgz" ]; then
+		mkdir -p "$dir"
+		tmp=$(mktemp -d "$dir/.pull.XXXXXX")
+		trap 'rm -rf "$tmp"' EXIT
+		if [[ $repo == oci://* ]]; then
+			helm pull "$repo/$name" --version "$version" -d "$tmp" >&2
+		else
+			helm pull "$name" --repo "$repo" --version "$version" -d "$tmp" >&2
+		fi
+		mv "$tmp"/*.tgz "$tgz"
+	fi
+	echo "$tgz"
+}
+
+podinfo=$(chart "$PODINFO_REPO" podinfo "$PODINFO_VERSION")
 
 for cluster in "${CLUSTERS[@]}"; do
 	podinfo_values=()

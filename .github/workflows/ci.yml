@@ -83,8 +83,8 @@ jobs:
 
       - name: examples/rmp stops on an unset variable
         # The file is in subst/prod, the last cluster: if render.sh rendered
-        # staging before it checked the variables of prod, a file below zz_rendered/ would
-        # be newer than the marker.
+        # staging before it checked the variables of prod, a file below
+        # zz_rendered/ would be newer than the marker.
         run: |
           rmp="$RUNNER_TEMP/rmp"
           cp -r examples/rmp "$rmp"

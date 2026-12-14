@@ -400,7 +400,8 @@ ${NAME} with the value of the environment variable NAME first. NAME is 1 to
 64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
 there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
 writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
-followed by a valid name and }.
+followed by a valid name and }. Values are inserted as they are, not quoted.
+A file must not be read both as an argument and via --envsubst.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
@@ -410,7 +411,7 @@ Examples:
   CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
 
 ```text
-kubenorm norm <file|dir|->... [flags]
+kubenorm norm [<file|dir|->...] [flags]
 ```
 
 ### Command Flags
