@@ -234,7 +234,7 @@ func TestPatchDirectiveNeedsBuiltinKind(t *testing.T) {
 
 	_, err := processWithPatches(t, "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: a}\nspec: {items: [{name: x}]}\n",
 		"apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: a}\nspec: {items: [{name: x, $patch: delete}]}\n")
-	if err == nil || !strings.Contains(err.Error(), "need a built-in kind") {
+	if err == nil || !strings.Contains(err.Error(), "needs a built-in kind") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -310,5 +310,135 @@ func formatTestChange(c Change) string {
 		return "+ " + c.Path
 	default:
 		return "~ " + c.Path
+	}
+}
+
+func TestPatchOlderVersionOfBuiltinKind(t *testing.T) {
+	t.Parallel()
+
+	// apps/v1beta1 is not apps/v1, but containers are still merged by name.
+	got := mustProcessWithPatches(t, strings.Replace(patchDeployments, "apps/v1", "apps/v1beta1", 2), `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: a}
+spec: {template: {spec: {containers: [{name: sidecar, image: s}]}}}
+`)
+
+	for _, want := range []string{"name: web", "name: log", "name: sidecar"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
+func TestPatchDirectiveWithoutTargetField(t *testing.T) {
+	t.Parallel()
+
+	_, err := processWithPatches(t, patchDeployments, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: a}
+spec:
+  strategy:
+    $retainKeys: [type]
+    type: Recreate
+`)
+	if err == nil || !strings.Contains(err.Error(), "the directive at spec.strategy.$retainKeys has no effect") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPatchClusterScopedWithNamespace(t *testing.T) {
+	t.Parallel()
+
+	// Some charts set a namespace on cluster-scoped resources.
+	got := mustProcessWithPatches(t, `
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: viewer, namespace: oops}
+`, `
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: viewer, labels: {team: x}}
+`)
+
+	if !strings.Contains(got, "team: x") {
+		t.Fatalf("missing label:\n%s", got)
+	}
+}
+
+func TestPatchDollarKeysInCustomResources(t *testing.T) {
+	t.Parallel()
+
+	got := mustProcessWithPatches(t, "apiVersion: example.com/v1\nkind: Dashboard\nmetadata: {name: d, namespace: a}\nspec: {}\n",
+		"apiVersion: example.com/v1\nkind: Dashboard\nmetadata: {name: d, namespace: a}\nspec: {json: {$schema: x}}\n")
+	if !strings.Contains(got, "$schema: x") {
+		t.Fatalf("missing $schema:\n%s", got)
+	}
+}
+
+func TestPatchDeletedIsSkipped(t *testing.T) {
+	t.Parallel()
+
+	resources, err := ParseYAML([]byte(patchDeployments), "input.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	patch, err := ParseYAML([]byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: b}\n$patch: delete\n"), "p.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, skipped, err := (&Options{Patches: patch}).ProcessSkipped(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(skipped) != 1 || skipped[0].Reason != "deleted by patch" || skipped[0].Resource.Unstructured().GetNamespace() != "b" {
+		t.Fatalf("got %+v", skipped)
+	}
+}
+
+func TestPatchTargetSOPSEncrypted(t *testing.T) {
+	t.Parallel()
+
+	_, err := processWithPatches(t, "apiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: a}\nsops: {mac: x}\n",
+		"apiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: a}\ndata: {k: dg==}\n")
+	if err == nil || !strings.Contains(err.Error(), "is SOPS-encrypted and skipped") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestReadPatchesRejects(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ content, err string }{
+		{"apiVersion: v1\nkind: ConfigMap\nmetdata: {name: cm, namespace: a}\n", "a patch needs apiVersion, kind and metadata"},
+		{"apiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: a}\nsops: {mac: x}\n", "SOPS-encrypted patches are not supported"},
+		{"apiVersion: v1\nkind: List\nmetadata: {}\nitems: [{apiVersion: v1, kind: ConfigMap, metadata: {name: a, namespace: a}}]\n", "a List is not a patch"},
+	} {
+		file := filepath.Join(t.TempDir(), "p.yaml")
+		writeTestFile(t, file, tc.content)
+
+		_, err := ReadPatches([]string{file}, nil, lookupVars(nil))
+		if err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%q: got %v, want %q", tc.content, err, tc.err)
+		}
+	}
+}
+
+func TestDiffListsOrder(t *testing.T) {
+	t.Parallel()
+
+	a := map[string]any{"name": "a"}
+	b := map[string]any{"name": "b"}
+
+	var changes []Change
+
+	diffValues([]any{a, b}, []any{b, a}, "containers", "r", &changes)
+
+	if len(changes) != 1 || changes[0].Path != "containers (order)" {
+		t.Fatalf("got %+v", changes)
 	}
 }

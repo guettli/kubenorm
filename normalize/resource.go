@@ -471,7 +471,8 @@ type Skipped struct {
 }
 
 // ProcessSkipped is Process, and also returns the dropped resources:
-// SOPS-encrypted documents first, then the others in input order. See
+// SOPS-encrypted documents first, then the resources deleted by patches,
+// then the others in input order. See
 // SkipCounts to count them.
 func (o *Options) ProcessSkipped(resources []Resource) ([]Resource, []Skipped, error) {
 	kept, skipped, _, err := o.process(resources, false)
@@ -531,7 +532,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		candidates = append(candidates, c)
 	}
 
-	candidates, err = o.applyOptionPatches(candidates, scope)
+	candidates, deleted, err := o.applyOptionPatches(candidates, sops, scope)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -546,7 +547,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		result = append(result, *e)
 	}
 
-	return kept, append(sops, skipped...), result, nil
+	return kept, slices.Concat(sops, deleted, skipped), result, nil
 }
 
 // filterAndNormalize drops the candidates that a filter skips and

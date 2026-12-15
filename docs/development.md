@@ -12,6 +12,11 @@ nav_order: 10
 - `go test ./...` runs unit tests, golden tests (`testdata/golden`, rendered
   helm charts) and the seeds of the fuzz test. Update golden files with
   `go test -run TestGolden -update`, inputs with `scripts/render-golden-inputs.sh`.
+- `normalize/patchmeta_generated.go` holds the patch strategies and merge
+  keys of the built-in kinds for `--patches`, read from `k8s.io/api` by
+  `go generate ./normalize` (`internal/patchmetagen`). So the binary does
+  not link `k8s.io/api`. A test fails if the table is not up to date, for
+  example after an update of `k8s.io/api`.
 - `go test ./normalize -run '^$' -fuzz FuzzIdempotent` checks that
   normalizing twice changes nothing.
 - `scripts/check-defaults.sh` sends the golden outputs to a real kube-apiserver

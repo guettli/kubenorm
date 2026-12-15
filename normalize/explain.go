@@ -3,6 +3,7 @@ package normalize
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -159,6 +160,12 @@ func diffLists(before, after []any, path, reason string, out *[]Change) {
 	afterNames, okAfter := itemNames(after)
 
 	if okBefore && okAfter {
+		// Pairing by name hides a new order: report it once.
+		oldOrder, newOrder := sharedOrder(before, afterNames), sharedOrder(after, beforeNames)
+		if !slices.Equal(oldOrder, newOrder) {
+			*out = append(*out, Change{Path: path + " (order)", Old: oldOrder, New: newOrder, Reason: reason})
+		}
+
 		for i, item := range before {
 			if _, kept := afterNames[nameOf(item)]; !kept {
 				*out = append(*out, Change{Path: fmt.Sprintf("%s[%d]", path, i), Old: item, Reason: reason})
@@ -190,6 +197,20 @@ func diffLists(before, after []any, path, reason string, out *[]Change) {
 	}
 
 	*out = append(*out, Change{Path: path, Old: before, New: after, Reason: reason})
+}
+
+// sharedOrder returns the names of the items of list that are also in
+// other, in the order of list.
+func sharedOrder(list []any, other map[string]int) []any {
+	var names []any
+
+	for _, item := range list {
+		if _, ok := other[nameOf(item)]; ok {
+			names = append(names, nameOf(item))
+		}
+	}
+
+	return names
 }
 
 // itemNames maps the name of every item to its index, if every item is a

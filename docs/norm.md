@@ -130,7 +130,7 @@ spec:
 
 <!-- gendocs: file patches/020-team.yaml -->
 ```yaml
-# "*": the Deployment web in every namespace. ${TEAM} comes from the environment.
+# "*": the Deployment web in every namespace. TEAM comes from the environment.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -178,18 +178,24 @@ The rules:
 
 - A patch names its target with `apiVersion` (only the group counts),
   `kind`, `metadata.name` and `metadata.namespace`. The namespace is
-  required, unless the kind is cluster-scoped (then it must be missing). It
-  is a glob: `"*"` patches the resource in every namespace, `team-*` in the
-  namespaces starting with `team-`.
+  required, unless the kind is cluster-scoped (then it must be missing, and
+  a namespace that the resource carries anyway is ignored). It is a glob:
+  `"*"` patches the resource in every namespace, `team-*` in the namespaces
+  starting with `team-`. `"*"` also matches a namespaced resource that has
+  no namespace (below `_cluster/`).
 - A patch that matches no resource is an error, and nothing is written. So
   a renamed resource or a typo does not silently disable a patch.
-- Built-in kinds (the GA API versions) get a
+- The kinds of `k8s.io/api` (all versions, `apps/v1beta1` included) get a
   [strategic merge patch](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch/),
   like `kubectl patch`: lists like `containers`, `env` or `ports` are
-  merged by their key, and `$patch: delete` removes an item. Other kinds
-  (custom resources) get a JSON merge patch
-  ([RFC 7386](https://www.rfc-editor.org/rfc/rfc7386)): maps are merged,
-  `null` removes a key, lists are replaced as a whole.
+  merged by their key, and `$patch: delete` removes an item. The patch
+  strategies are those of the newest version of the kind. Other kinds get
+  a JSON merge patch ([RFC 7386](https://www.rfc-editor.org/rfc/rfc7386)):
+  maps are merged, `null` removes a key, lists are replaced as a whole. This
+  includes custom resources, CustomResourceDefinitions and APIServices.
+- A directive (`$patch`, `$retainKeys`, `$setElementOrder/...`) below a
+  field that the resource does not have is an error: write the field
+  without it.
 - A patch with only `$patch: delete` besides the target removes the
   resource.
 - Patches are applied in order: the `--patches` flags in the order given, a
@@ -203,6 +209,9 @@ The rules:
 - Patches are applied after `--add-namespace-if-missing` and
   `--overwrite-namespace`, so they target the final namespace, and before
   the filters and the normalization, so their result is normalized too.
+- Every document of a patch file is a patch: a document without
+  `metadata` (a typo like `metdata:`) is an error, not ignored. SOPS-encrypted
+  patches and Lists are errors too.
 - A file must not be read both as an input and as a patch. `--patches`
   can't be combined with `--check`.
 

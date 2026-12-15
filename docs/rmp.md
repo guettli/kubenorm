@@ -157,6 +157,12 @@ its values are not enough. A patch on the namespace levels writes
 example add a label to every podinfo Deployment and more memory in one
 namespace. A patch that matches nothing stops the render.
 
+The patches of a namespace are applied in its own `kubenorm norm` call,
+those of `global/` and of the cluster in the last call. So unlike values,
+where the namespace level wins, a patch of `global/` or of the cluster
+changes a field after the namespace patches, and wins. Patch a field on one
+level only.
+
 [mise](https://mise.jdx.dev) pins kubenorm and helm, holds the variables
 and runs the clusters in parallel. `mise.toml` has no scripts, only one
 task per cluster that calls `render.sh` with the variables of the cluster:

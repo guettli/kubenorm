@@ -1,5 +1,7 @@
 package normalize
 
+//go:generate go run ../internal/patchmetagen/cmd
+
 import (
 	"errors"
 	"fmt"
@@ -8,25 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
-	appsv1 "k8s.io/api/apps/v1"
-	autoscalingv1 "k8s.io/api/autoscaling/v1"
-	autoscalingv2 "k8s.io/api/autoscaling/v2"
-	batchv1 "k8s.io/api/batch/v1"
-	certificatesv1 "k8s.io/api/certificates/v1"
-	coordinationv1 "k8s.io/api/coordination/v1"
-	corev1 "k8s.io/api/core/v1"
-	discoveryv1 "k8s.io/api/discovery/v1"
-	eventsv1 "k8s.io/api/events/v1"
-	flowcontrolv1 "k8s.io/api/flowcontrol/v1"
-	networkingv1 "k8s.io/api/networking/v1"
-	nodev1 "k8s.io/api/node/v1"
-	policyv1 "k8s.io/api/policy/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
-	resourcev1 "k8s.io/api/resource/v1"
-	schedulingv1 "k8s.io/api/scheduling/v1"
-	storagev1 "k8s.io/api/storage/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/strategicpatch"
 )
@@ -35,35 +18,112 @@ import (
 // "$patch: delete".
 const patchDirective = "$patch"
 
-// builtinTypes knows the Go types of the built-in APIs (GA versions). A
-// strategic merge patch needs them: they tell which lists are merged by
-// which key (containers by name, ports by containerPort, ...).
-var builtinTypes = func() *runtime.Scheme {
-	scheme := runtime.NewScheme()
+// patchMetaField is a field of patchMetaTypes: the type of its value (or
+// of its items, or of the values of a map), and its patch strategy and
+// merge key, as in the struct tags of k8s.io/api.
+type patchMetaField struct {
+	typ        string
+	list       bool
+	mapOf      bool
+	strategies string
+	mergeKey   string
+}
 
-	for _, add := range []func(*runtime.Scheme) error{
-		admissionregistrationv1.AddToScheme, appsv1.AddToScheme,
-		autoscalingv1.AddToScheme, autoscalingv2.AddToScheme, batchv1.AddToScheme,
-		certificatesv1.AddToScheme, coordinationv1.AddToScheme, corev1.AddToScheme,
-		discoveryv1.AddToScheme, eventsv1.AddToScheme, flowcontrolv1.AddToScheme,
-		networkingv1.AddToScheme, nodev1.AddToScheme, policyv1.AddToScheme,
-		rbacv1.AddToScheme, resourcev1.AddToScheme, schedulingv1.AddToScheme,
-		storagev1.AddToScheme,
-	} {
-		err := add(scheme)
-		if err != nil {
-			panic(err)
-		}
+// tableMeta implements strategicpatch.LookupPatchMeta with the generated
+// table: a field that is not in it has no patch strategy, so its maps are
+// merged and its lists replaced.
+type tableMeta struct {
+	typ string
+	// mapOf: typ is the type of the values of a map, any key leads to it.
+	mapOf bool
+}
+
+var _ strategicpatch.LookupPatchMeta = tableMeta{}
+
+//nolint:ireturn // the interface of strategicpatch
+func (m tableMeta) LookupPatchMetadataForStruct(key string) (strategicpatch.LookupPatchMeta, strategicpatch.PatchMeta, error) {
+	sub, meta := m.lookup(key)
+
+	return sub, meta, nil
+}
+
+//nolint:ireturn // the interface of strategicpatch
+func (m tableMeta) LookupPatchMetadataForSlice(key string) (strategicpatch.LookupPatchMeta, strategicpatch.PatchMeta, error) {
+	sub, meta := m.lookup(key)
+
+	return sub, meta, nil
+}
+
+func (m tableMeta) Name() string {
+	return m.typ
+}
+
+func (m tableMeta) lookup(key string) (tableMeta, strategicpatch.PatchMeta) {
+	var meta strategicpatch.PatchMeta
+
+	if m.mapOf {
+		return tableMeta{typ: m.typ}, meta
 	}
 
-	return scheme
-}()
+	f, ok := patchMetaTypes[m.typ][key]
+	if !ok {
+		return tableMeta{}, meta
+	}
+
+	if f.strategies != "" {
+		meta.SetPatchStrategies(strings.Split(f.strategies, ","))
+	}
+
+	meta.SetPatchMergeKey(f.mergeKey)
+
+	return tableMeta{typ: f.typ, mapOf: f.mapOf}, meta
+}
 
 // patchTarget selects the resources a patch applies to.
 type patchTarget struct {
 	gk        schema.GroupKind
 	name      string
-	namespace string // glob; ClusterNamespace for cluster-scoped kinds
+	namespace string // glob; "" for cluster-scoped kinds
+}
+
+func (t patchTarget) String() string {
+	group := t.gk.Group
+	if group != "" {
+		group = "." + group
+	}
+
+	if t.namespace == "" {
+		return fmt.Sprintf("%s%s %s", t.gk.Kind, group, t.name)
+	}
+
+	return fmt.Sprintf("%s%s %s/%s", t.gk.Kind, group, t.namespace, t.name)
+}
+
+// matches reports whether the patch applies to the resource. The namespace
+// of a cluster-scoped kind is ignored: some charts set one, and the
+// api-server ignores it too. "*" also matches a namespaced resource without
+// namespace.
+func (t patchTarget) matches(u interface {
+	GetAPIVersion() string
+	GetKind() string
+	GetName() string
+	GetNamespace() string
+},
+) bool {
+	if u.GetKind() != t.gk.Kind || getGroup(u.GetAPIVersion()) != t.gk.Group || u.GetName() != t.name {
+		return false
+	}
+
+	if t.namespace == "" {
+		return true
+	}
+
+	namespace := u.GetNamespace()
+	if namespace == "" {
+		namespace = ClusterNamespace
+	}
+
+	return matchGlob(t.namespace, namespace)
 }
 
 // compiledPatch is a patch of Options.Patches, checked and ready to apply.
@@ -99,6 +159,10 @@ func describePatch(p Resource) string {
 }
 
 func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
+	if p.SOPSEncrypted {
+		return compiledPatch{}, errors.New("SOPS-encrypted patches are not supported")
+	}
+
 	u := p.Unstructured()
 
 	apiVersion, kind, name := u.GetAPIVersion(), u.GetKind(), u.GetName()
@@ -113,11 +177,10 @@ func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
 		if namespace != "" {
 			return compiledPatch{}, fmt.Errorf("%s is cluster-scoped, remove metadata.namespace", kind)
 		}
-
-		namespace = ClusterNamespace
 	} else {
 		if namespace == "" {
-			return compiledPatch{}, errors.New(`metadata.namespace is required, "*" patches the resource in every namespace`)
+			return compiledPatch{}, fmt.Errorf(`metadata.namespace is required, "*" patches the resource in every namespace `+
+				"(if %s is cluster-scoped: put its CRD into the input, use --crds, or list it in clusterScopedResources of the config)", kind)
 		}
 
 		_, err := path.Match(namespace, "")
@@ -157,54 +220,24 @@ func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
 	return c, nil
 }
 
-func (t patchTarget) String() string {
-	group := t.gk.Group
-	if group != "" {
-		group = "." + group
-	}
-
-	return fmt.Sprintf("%s%s %s/%s", t.gk.Kind, group, t.namespace, t.name)
-}
-
-// matches reports whether the patch applies to the resource.
-func (t patchTarget) matches(u interface {
-	GetAPIVersion() string
-	GetKind() string
-	GetName() string
-	GetNamespace() string
-},
-) bool {
-	if u.GetKind() != t.gk.Kind || getGroup(u.GetAPIVersion()) != t.gk.Group || u.GetName() != t.name {
-		return false
-	}
-
-	namespace := u.GetNamespace()
-	if namespace == "" {
-		namespace = ClusterNamespace
-	}
-
-	if t.namespace == ClusterNamespace {
-		return namespace == ClusterNamespace
-	}
-
-	return matchGlob(t.namespace, namespace)
-}
-
 // applyOptionPatches compiles Options.Patches and applies them, see
 // applyPatches.
-func (o *Options) applyOptionPatches(candidates []candidate, scope *scopeResolver) ([]candidate, error) {
+func (o *Options) applyOptionPatches(candidates []candidate, sops []Skipped, scope *scopeResolver) ([]candidate, []Skipped, error) {
 	patches, err := compilePatches(o.Patches, scope)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return applyPatches(candidates, patches)
+	return applyPatches(candidates, sops, patches)
 }
 
 // applyPatches applies the patches to the candidates, in order. A patch
-// that matches no resource is an error. Candidates deleted by a patch are
-// removed.
-func applyPatches(candidates []candidate, patches []compiledPatch) ([]candidate, error) {
+// that matches no resource is an error; sops are the SOPS-encrypted
+// resources, for a better message. Candidates deleted by a patch are
+// returned as skipped.
+func applyPatches(candidates []candidate, sops []Skipped, patches []compiledPatch) ([]candidate, []Skipped, error) {
+	var deleted []Skipped
+
 	for _, p := range patches {
 		matched := false
 
@@ -217,24 +250,19 @@ func applyPatches(candidates []candidate, patches []compiledPatch) ([]candidate,
 			matched = true
 
 			if p.delete {
-				if c.explanation != nil {
-					c.explanation.Path = c.resource.RelPath()
-					c.explanation.Dropped = "deleted by patch " + SourceLabel(p.source)
-				}
-
-				c.resource.Object = nil
+				deleted = append(deleted, deleteByPatch(c, p))
 
 				continue
 			}
 
 			err := patchObject(c, p)
 			if err != nil {
-				return nil, fmt.Errorf("patch from %s for %s: %w", SourceLabel(p.source), describe(c.resource), err)
+				return nil, nil, fmt.Errorf("patch from %s for %s: %w", SourceLabel(p.source), describe(c.resource), err)
 			}
 		}
 
 		if !matched {
-			return nil, fmt.Errorf("patch from %s matches no resource: %s", SourceLabel(p.source), p.target)
+			return nil, nil, noMatchError(p, sops)
 		}
 	}
 
@@ -246,32 +274,71 @@ func applyPatches(candidates []candidate, patches []compiledPatch) ([]candidate,
 		}
 	}
 
-	return kept, nil
+	return kept, deleted, nil
+}
+
+// deleteByPatch removes the resource of c (Object nil) and returns it as
+// skipped.
+func deleteByPatch(c *candidate, p compiledPatch) Skipped {
+	skipped := Skipped{Resource: Resource{Object: c.resource.Object, Source: c.resource.Source}, Reason: "deleted by patch"}
+
+	if c.explanation != nil {
+		c.explanation.Path = c.resource.RelPath()
+		c.explanation.Dropped = "deleted by patch " + SourceLabel(p.source)
+		c.explanation.Changes = c.tracer.changes
+	}
+
+	c.resource.Object = nil
+
+	return skipped
+}
+
+func noMatchError(p compiledPatch, sops []Skipped) error {
+	for _, s := range sops {
+		if p.target.matches(s.Resource.Unstructured()) {
+			return fmt.Errorf("patch from %s: its target %s is SOPS-encrypted and skipped", SourceLabel(p.source), p.target)
+		}
+	}
+
+	return fmt.Errorf("patch from %s matches no resource: %s", SourceLabel(p.source), p.target)
 }
 
 // patchObject applies p to the object of c in place: a strategic merge
-// patch for the built-in kinds, else a JSON merge patch (RFC 7386), in
-// which lists are replaced.
+// patch for the built-in kinds (with the patch strategies of their
+// preferred version, see patchMetaKinds), else a JSON merge patch (RFC
+// 7386), in which lists are replaced.
 func patchObject(c *candidate, p compiledPatch) error {
 	obj := c.resource.Object
-	u := c.resource.Unstructured()
+	gk := c.resource.Unstructured().GroupVersionKind().GroupKind()
 
-	var (
-		patched map[string]any
-		err     error
-	)
+	var patched map[string]any
 
-	typed, newErr := builtinTypes.New(u.GroupVersionKind())
-	if newErr == nil {
+	typ, builtin := patchMetaKinds[gk]
+
+	switch {
+	case builtin:
 		// StrategicMergeMapPatch changes and returns parts of the original,
 		// so it gets a copy.
-		patched, err = strategicpatch.StrategicMergeMapPatch(deepCopy(obj).(map[string]any), deepCopy(p.body).(map[string]any), typed) //nolint:forcetypeassert // deepCopy keeps the type
+		original := deepCopy(obj).(map[string]any) //nolint:forcetypeassert // deepCopy keeps the type
+		body := deepCopy(p.body).(map[string]any)  //nolint:forcetypeassert // deepCopy keeps the type
+
+		result, err := strategicpatch.StrategicMergeMapPatchUsingLookupPatchMeta(original, body, tableMeta{typ: typ})
 		if err != nil {
 			return fmt.Errorf("strategic merge patch: %w", err)
 		}
-	} else {
-		if containsDirective(p.body) {
-			return fmt.Errorf("$patch and other directives need a built-in kind, %s is patched with a JSON merge patch", u.GroupVersionKind())
+
+		// A directive below a field that the resource does not have is
+		// copied into the result instead of being applied.
+		if where := findDirective(map[string]any(result), ""); where != "" {
+			return fmt.Errorf("the directive at %s has no effect, because the resource does not have this field: set the field without the directive", where)
+		}
+
+		patched = map[string]any(result)
+	case patchMetaGroups[gk.Group]:
+		return fmt.Errorf("no patch strategies known for the built-in %s", gk)
+	default:
+		if where := findDirective(p.body, ""); where != "" {
+			return fmt.Errorf("the directive at %s needs a built-in kind, %s is patched with a JSON merge patch", where, gk)
 		}
 
 		patched = mergePatch(deepCopy(obj).(map[string]any), p.body) //nolint:forcetypeassert // deepCopy keeps the type
@@ -285,22 +352,34 @@ func patchObject(c *candidate, p compiledPatch) error {
 	return nil
 }
 
-// containsDirective reports whether a map at any depth has a key starting
-// with "$" (strategic merge patch directives like $patch or
-// $setElementOrder).
-func containsDirective(v any) bool {
+// isDirective reports whether key is a strategic merge patch directive.
+func isDirective(key string) bool {
+	return key == patchDirective || key == "$retainKeys" ||
+		strings.HasPrefix(key, "$setElementOrder/") || strings.HasPrefix(key, "$deleteFromPrimitiveList/")
+}
+
+// findDirective returns the path of the first directive in v, or "".
+func findDirective(v any, at string) string {
 	switch v := v.(type) {
 	case map[string]any:
-		for k, child := range v {
-			if strings.HasPrefix(k, "$") || containsDirective(child) {
-				return true
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			if isDirective(k) {
+				return joinPath(at, k)
+			}
+
+			if where := findDirective(v[k], joinPath(at, k)); where != "" {
+				return where
 			}
 		}
 	case []any:
-		return slices.ContainsFunc(v, containsDirective)
+		for i, child := range v {
+			if where := findDirective(child, fmt.Sprintf("%s[%d]", at, i)); where != "" {
+				return where
+			}
+		}
 	}
 
-	return false
+	return ""
 }
 
 // mergePatch applies a JSON merge patch (RFC 7386) to target and returns

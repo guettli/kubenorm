@@ -1,4 +1,4 @@
-# "*": the Deployment web in every namespace. ${TEAM} comes from the environment.
+# "*": the Deployment web in every namespace. TEAM comes from the environment.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
