@@ -122,7 +122,8 @@ jobs:
           done
           echo "$out"
           # The frontend forwards the echo to the backend.
-          grep -q hello <<<"$out"
+          grep -q '"status": 202' <<<"$out"
+          grep -q '"hostname": "backend-podinfo-' <<<"$out"
 
   api-compat:
     # Every merge is a minor release, so the API of package normalize must

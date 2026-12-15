@@ -52,9 +52,24 @@ calls the backend:
 ```terminal
 kind create cluster
 kubectl apply -R -f edge-cluster/zz_rendered
-kubectl -n shop-prd rollout status deployment frontend-podinfo
+kubectl -n shop-prd rollout status deployment frontend-podinfo backend-podinfo
 kubectl -n shop-prd port-forward service/frontend-podinfo 9898:9898 &
 curl -s -X POST localhost:9898/api/echo -d hello
+```
+
+```json
+{
+  "hostname": "frontend-podinfo-5d8c7b9f6-x2kqp",
+  "body": "hello",
+  "backends": [
+    {
+      "url": "http://backend-podinfo:9898/echo",
+      "status": 202,
+      "duration": "0.001598996s",
+      "hostname": "backend-podinfo-67865dd794-bggt8"
+    }
+  ]
+}
 ```
 
 `kubectl apply -R` applies the files in the order of their paths, so the
@@ -219,15 +234,37 @@ spec:
 - `directory.recurse: true`: the files are in subdirectories.
 - `prune: true` deletes a resource whose file disappears from
   `zz_rendered/`. This is why every render starts from an empty directory.
-- `destination.name` instead of a namespace: every resource has its
-  namespace in its file.
+- `destination.name` selects the cluster by its name in Argo CD (instead
+  of `destination.server`). Register it under this name:
+  `argocd cluster add KUBE-CONTEXT --name edge-cluster`.
+- No `destination.namespace`: every resource has its namespace in its
+  file.
 
 The live Application has more: `kubectl apply` writes
 `last-applied-configuration`, the api-server `uid`, `resourceVersion` and
-more, and Argo CD trigger annotations like `argocd.argoproj.io/refresh`.
-kubenorm removes all of them, so a dump of the Argo CD cluster, made with
-[dumpall](https://github.com/guettli/dumpall), shows no difference to this
-file.
+more, Argo CD its `status` and trigger annotations like
+`argocd.argoproj.io/refresh`. kubenorm removes them, so a dump of the Argo
+CD cluster, made with [dumpall](https://github.com/guettli/dumpall), matches
+this file. Only during a sync it also has an `operation`.
+
+## Update the chart versions with Renovate
+
+The chart version is the last argument of the tasks in `mise.toml`.
+Renovate updates the kubenorm and helm versions of `[tools]` by itself;
+for the chart versions add a regex manager to `renovate.json5`:
+
+```json5
+customManagers: [
+  {
+    customType: "regex",
+    managerFilePatterns: ["**/mise.toml"],
+    matchStrings: ["render-podinfo\\.sh \\S+ \\S+ \\S+ (?<currentValue>[0-9.]+)\""],
+    datasourceTemplate: "helm",
+    depNameTemplate: "podinfo",
+    registryUrlTemplate: "https://stefanprodan.github.io/podinfo",
+  },
+],
+```
 
 ## Check in CI
 
