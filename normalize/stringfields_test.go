@@ -52,6 +52,7 @@ func TestParseYAMLRejectsNonStringFields(t *testing.T) {
 		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: \"no\", namespace: \"n\", labels: {enabled: \"on\"}}\n",
 		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c, namespace: null, annotations: {}, labels: ~}\n",
 		"metadata: {labels: {enabled: true}}\n",
+		"metadata: {labels: {a: b c}}\n",
 	} {
 		_, err := ParseYAML([]byte(doc), "in.yaml")
 		if err != nil {

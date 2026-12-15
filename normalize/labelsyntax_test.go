@@ -56,6 +56,11 @@ spec:
 			wantErr: `spec.nodeSelector.zone: invalid label value "a:b"`,
 		},
 		{
+			name:    "boolean in matchLabels",
+			yaml:    "apiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: d}\nspec: {selector: {matchLabels: {app: y}}}\n",
+			wantErr: `spec.selector.matchLabels.app: true is a boolean, not a string: quote it`,
+		},
+		{
 			name:    "label key in matchLabels",
 			yaml:    "apiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: d}\nspec: {selector: {matchLabels: {'a b': x}}}\n",
 			wantErr: `spec.selector.matchLabels: invalid label key "a b"`,

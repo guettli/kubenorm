@@ -252,6 +252,7 @@ Usage:
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
+      --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
@@ -320,6 +321,7 @@ Usage:
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
+      --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
@@ -395,6 +397,7 @@ Usage:
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
       --allow-existing-out-dir            Write into an existing --out-dir; existing files must have identical content, stale files are kept
+      --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
       --check                             Do not write; exit 1 and show a diff if the input is not normalized
       --clean-out-dir                     Remove --out-dir before writing (only if it contains nothing but *.yaml files)
       --comment string                    Additional comment line at the top of each output file

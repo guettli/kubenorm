@@ -541,7 +541,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		return nil, nil, nil, err
 	}
 
-	kept, skipped, err := o.filterAndNormalize(candidates)
+	kept, skipped, err := o.filterNormalizeAndCheck(candidates)
 	if err != nil {
 		return nil, nil, nil, err
 	}

@@ -125,6 +125,13 @@ type Options struct {
 	// that matches no resource is an error.
 	Patches []Resource
 
+	// StrictPodSelectors makes a selector of a pod affinity, pod
+	// anti-affinity or topology spread constraint that matches no pod of
+	// the input in its namespace an error (ErrUnmatchedPodSelector) instead
+	// of a warning: the labels are written twice, in the pod template and
+	// in the selector, and a typo makes the selector silently match nothing.
+	StrictPodSelectors bool
+
 	// Warn receives warnings about the input, for example a reference to a
 	// namespace that the namespace options cannot move. Nil discards them.
 	Warn func(msg string)

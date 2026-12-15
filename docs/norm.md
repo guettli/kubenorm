@@ -18,11 +18,42 @@ is for kubectl and the api-server. Without this, `namespace: n` would silently
 make a resource cluster-scoped. Documents with neither `kind` nor
 `apiVersion` are not checked.
 
-Label keys and values must have the syntax the api-server accepts, so a
-typo like `app: flex-gateway-"gw"` is an error too. This applies to
-`metadata.labels` of every kind and, in the built-in kinds, to the labels of
-templates, to `matchLabels`, to `nodeSelector` and to the `selector` of a
-Service: there the typo would otherwise be a selector that matches nothing.
+Label keys and values must be strings with the syntax the api-server
+accepts, so a typo like `app: flex-gateway-"gw"` is an error too. This
+applies to `metadata.labels` of every kind and, in the built-in kinds, to
+the labels of templates, to `matchLabels`, to `nodeSelector` and to the
+`selector` of a Service: there the typo would otherwise be a selector that
+matches nothing.
+
+The labels of a pod are written twice: in the pod template and in the
+selectors of its pod affinity, pod anti-affinity and topology spread
+constraints. A typo in one of them is valid, and the selector silently
+matches nothing. So a selector that matches no pod of the input in its
+namespace is an error, which names the selector and the labels of the pod:
+
+```text
+Error: pod selectors that match no pod of the input:
+  Deployment gw/gw from deploy.yaml: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod of the input in its namespace, the labels of its pod are: app=gw-intern
+```
+
+This applies to `norm` and `diff`; `explain` warns. The pods of the input
+are the pod templates of the workloads (also of custom resources with
+`spec.template`, like an Argo Rollout) and the Pods, also the ones that a
+filter skips (the Pods of a cluster dump). A resource without namespace
+can be in any namespace. Resources with a controller (the ReplicaSets of a
+Deployment, the Jobs of a CronJob) are not checked, the controller is.
+Labels that the config removes from pod templates (`helm.sh/chart`) are
+ignored in the selectors, so the normalized output passes again.
+
+If a selector selects pods that are not in the input, use
+`--allow-unmatched-pod-selectors`: then it is a warning on stderr. Such
+pods are pods of an operator (a CloudNativePG cluster), pods of another
+chart rendered separately, or labels that are set at runtime (the role of a
+database pod). Not checked are selectors of other namespaces
+(`namespaceSelector`, `namespaces` with another namespace), with labels
+that controllers add (`pod-template-hash`, `job-name`, ...), and empty
+selectors. In the Go package it is a warning, unless
+`Options.StrictPodSelectors` is set.
 
 ```terminal
 # helm output -> normalized tree, one file per resource
