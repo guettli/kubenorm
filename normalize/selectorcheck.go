@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -30,6 +31,7 @@ var autoPodLabels = []string{
 	"controller-revision-hash",
 	"statefulset.kubernetes.io/pod-name",
 	"apps.kubernetes.io/pod-index",
+	"pod-template-generation",
 	"controller-uid",
 	"job-name",
 	"batch.kubernetes.io/controller-uid",
@@ -111,15 +113,17 @@ type podSelector struct {
 }
 
 // podSelectorsOf returns the selectors of the pod affinity, pod
-// anti-affinity and topology spread constraints of a pod spec at path.
-// Selectors that cannot be checked are left out: they select pods in other
-// namespaces, use labels that come from the pod (matchLabelKeys) or from a
-// controller, select nothing (nil) or everything ({}).
-func podSelectorsOf(spec map[string]any, path string) []podSelector {
+// anti-affinity and topology spread constraints of a pod spec at path, in
+// namespace. Selectors that cannot be checked are left out: they select
+// pods in other namespaces, use labels that a controller adds, select
+// nothing (nil) or everything ({}).
+func podSelectorsOf(spec map[string]any, path, namespace string) []podSelector {
 	var selectors []podSelector
 
 	add := func(term map[string]any, at string) {
-		selectors = append(selectors, termSelector(term, at)...)
+		if selector, ok := termSelector(term, namespace); ok {
+			selectors = append(selectors, podSelector{path: joinPath(at, "labelSelector"), selector: selector})
+		}
 	}
 
 	affinity, _ := spec["affinity"].(map[string]any)
@@ -151,94 +155,178 @@ func podSelectorsOf(spec map[string]any, path string) []podSelector {
 	return selectors
 }
 
-// filterNormalizeAndCheck is filterAndNormalize, and warns about pod
-// selectors that match no pod, see warnUnmatchedPodSelectors.
+// ErrUnmatchedPodSelector is returned by Process with StrictPodSelectors
+// for a pod selector that matches no pod of the input.
+var ErrUnmatchedPodSelector = errors.New("pod selectors that match no pod of the input")
+
+// filterNormalizeAndCheck is filterAndNormalize, and checks the pod
+// selectors of the kept resources, see unmatchedPodSelectors.
 func (o *Options) filterNormalizeAndCheck(candidates []candidate) ([]Resource, []Skipped, error) {
-	if o.Warn == nil {
+	if o.Warn == nil && !o.StrictPodSelectors {
 		return o.filterAndNormalize(candidates)
 	}
 
-	podLabels := podLabelsByNamespace(candidates)
+	pods := newPodIndex(candidates)
 
 	kept, skipped, err := o.filterAndNormalize(candidates)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	o.warnUnmatchedPodSelectors(kept, podLabels)
+	unmatched := pods.unmatchedPodSelectors(kept)
+	if len(unmatched) == 0 {
+		return kept, skipped, nil
+	}
+
+	if o.StrictPodSelectors {
+		return nil, nil, fmt.Errorf("%w:\n  %s", ErrUnmatchedPodSelector, strings.Join(unmatched, "\n  "))
+	}
+
+	for _, msg := range unmatched {
+		o.warnf("%s", msg)
+	}
 
 	return kept, skipped, nil
 }
 
-// podLabelsByNamespace returns the labels of the pod templates of the
-// resources, by namespace. It runs before normalization, which removes
-// labels like helm.sh/chart, and on all resources of the input, also the
-// ones a filter skips (the Pods of a cluster dump).
-func podLabelsByNamespace(candidates []candidate) map[string][]labels.Set {
-	byNamespace := map[string][]labels.Set{}
+// podIndex holds the pods of the input. It is built before normalization,
+// which removes labels like helm.sh/chart and ownerReferences, from all
+// resources of the input, also the ones a filter skips (the Pods of a
+// cluster dump).
+type podIndex struct {
+	// labels are the distinct label sets of the pods, by namespace. ""
+	// (rendered without namespace) can be any namespace.
+	labels map[string][]labels.Set
+	// owned are the resources (see describe) with a controller, like the
+	// ReplicaSets of a Deployment or the Jobs of a CronJob in a dump: their
+	// selectors are the ones of the controller, checked there.
+	owned map[string]bool
+}
+
+func newPodIndex(candidates []candidate) podIndex {
+	idx := podIndex{labels: map[string][]labels.Set{}, owned: map[string]bool{}}
+	seen := map[string]bool{}
 
 	for _, c := range candidates {
+		if c.resource.Object == nil {
+			continue
+		}
+
+		if metav1.GetControllerOfNoCopy(c.resource.Unstructured()) != nil {
+			idx.owned[describe(c.resource)] = true
+		}
+
 		for _, t := range podTemplatesOf(c.resource.Object) {
-			byNamespace[t.namespace] = append(byNamespace[t.namespace], t.labels)
+			key := t.namespace + "\x00" + t.labels.String()
+			if !seen[key] {
+				seen[key] = true
+
+				idx.labels[t.namespace] = append(idx.labels[t.namespace], t.labels)
+			}
 		}
 	}
 
-	return byNamespace
+	return idx
+}
+
+// matches reports whether the selector matches a pod in namespace.
+func (idx podIndex) matches(selector labels.Selector, namespace string) bool {
+	match := func(set labels.Set) bool { return selector.Matches(set) }
+
+	if namespace == "" {
+		for _, sets := range idx.labels {
+			if slices.ContainsFunc(sets, match) {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	return slices.ContainsFunc(idx.labels[namespace], match) || slices.ContainsFunc(idx.labels[""], match)
 }
 
 // termSelector returns the label selector of an affinity term or topology
-// spread constraint at path, or nothing if it cannot be checked.
-func termSelector(term map[string]any, path string) []podSelector {
-	if term == nil || term["namespaces"] != nil || term["namespaceSelector"] != nil ||
-		term["matchLabelKeys"] != nil || term["mismatchLabelKeys"] != nil {
-		return nil
+// spread constraint of a pod in namespace, if it can be checked.
+// matchLabelKeys and mismatchLabelKeys add conditions that the pod itself
+// fulfills, so they are ignored.
+//
+//nolint:ireturn // labels.Selector is an interface
+func termSelector(term map[string]any, namespace string) (labels.Selector, bool) {
+	if term == nil || term["namespaceSelector"] != nil || !ownNamespaceOnly(term["namespaces"], namespace) {
+		return nil, false
 	}
 
 	raw, ok := term["labelSelector"].(map[string]any)
 	if !ok || len(raw) == 0 {
-		return nil
+		return nil, false
 	}
 
 	var ls metav1.LabelSelector
 
 	err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &ls)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 
 	selector, err := metav1.LabelSelectorAsSelector(&ls)
 	if err != nil || selector.Empty() {
-		return nil
+		return nil, false
 	}
 
 	requirements, _ := selector.Requirements()
 	for _, r := range requirements {
 		if slices.Contains(autoPodLabels, r.Key()) {
-			return nil
+			return nil, false
 		}
 	}
 
-	return []podSelector{{path: joinPath(path, "labelSelector"), selector: selector}}
+	return selector, true
 }
 
-// warnUnmatchedPodSelectors warns about pod affinity, pod anti-affinity and
-// topology spread selectors of the kept resources that match no pod of the
-// input in their namespace. The label values are written twice, in the pod
-// template and in the selector, so a typo is easy, and the selector then
-// silently matches nothing.
-func (o *Options) warnUnmatchedPodSelectors(kept []Resource, podLabels map[string][]labels.Set) {
+// ownNamespaceOnly reports whether the namespaces of an affinity term
+// select only the namespace of the pod: none, or only its own.
+func ownNamespaceOnly(namespaces any, namespace string) bool {
+	list, _ := namespaces.([]any)
+	if namespaces != nil && list == nil {
+		return false
+	}
+
+	for _, n := range list {
+		if n != namespace || namespace == "" {
+			return false
+		}
+	}
+
+	return true
+}
+
+// unmatchedPodSelectors returns a message for each pod affinity, pod
+// anti-affinity and topology spread selector of the kept resources that
+// matches no pod of the input in its namespace. The label values are
+// written twice, in the pod template and in the selector, so a typo is
+// easy, and the selector then silently matches nothing.
+func (idx podIndex) unmatchedPodSelectors(kept []Resource) []string {
+	var unmatched []string
+
 	for _, r := range kept {
+		if idx.owned[describe(r)] {
+			continue
+		}
+
 		for _, t := range podTemplatesOf(r.Object) {
-			for _, s := range podSelectorsOf(t.spec, joinPath(t.path, "spec")) {
-				if slices.ContainsFunc(podLabels[t.namespace], func(set labels.Set) bool { return s.selector.Matches(set) }) {
+			for _, s := range podSelectorsOf(t.spec, joinPath(t.path, "spec"), t.namespace) {
+				if idx.matches(s.selector, t.namespace) {
 					continue
 				}
 
-				o.warnf("%s: %s (%s) matches no pod of the input in its namespace, the labels of its pod are: %s",
-					describe(r), s.path, s.selector, formatLabels(t.labels))
+				unmatched = append(unmatched, fmt.Sprintf("%s: %s (%s) matches no pod of the input in its namespace, the labels of its pod are: %s",
+					describe(r), s.path, s.selector, formatLabels(t.labels)))
 			}
 		}
 	}
+
+	return unmatched
 }
 
 func formatLabels(set labels.Set) string {

@@ -29,6 +29,11 @@ const groupAutoscaling = "autoscaling"
 // CronJob's jobTemplate and of a StatefulSet's volumeClaimTemplates. Keys
 // starting with $ are directives of strategic merge patches.
 func checkLabelSyntax(obj map[string]any) error {
+	// Like checkStringFields: values-like files are not checked.
+	if obj[fieldKind] == nil && obj[fieldAPIVersion] == nil {
+		return nil
+	}
+
 	metadata, _ := obj[fieldMetadata].(map[string]any)
 
 	err := checkLabelMap(metadata[fieldLabels], fieldMetadata+"."+fieldLabels)
@@ -36,6 +41,12 @@ func checkLabelSyntax(obj map[string]any) error {
 		return err
 	}
 
+	return checkBuiltinLabels(obj)
+}
+
+// checkBuiltinLabels checks the label maps below metadata of a built-in
+// kind, see checkLabelSyntax.
+func checkBuiltinLabels(obj map[string]any) error {
 	apiVersion, _ := obj[fieldAPIVersion].(string)
 	kind, _ := obj[fieldKind].(string)
 
@@ -107,8 +118,7 @@ func findLabelMaps(v any, key, path string) error {
 }
 
 // checkLabelMap checks the keys and values of a map of labels at path.
-// Values that are not strings are reported by checkStringFields, or by
-// the api-server.
+// Values must be strings: unquoted y, n, on, off are booleans in YAML 1.1.
 func checkLabelMap(v any, path string) error {
 	labels, ok := v.(map[string]any)
 	if !ok {
@@ -126,6 +136,11 @@ func checkLabelMap(v any, path string) error {
 
 		value, ok := labels[k].(string)
 		if !ok {
+			err := checkString(labels, k, joinPath(path, k))
+			if err != nil {
+				return err
+			}
+
 			continue
 		}
 

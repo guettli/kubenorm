@@ -49,6 +49,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitDifferences
 	default:
 		fmt.Fprintf(stderr, "Error: %v\n", err)
+
+		if errors.Is(err, normalize.ErrUnmatchedPodSelector) {
+			fmt.Fprintln(stderr, "A typo in the selector or in the labels of the pod? If the selector selects pods of another input or of an operator, use --allow-unmatched-pod-selectors.")
+		}
+
 		return exitError
 	}
 }
@@ -138,6 +143,7 @@ type normFlags struct {
 	setLabels             []string
 	setAnnotations        []string
 	renderedBy            string
+	allowUnmatchedPodSels bool
 	// flagSet tells which flags were given.
 	flagSet *pflag.FlagSet
 }
@@ -164,6 +170,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.StringArrayVar(&f.setLabels, "set-label", nil, "Set this label (key=value, repeatable) on every resource, replacing an existing value")
 	fl.StringArrayVar(&f.setAnnotations, "set-annotation", nil, "Set this annotation (key=value, repeatable) on every resource, replacing an existing value")
 	fl.StringVar(&f.renderedBy, "rendered-by", "", "Set the annotation "+normalize.RenderedByAnnotation+" to this value (e.g. the script that renders the manifests) on every resource")
+	fl.BoolVar(&f.allowUnmatchedPodSels, "allow-unmatched-pod-selectors", false, "Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)")
 	fl.BoolVar(&f.noConfigDiscovery, "no-config-discovery", false, "Do not load "+discoveredConfigName+" from the current directory or its parents")
 }
 
@@ -255,6 +262,7 @@ func (f *normFlags) options(stderr io.Writer) (*normalize.Options, error) {
 // are kept.
 func (f *normFlags) setChangeOptions(opts *normalize.Options) error {
 	opts.KeepManagedFields = f.keepManagedFields
+	opts.StrictPodSelectors = !f.allowUnmatchedPodSels
 	opts.RedactSecrets = f.redactSecrets
 	opts.SecretsAsStringData = f.secretsAsStringData
 	opts.AddNamespaceIfMissing = strings.TrimSpace(f.addNamespaceIfMissing)

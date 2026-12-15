@@ -1334,3 +1334,49 @@ func TestNormPatches(t *testing.T) {
 		t.Fatalf("out dir written: %v", err)
 	}
 }
+
+func TestNormUnmatchedPodSelectors(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	stdin := `apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gw, namespace: demo}
+spec:
+  selector: {matchLabels: {app: gw-intern}}
+  template:
+    metadata: {labels: {app: gw-intern}}
+    spec:
+      containers: [{name: c, image: i}]
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: gw-intrn}}}
+`
+
+	// An error, nothing is written.
+	code, _, stderr := runCLI(t, stdin, "norm", "-", "-o", out, "--no-config-discovery")
+	if code != exitError || !strings.Contains(stderr, "Error: pod selectors that match no pod of the input:\n  Deployment demo/gw from stdin: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod") ||
+		!strings.Contains(stderr, "use --allow-unmatched-pod-selectors") {
+		t.Fatalf("code %d, stderr:\n%s", code, stderr)
+	}
+
+	_, err := os.Stat(out)
+	if !os.IsNotExist(err) {
+		t.Fatalf("out dir written: %v", err)
+	}
+
+	// A warning with --allow-unmatched-pod-selectors.
+	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--allow-unmatched-pod-selectors", "--no-config-discovery")
+	if code != 0 || !strings.Contains(stdout, "app: gw-intrn") ||
+		!strings.Contains(stderr, "Warning: Deployment demo/gw from stdin: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod") {
+		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	// Without the typo.
+	code, _, stderr = runCLI(t, strings.Replace(stdin, "gw-intrn", "gw-intern", 1), "norm", "-", "--no-config-discovery")
+	if code != 0 || stderr != "" {
+		t.Fatalf("code %d, stderr:\n%s", code, stderr)
+	}
+}

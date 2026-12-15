@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -100,9 +101,39 @@ spec:
 				deployment("b", "{app: b}", antiAffinity("labelSelector: {matchLabels: {app: x}}, namespaceSelector: {}")),
 		},
 		{
-			name: "not checked: labels of controllers and matchLabelKeys",
+			name: "not checked: labels of controllers",
 			yaml: deployment("a", "{app: a}", antiAffinity("labelSelector: {matchLabels: {pod-template-hash: abc}}")) +
-				deployment("b", "{app: b}", antiAffinity("labelSelector: {matchLabels: {app: x}}, matchLabelKeys: [pod-template-hash]")),
+				deployment("b", "{app: b}", antiAffinity("labelSelector: {matchExpressions: [{key: pod-template-generation, operator: Exists}]}")),
+		},
+		{
+			name: "checked: matchLabelKeys, namespaces empty or only the own",
+			yaml: deployment("a", "{app: a}", antiAffinity("labelSelector: {matchLabels: {app: x}}, matchLabelKeys: [pod-template-hash]")) +
+				deployment("b", "{app: b}", antiAffinity("labelSelector: {matchLabels: {app: w}}, namespaces: []")) +
+				deployment("c", "{app: c}", antiAffinity("labelSelector: {matchLabels: {app: z}}, namespaces: [ns]")),
+			want: []string{"(app=x) matches no pod", "(app=w) matches no pod", "(app=z) matches no pod"},
+		},
+		{
+			name: "matchExpressions",
+			yaml: deployment("a", "{app: a, tier: web}", antiAffinity("labelSelector: {matchExpressions: [{key: app, operator: NotIn, values: [b]}, {key: tier, operator: Exists}]}")) +
+				deployment("b", "{app: b}", antiAffinity("labelSelector: {matchExpressions: [{key: tier, operator: DoesNotExist}, {key: app, operator: In, values: [c]}]}")),
+			want: []string{"Deployment ns/b from in.yaml: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app in (c),!tier) matches no pod"},
+		},
+		{
+			name: "without namespace: matches a pod in any namespace",
+			yaml: strings.ReplaceAll(deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: cache}}")), "namespace: ns", "") +
+				"apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: cache, namespace: default}\nspec: {template: {metadata: {labels: {app: cache}}}}\n",
+		},
+		{
+			name: "a pod without namespace can be in any namespace",
+			yaml: deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: cache}}")) +
+				"apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: cache}\nspec: {template: {metadata: {labels: {app: cache}}}}\n",
+		},
+		{
+			name: "resources with a controller are checked at the controller",
+			yaml: deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: wbe}}")) +
+				strings.Replace(strings.Replace(deployment("web-123", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: wbe}}")), "kind: Deployment", "kind: ReplicaSet", 1),
+					"namespace: ns}", "namespace: ns, ownerReferences: [{apiVersion: apps/v1, kind: Deployment, name: web, uid: u, controller: true}]}", 1),
+			want: []string{"Deployment ns/web from in.yaml"},
 		},
 		{
 			name: "not checked: empty and missing selectors",
@@ -144,5 +175,29 @@ spec:
 				}
 			}
 		})
+	}
+}
+
+func TestStrictPodSelectors(t *testing.T) {
+	t.Parallel()
+
+	resources, err := ParseYAML([]byte(`
+apiVersion: v1
+kind: Pod
+metadata: {name: p, namespace: ns, labels: {app: a}}
+spec:
+  topologySpreadConstraints:
+  - {maxSkew: 1, topologyKey: zone, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: b}}}
+`), "in.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without the common config, which skips Pods.
+	opts := &Options{StrictPodSelectors: true}
+
+	_, err = opts.Process(resources)
+	if !errors.Is(err, ErrUnmatchedPodSelector) || !strings.Contains(err.Error(), "spec.topologySpreadConstraints[0].labelSelector (app=b) matches no pod") {
+		t.Fatalf("got %v", err)
 	}
 }
