@@ -28,7 +28,7 @@ spec:
                 app: flex-gateway-"omni-gw-tst-intern"
             topologyKey: kubernetes.io/hostname
 `,
-			wantErr: `document 1 in in.yaml (Deployment gw): spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app: invalid label value "flex-gateway-\"omni-gw-tst-intern\"": a valid label must be`,
+			wantErr: `document 1 in in.yaml (Deployment gw): spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app: invalid label value "flex-gateway-\"omni-gw-tst-intern\"" (the quotes are part of the value): a valid label must be`,
 		},
 		{
 			name:    "metadata.labels of a custom resource",
@@ -54,6 +54,51 @@ spec:
 			name:    "nodeSelector",
 			yaml:    "apiVersion: v1\nkind: Pod\nmetadata: {name: p}\nspec: {nodeSelector: {zone: a:b}}\n",
 			wantErr: `spec.nodeSelector.zone: invalid label value "a:b"`,
+		},
+		{
+			name:    "label key in matchLabels",
+			yaml:    "apiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: d}\nspec: {selector: {matchLabels: {'a b': x}}}\n",
+			wantErr: `spec.selector.matchLabels: invalid label key "a b"`,
+		},
+		{
+			name:    "selector of a ReplicationController",
+			yaml:    "apiVersion: v1\nkind: ReplicationController\nmetadata: {name: r}\nspec: {selector: {app: a b}}\n",
+			wantErr: `spec.selector.app: invalid label value "a b"`,
+		},
+		{
+			name:    "nodeSelector of a RuntimeClass",
+			yaml:    "apiVersion: node.k8s.io/v1\nkind: RuntimeClass\nmetadata: {name: r}\nhandler: h\nscheduling: {nodeSelector: {a: b c}}\n",
+			wantErr: `scheduling.nodeSelector.a: invalid label value "b c"`,
+		},
+		{
+			name:    "labels of the pod template of a CronJob",
+			yaml:    "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: c}\nspec: {jobTemplate: {spec: {template: {metadata: {labels: {a: b c}}}}}}\n",
+			wantErr: `spec.jobTemplate.spec.template.metadata.labels.a: invalid label value "b c"`,
+		},
+		{
+			name:    "items of a List",
+			yaml:    "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: c, labels: {a: b c}}}\n",
+			wantErr: `metadata.labels.a: invalid label value "b c"`,
+		},
+		{
+			name: "metadata of a jobTemplate, not validated by the api-server",
+			yaml: "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: c}\nspec: {jobTemplate: {metadata: {labels: {a: b c}}}}\n",
+		},
+		{
+			name: "metadata of volumeClaimTemplates, not validated by the api-server",
+			yaml: "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: s}\nspec: {volumeClaimTemplates: [{metadata: {name: d, labels: {a: b c}}}]}\n",
+		},
+		{
+			name: "selectors of HPA metrics, labels of the metrics backend",
+			yaml: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata: {name: h}\nspec: {metrics: [{type: External, external: {metric: {name: q, selector: {matchLabels: {queue_url: 'https://sqs/q'}}}}}]}\n",
+		},
+		{
+			name: "directives of strategic merge patches",
+			yaml: "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d, labels: {$patch: replace, a: b}}\nspec: {template: {spec: {nodeSelector: {$patch: replace}}}}\n",
+		},
+		{
+			name: "SOPS-encrypted documents are not checked",
+			yaml: "apiVersion: v1\nkind: Secret\nmetadata: {name: s, labels: {a: 'ENC[AES256_GCM,data:x]'}}\nsops: {mac: x, version: 3.9.0}\n",
 		},
 		{
 			name: "valid labels",
