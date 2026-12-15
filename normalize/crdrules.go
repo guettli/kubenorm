@@ -25,6 +25,7 @@ func (o *Options) withCRDRules(resources []Resource) *Options {
 	var quantities, defaults []removeRule
 
 	replaced := map[crdVersion]bool{}
+	schemas := map[crdVersion]map[string]any{}
 
 	for _, r := range resources {
 		u := r.Unstructured()
@@ -34,6 +35,8 @@ func (o *Options) withCRDRules(resources []Resource) *Options {
 
 		quantity, versions := crdRules(u)
 		quantities = append(quantities, quantity...)
+
+		maps.Copy(schemas, crdSchemas(u))
 
 		for _, v := range versions {
 			key := crdVersion{v.GroupPattern, v.KindPattern, v.Version}
@@ -62,11 +65,37 @@ func (o *Options) withCRDRules(resources []Resource) *Options {
 		return r.Version != "" && replaced[crdVersion{r.GroupPattern, r.KindPattern, r.Version}]
 	})
 	cfg.removeRules = append(cfg.removeRules, defaults...)
+	cfg.crdSchemas = maps.Clone(cfg.crdSchemas)
+
+	if cfg.crdSchemas == nil {
+		cfg.crdSchemas = map[crdVersion]map[string]any{}
+	}
+
+	maps.Copy(cfg.crdSchemas, schemas)
 
 	with := *o
 	with.Config = &cfg
 
 	return &with
+}
+
+// crdSchemas returns the openAPIV3Schema of every version of a CRD.
+func crdSchemas(crd *unstructured.Unstructured) map[crdVersion]map[string]any {
+	group, _, _ := unstructured.NestedString(crd.Object, "spec", "group")
+	kind, _, _ := unstructured.NestedString(crd.Object, "spec", "names", "kind")
+	versions, _, _ := unstructured.NestedSlice(crd.Object, "spec", "versions")
+	schemas := map[crdVersion]map[string]any{}
+
+	for _, v := range versions {
+		version, _, _ := unstructured.NestedString(asMap(v), "name")
+
+		schema, found, _ := unstructured.NestedMap(asMap(v), "schema", "openAPIV3Schema")
+		if found {
+			schemas[crdVersion{group, kind, version}] = schema
+		}
+	}
+
+	return schemas
 }
 
 // crdRules returns the quantity rule of a CRD (if it has quantity fields)

@@ -87,8 +87,12 @@ Next: put the commands into a `render.sh` and check in CI that
   `protocol: TCP`, `revisionHistoryLimit: 10`, probe defaults, ...)
 - writes quantities in the canonical form of the api-server
   (`cpu: 1000m` → `cpu: "1"`, `memory: 1024Mi` → `memory: 1Gi`, `cpu: 0.5` → `cpu: 500m`)
-- removes empty fields of CRD schemas that the api-server drops
-  (`properties: {}`, `description: ""`, `nullable: false`, ...)
+- removes what the api-server drops when it stores an object: empty
+  fields of built-in kinds (`selector: {}`, `matchLabels: {}`, `value: ""`,
+  ...; the table is generated from `k8s.io/api`), empty fields of CRD
+  schemas (`properties: {}`, `description: ""`, ...) and, if the CRD is
+  known, fields of custom resources the schema does not know and `null` in
+  non-nullable fields
 - removes tool noise (`helm.sh/chart` labels, tracking labels and
   annotations of kapp, Argo CD, Flux and Fleet/Wrangler,
   `last-applied-configuration`, restart timestamps, leader election, sync bookkeeping, ...)

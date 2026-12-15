@@ -100,6 +100,13 @@ keepFields:                    # never removed by removeFields
   only defaults ends up as `{}` (and goes, if that is its default, too). This
   also works with `--no-common-config`. Like quantities, give `kubenorm diff`
   the CRDs on both sides or with `--crds`.
+- Pruning by CRD schemas: if the CRD of a custom resource is part of the
+  input or given with `--crds`, kubenorm prunes the resource like the
+  api-server does: fields the schema (of the resource's API version) does
+  not know are removed, unless `x-kubernetes-preserve-unknown-fields` is
+  set, and so is `null` in fields that are not `nullable`. A typo in a field
+  name of a custom resource therefore disappears from the output, exactly
+  as it does in the cluster. `keepFields` protects fields from this, too.
 - `setMetadata` sets labels and annotations in `metadata` of the matching
   resources (pod templates are not changed), after `removeFields`. If
   several rules set a key, the later one wins (common config, then the

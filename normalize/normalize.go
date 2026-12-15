@@ -230,13 +230,8 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	}
 
 	o.applyQuantityRules(obj, t)
+	o.pruneLikeAPIServer(obj, t)
 	o.applyRemoveRules(obj, t)
-
-	if isCRD(&unstructured.Unstructured{Object: obj}) {
-		t.step(obj, "empty fields of the CRD are removed, like the api-server does (properties: {}, description: \"\", ...)", func() {
-			pruneEmptyCRDFields(obj)
-		})
-	}
 
 	o.applySetMetadataRules(obj, metadata, t)
 	setMetadataMap(obj, metadata, "labels", "--set-label", o.SetLabels, t)
@@ -249,6 +244,39 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	t.step(obj, "empty labels/annotations are removed", func() { pruneEmptyMetadataMaps(obj) })
 
 	return nil
+}
+
+// pruneLikeAPIServer removes what the api-server drops when it stores and
+// reads back an object: the empty fields of built-in kinds and CRDs, and in
+// custom resources the fields unknown to the CRD schema. keepFields
+// protects fields like it does from removeFields.
+func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) {
+	var kept []keptValue
+	if o.Config != nil {
+		kept = o.Config.keptValues(obj, identityFromObject(obj))
+	}
+
+	prune := func(reason string, fn func(map[string]any)) {
+		t.step(obj, reason, func() {
+			fn(obj)
+			restoreKept(obj, kept)
+		})
+	}
+
+	prune("empty fields of built-in kinds are removed, like the api-server does (selector: {}, ...)", pruneEmptyBuiltinFields)
+
+	if isCRD(&unstructured.Unstructured{Object: obj}) {
+		prune("empty fields of the CRD are removed, like the api-server does (properties: {}, description: \"\", ...)", pruneEmptyCRDFields)
+	}
+
+	crdSchema := o.crdSchemaOf(obj)
+	if crdSchema == nil {
+		return
+	}
+
+	prune("fields unknown to the CRD schema and null in non-nullable fields are removed, like the api-server does", func(obj map[string]any) {
+		pruneObjectBySchema(obj, crdSchema, true)
+	})
 }
 
 func (o *Options) applyRemoveRules(obj map[string]any, t *tracer) {
