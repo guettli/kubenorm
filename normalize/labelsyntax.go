@@ -55,7 +55,7 @@ func checkBuiltinLabels(obj map[string]any) error {
 		return nil
 	}
 
-	if group == "" && (kind == "Service" || kind == kindReplicationController) {
+	if group == "" && (kind == "Service" || kind == "ReplicationController") {
 		spec, _ := obj["spec"].(map[string]any)
 
 		err := checkLabelMap(spec["selector"], "spec.selector")

@@ -31,6 +31,24 @@ if err != nil {
 opts.Patches = patches
 ```
 
+## Pod selectors
+
+The package `podselector` finds the label selectors of pod affinity, pod
+anti-affinity and topology spread constraints in a pod spec, the ones
+`kubenorm norm` checks against the pods of its input. It has no other
+dependency than apimachinery; [konmon](https://github.com/guettli/konmon)
+uses it to check them against the pods of a cluster.
+
+```go
+import "github.com/guettli/kubenorm/podselector"
+
+if t, ok := podselector.TemplateOf(obj); ok { // a Pod or a built-in workload
+	for _, s := range podselector.SelectorsOf(t.Spec, t.Path+".spec", t.Namespace) {
+		fmt.Println(s.Path, s.Selector) // match s.Selector against pod labels
+	}
+}
+```
+
 ## Why not kyaml?
 
 kubenorm reads and writes YAML like kubectl (`sigs.k8s.io/yaml` and
