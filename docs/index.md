@@ -94,6 +94,14 @@ Next: put the commands into a `render.sh` and check in CI that
   CertificateRequests, ...)
 - sorts keys and writes every resource to its own stable path
 
+While it reads the input, `kubenorm norm` can also change it, for the
+things a chart's values can't do: set a missing namespace
+([`--add-namespace-if-missing`](norm.md#namespaces-of-rendered-charts)),
+replace `${VAR}` placeholders ([`--envsubst`](norm.md#variables---envsubst)),
+apply strategic merge patches from a directory
+([`--patches`](norm.md#patches---patches)) and set labels and annotations
+([`--set-label`](norm.md#labels-and-annotations)).
+
 An example, `kubenorm norm deploy.yaml`:
 
 Before:
@@ -180,7 +188,8 @@ The rules live in an [embedded common config](https://github.com/guettli/kubenor
 
 - [Rendered Manifests Pattern](rmp.md): render, normalize, commit, review
 - [Migrate to the Rendered Manifests Pattern](migrate.md): move a running cluster over
-- [kubenorm norm](norm.md): normalize files and streams
+- [kubenorm norm](norm.md): normalize files and streams, variables,
+  patches, namespaces
 - [Secrets](secrets.md): redact or decode Secret values
 - [kubenorm diff and explain](diff.md): compare two trees, see which rule changed what
 - [Config](config.md): your own rules

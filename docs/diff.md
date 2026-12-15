@@ -181,6 +181,11 @@ the output into a field path, drop list indexes and write quoted keys with
 escaped dots (`containers[0].image` -> `containers.image`,
 `labels["helm.sh/chart"]` -> `labels.helm\.sh/chart`).
 
+Items of lists like `containers` or `env` are paired by their name, so an
+added or removed item is one line, and a new order of the items is
+reported as `(order)`. `kubenorm explain --patches DIR` also shows the
+changes of [patches](norm.md#patches---patches), see there for an example.
+
 <!-- gendocs: session kubenorm explain manifests.yaml -->
 ```text
 $ kubenorm explain manifests.yaml
