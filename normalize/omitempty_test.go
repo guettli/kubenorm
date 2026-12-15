@@ -64,6 +64,7 @@ kind: Deployment
 metadata: {name: d, namespace: ns}
 spec:
   paused: false
+  replicas: null
   template:
     spec:
       overhead: {}
@@ -77,6 +78,10 @@ spec:
         securityContext: {privileged: false, capabilities: {}}
         env:
         - {name: E, value: ""}
+        # Invalid (a number in a string field): kept, the api-server rejects it.
+        - {name: F, value: 0}
+        ports:
+        - {containerPort: 80, hostPort: 0.0}
 ---
 apiVersion: autoscaling/v1
 kind: HorizontalPodAutoscaler
@@ -126,7 +131,11 @@ spec:
       containers:
       - env:
         - name: E
+        - name: F
+          value: 0
         name: c
+        ports:
+        - containerPort: 80
         resources: {}
         securityContext:
           capabilities: {}

@@ -36,7 +36,7 @@ func pruneEmptyTyped(obj map[string]any, typ string) {
 			continue
 		}
 
-		if f.Omit && isZeroValue(value) {
+		if isEmptyJSON(value, f.Empty) {
 			delete(obj, key)
 
 			continue
@@ -69,4 +69,34 @@ func pruneEmptyTypedValue(value any, typ string) {
 	}
 
 	pruneEmptyTyped(m, typ)
+}
+
+// isEmptyJSON reports whether v is the empty value of the JSON type
+// empty (see builtinfields.Field) or null. A value of another type is
+// invalid and kept: the api-server rejects it.
+func isEmptyJSON(v any, empty string) bool {
+	if empty == "" {
+		return false
+	}
+
+	if v == nil {
+		return true
+	}
+
+	switch typed := v.(type) {
+	case string:
+		return empty == builtinfields.EmptyString && typed == ""
+	case bool:
+		return empty == builtinfields.EmptyBool && !typed
+	case int64:
+		return empty == builtinfields.EmptyNumber && typed == 0
+	case float64:
+		return empty == builtinfields.EmptyNumber && typed == 0
+	case map[string]any:
+		return empty == builtinfields.EmptyObject && len(typed) == 0
+	case []any:
+		return empty == builtinfields.EmptyArray && len(typed) == 0
+	}
+
+	return false
 }

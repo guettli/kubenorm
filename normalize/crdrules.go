@@ -79,8 +79,14 @@ func (o *Options) withCRDRules(resources []Resource) *Options {
 	return &with
 }
 
-// crdSchemas returns the openAPIV3Schema of every version of a CRD.
+// crdSchemas returns the openAPIV3Schema of every version of a CRD that the
+// api-server prunes by. It is nil for spec.preserveUnknownFields: true
+// (legacy CRDs) and for apiextensions.k8s.io/v1beta1, whose default that
+// is: the api-server does not prune. The nil entries replace the schemas
+// of an earlier copy of the CRD.
 func crdSchemas(crd *unstructured.Unstructured) map[crdVersion]map[string]any {
+	preserve, _, _ := unstructured.NestedBool(crd.Object, "spec", "preserveUnknownFields")
+	prunes := !preserve && crd.GetAPIVersion() == "apiextensions.k8s.io/v1"
 	group, _, _ := unstructured.NestedString(crd.Object, "spec", "group")
 	kind, _, _ := unstructured.NestedString(crd.Object, "spec", "names", "kind")
 	versions, _, _ := unstructured.NestedSlice(crd.Object, "spec", "versions")
@@ -89,10 +95,12 @@ func crdSchemas(crd *unstructured.Unstructured) map[crdVersion]map[string]any {
 	for _, v := range versions {
 		version, _, _ := unstructured.NestedString(asMap(v), "name")
 
-		schema, found, _ := unstructured.NestedMap(asMap(v), "schema", "openAPIV3Schema")
-		if found {
-			schemas[crdVersion{group, kind, version}] = schema
+		schema, _, _ := unstructured.NestedMap(asMap(v), "schema", "openAPIV3Schema")
+		if !prunes {
+			schema = nil
 		}
+
+		schemas[crdVersion{group, kind, version}] = schema
 	}
 
 	return schemas

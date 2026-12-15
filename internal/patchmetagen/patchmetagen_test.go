@@ -6,7 +6,9 @@ import (
 	"testing"
 )
 
-// The generated files in normalize are up to date with k8s.io/api.
+// The generated files (normalize/patchmeta_generated.go,
+// internal/builtinfields/builtinfields_generated.go) are up to date with
+// k8s.io/api.
 func TestGeneratedUpToDate(t *testing.T) {
 	t.Parallel()
 

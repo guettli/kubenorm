@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -184,5 +185,207 @@ spec:
 `
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Review cases, checked against the pruning and defaulting of
+// k8s.io/apiextensions-apiserver: x-kubernetes-preserve-unknown-fields on
+// an array reaches its items, additionalProperties: true prunes nested
+// maps by an empty schema, and a non-nullable null with a default becomes
+// the default where the default rules don't remove it (map values, list
+// items).
+func TestPruneByCRDSchema_Structural(t *testing.T) {
+	t.Parallel()
+
+	got := processYAML(t, `
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.com}
+spec:
+  group: example.com
+  names: {kind: Widget, plural: widgets}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              free:
+                type: object
+                additionalProperties: true
+                properties: {a: {type: string}}
+              arr:
+                type: array
+                x-kubernetes-preserve-unknown-fields: true
+                items: {type: object, properties: {c: {type: string}}}
+              m:
+                type: object
+                additionalProperties: {type: string, default: dflt}
+              l:
+                type: array
+                items: {type: string, default: dflt}
+              p: {type: string, default: dflt}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata: {name: w, namespace: ns}
+spec:
+  free: {a: x, nested: {b: 1}, scalar: 2}
+  arr:
+  - {c: x, unknown: 1}
+  m: {k: null}
+  l: [null]
+  p: null
+`)
+
+	want := `---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: w
+  namespace: ns
+spec:
+  arr:
+  - c: x
+    unknown: 1
+  free:
+    a: x
+    nested: {}
+    scalar: 2
+  l:
+  - dflt
+  m:
+    k: dflt
+`
+
+	_, widget, _ := strings.Cut(got, "---\napiVersion: example.com/v1")
+	if got := "---\napiVersion: example.com/v1" + widget; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The api-server does not prune for a CRD with preserveUnknownFields: true
+// (legacy CRDs) or an apiextensions.k8s.io/v1beta1 CRD, and a later copy of
+// the CRD replaces the schema of an earlier one (WithCRDs, then the input).
+func TestPruneByCRDSchema_PreserveUnknownFields(t *testing.T) {
+	t.Parallel()
+
+	crd := func(apiVersion, preserve string) []Resource {
+		resources, err := ParseYAML([]byte(`
+apiVersion: `+apiVersion+`
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.com}
+spec:
+  group: example.com
+  names: {kind: Widget, plural: widgets}
+  scope: Namespaced
+  `+preserve+`
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec: {type: object, properties: {a: {type: string}}}
+`), "crd.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return resources
+	}
+
+	widget := func() []Resource {
+		resources, err := ParseYAML([]byte(`
+apiVersion: example.com/v1
+kind: Widget
+metadata: {name: w, namespace: ns}
+spec: {a: x, legacy: 1}
+`), "widget.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return resources
+	}
+
+	for _, tc := range []struct {
+		name       string
+		known, in  []Resource
+		wantLegacy bool
+	}{
+		{"v1 prunes", crd("apiextensions.k8s.io/v1", ""), nil, false},
+		{"preserveUnknownFields", crd("apiextensions.k8s.io/v1", "preserveUnknownFields: true"), nil, true},
+		{"v1beta1", crd("apiextensions.k8s.io/v1beta1", ""), nil, true},
+		{"later CRD wins", crd("apiextensions.k8s.io/v1", ""), crd("apiextensions.k8s.io/v1", "preserveUnknownFields: true"), true},
+	} {
+		opts := (&Options{}).WithCRDs(tc.known)
+
+		kept, err := opts.Process(append(tc.in, widget()...))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		spec := asMap(kept[len(kept)-1].Unstructured().Object["spec"])
+		if _, ok := spec["legacy"]; ok != tc.wantLegacy {
+			t.Errorf("%s: spec = %v", tc.name, spec)
+		}
+	}
+}
+
+// Normalize (one object, CRDs from WithCRDs) prunes too, and keepFields
+// protects a field from it.
+func TestPruneByCRDSchema_NormalizeAndKeepFields(t *testing.T) {
+	t.Parallel()
+
+	crd, err := ParseYAML([]byte(`
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.com}
+spec:
+  group: example.com
+  names: {kind: Widget, plural: widgets}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec: {type: object, properties: {a: {type: string}}}
+`), "crd.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := ParseConfig("keep.yaml", []byte("keepFields:\n  - kind: Widget\n    fields: [spec.kept]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	obj := map[string]any{
+		"apiVersion": "example.com/v1", "kind": "Widget",
+		"metadata": map[string]any{"name": "w", "namespace": "ns"},
+		"spec":     map[string]any{"a": nil, "kept": int64(1), "typo": int64(1)},
+	}
+
+	err = (&Options{Config: cfg}).WithCRDs(crd).Normalize(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec := asMap(obj["spec"])
+	if len(spec) != 1 || spec["kept"] != int64(1) {
+		t.Errorf("spec = %v, want only kept: 1", spec)
 	}
 }

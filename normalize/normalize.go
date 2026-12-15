@@ -185,15 +185,18 @@ func identityOf(item *unstructured.Unstructured, isNamespaced bool) objectIdenti
 }
 
 // Normalize modifies obj in place: removes managed fields, handles Secrets,
-// canonicalizes quantityFields, applies the removeFields and setMetadata
-// rules, removes the empty fields of CRDs that the api-server drops, sets
-// SetLabels, SetAnnotations and RenderedBy and prunes empty labels/annotations.
+// canonicalizes quantityFields, removes what the api-server drops (empty
+// fields of built-in kinds and CRDs; in custom resources whose CRD is known
+// via WithCRDs, fields unknown to the schema), applies the removeFields and
+// setMetadata rules, sets SetLabels, SetAnnotations and RenderedBy and
+// prunes empty labels/annotations.
 //
 // Unlike Process, it handles a single object and skips everything that needs
 // the other resources or decides about keeping one: no namespace options
 // (AddNamespaceIfMissing, OverwriteNamespace), no filters (skip rules,
 // excludeNamespaces, Namespaces, Kinds, ExcludeKinds, NameRegex, SkipOwned; see Include)
-// and no rules from CRDs in the input (quantities, defaults; use WithCRDs).
+// and no rules from CRDs in the input (quantities, defaults, schema
+// pruning; use WithCRDs).
 // Use Process for files and streams of resources; use Include and Normalize
 // for objects streamed one by one, for example from an api-server.
 func (o *Options) Normalize(obj map[string]any) error {
@@ -275,7 +278,7 @@ func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) {
 	}
 
 	prune("fields unknown to the CRD schema and null in non-nullable fields are removed, like the api-server does", func(obj map[string]any) {
-		pruneObjectBySchema(obj, crdSchema, true)
+		pruneResource(obj, crdSchema)
 	})
 }
 

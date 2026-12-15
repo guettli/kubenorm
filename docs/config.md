@@ -63,7 +63,7 @@ ownerHints:                    # extra "managed by" hints of kubenorm diff
     value: pulumi              # only if the value matches
     text: pulumi
 
-keepFields:                    # never removed by removeFields
+keepFields:                    # never removed by removeFields or pruning
   - kind: Deployment
     fields:
       - metadata.annotations.configmanagement\.gke\.io/token
@@ -100,13 +100,26 @@ keepFields:                    # never removed by removeFields
   only defaults ends up as `{}` (and goes, if that is its default, too). This
   also works with `--no-common-config`. Like quantities, give `kubenorm diff`
   the CRDs on both sides or with `--crds`.
+- Empty fields of built-in kinds: the api-server drops a field tagged
+  `omitempty` in `k8s.io/api` when it is empty (`""`, `false`, `0`, `{}`,
+  `[]`) or, for a pointer field, `null`. kubenorm removes them, too
+  (`selector: {}` of a Service, `matchLabels: {}`, `value: ""` of an env
+  var, ...), from a table generated from the Go types of `k8s.io/api`.
+  Fields that the table does not know (a newer api-server) are kept, and so
+  is a value of the wrong type (`value: 0` in a string field): the
+  api-server rejects it. This is no config rule and works with
+  `--no-common-config`.
 - Pruning by CRD schemas: if the CRD of a custom resource is part of the
   input or given with `--crds`, kubenorm prunes the resource like the
-  api-server does: fields the schema (of the resource's API version) does
-  not know are removed, unless `x-kubernetes-preserve-unknown-fields` is
-  set, and so is `null` in fields that are not `nullable`. A typo in a field
-  name of a custom resource therefore disappears from the output, exactly
-  as it does in the cluster. `keepFields` protects fields from this, too.
+  api-server does (its structural pruning): fields the schema (of the
+  resource's API version) does not know are removed, unless
+  `x-kubernetes-preserve-unknown-fields` or `additionalProperties` allows
+  them, and `null` in fields that are not `nullable` is removed (or becomes
+  the `default`, if there is one). A typo in a field name of a custom
+  resource therefore disappears from the output, exactly as it does in the
+  cluster. CRDs with `preserveUnknownFields: true` (legacy) and
+  `apiextensions.k8s.io/v1beta1` CRDs are not pruned by, like in the
+  cluster.
 - `setMetadata` sets labels and annotations in `metadata` of the matching
   resources (pod templates are not changed), after `removeFields`. If
   several rules set a key, the later one wins (common config, then the
@@ -120,7 +133,8 @@ keepFields:                    # never removed by removeFields
   characters). Hints are read from the input before normalization, so keys
   set by `setMetadata` or `--set-label` do not trigger them.
 - `keepFields` protects fields from all `removeFields` rules, also from
-  those of the common config and the defaults read from CRDs. Use it to
+  those of the common config and the defaults read from CRDs, and from the
+  pruning like the api-server (see below). Use it to
   keep a single field instead of disabling the whole common config, for
   example the commit of Config Sync in a cluster dump. Matchers and paths
   work like in `removeFields`, but only plain paths (no `value`, `omitempty`

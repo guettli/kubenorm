@@ -2,6 +2,7 @@ package patchmetagen
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"go/format"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/guettli/kubenorm/internal/builtinfields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -18,7 +20,7 @@ type omitField struct {
 	typ   string // the struct type of the value or its items; "" for others
 	list  bool
 	mapOf bool
-	omit  bool // the api-server drops the field when it is empty
+	empty string // the empty value the api-server drops, see builtinfields.Field
 }
 
 // GenerateOmitEmpty returns the source of
@@ -93,7 +95,7 @@ func addOmitFields(t reflect.Type, fields map[string]omitField, types map[string
 			continue
 		}
 
-		fields[jsonName] = omitFieldOf(sf.Type, ft, hasTagOption(opts, "omitempty") || hasTagOption(opts, "omitzero"), types)
+		fields[jsonName] = omitFieldOf(sf.Type, ft, opts, types)
 	}
 }
 
@@ -103,15 +105,23 @@ func hasTagOption(opts, option string) bool {
 
 // omitFieldOf returns the table entry of a struct field of type declared
 // (ft dereferenced).
-func omitFieldOf(declared, ft reflect.Type, omitTag bool, types map[string]map[string]omitField) omitField {
+func omitFieldOf(declared, ft reflect.Type, opts string, types map[string]map[string]omitField) omitField {
 	f := omitField{}
 
-	f.omit = omitTag && omittableKinds[declared.Kind()] && !hasCustomJSON(declared)
+	if hasTagOption(opts, "omitempty") || hasTagOption(opts, "omitzero") {
+		f.empty = emptyJSON(declared)
+	}
+
+	if f.empty == "" && hasTagOption(opts, "omitzero") && declared.Kind() == reflect.Struct {
+		f.empty = zeroStructJSON(declared)
+	}
 
 	if kind := ft.Kind(); kind == reflect.Slice || kind == reflect.Array {
 		f.list = true
 		ft = derefType(ft.Elem())
-	} else if kind == reflect.Map {
+	}
+
+	if !f.list && ft.Kind() == reflect.Map {
 		f.mapOf = true
 		ft = derefType(ft.Elem())
 	}
@@ -123,13 +133,60 @@ func omitFieldOf(declared, ft reflect.Type, omitTag bool, types map[string]map[s
 	return f
 }
 
-// omittableKinds are the kinds whose empty value omitempty drops. A
-// pointer is dropped only if nil (null), a struct never.
-var omittableKinds = map[reflect.Kind]bool{
-	reflect.Map: true, reflect.Slice: true, reflect.String: true, reflect.Bool: true,
-	reflect.Int: true, reflect.Int8: true, reflect.Int16: true, reflect.Int32: true, reflect.Int64: true,
-	reflect.Uint: true, reflect.Uint8: true, reflect.Uint16: true, reflect.Uint32: true, reflect.Uint64: true,
-	reflect.Float32: true, reflect.Float64: true,
+// scalarEmptyJSON maps the scalar kinds to the JSON type of their empty
+// value.
+var scalarEmptyJSON = map[reflect.Kind]string{
+	reflect.String: builtinfields.EmptyString,
+	reflect.Bool:   builtinfields.EmptyBool,
+	reflect.Int:    builtinfields.EmptyNumber, reflect.Int8: builtinfields.EmptyNumber,
+	reflect.Int16: builtinfields.EmptyNumber, reflect.Int32: builtinfields.EmptyNumber,
+	reflect.Int64: builtinfields.EmptyNumber, reflect.Uint: builtinfields.EmptyNumber,
+	reflect.Uint8: builtinfields.EmptyNumber, reflect.Uint16: builtinfields.EmptyNumber,
+	reflect.Uint32: builtinfields.EmptyNumber, reflect.Uint64: builtinfields.EmptyNumber,
+	reflect.Float32: builtinfields.EmptyNumber, reflect.Float64: builtinfields.EmptyNumber,
+	reflect.Map:     builtinfields.EmptyObject,
+	reflect.Pointer: builtinfields.EmptyNull,
+}
+
+// zeroStructJSON returns the JSON type of the zero value of the struct t,
+// which omitzero drops: "null" for metav1.Time, "object" for {}.
+func zeroStructJSON(t reflect.Type) string {
+	b, err := json.Marshal(reflect.New(t).Elem().Interface())
+	if err != nil {
+		return ""
+	}
+
+	switch string(b) {
+	case "null":
+		return builtinfields.EmptyNull
+	case "{}":
+		return builtinfields.EmptyObject
+	}
+
+	return ""
+}
+
+// emptyJSON returns the JSON type of the empty value that omitempty drops
+// for a field of type t (see builtinfields.Field), "" for a struct. A
+// []byte is a base64 string.
+func emptyJSON(t reflect.Type) string {
+	if t.Kind() == reflect.Pointer {
+		return builtinfields.EmptyNull
+	}
+
+	if hasCustomJSON(t) {
+		return ""
+	}
+
+	if t.Kind() != reflect.Slice {
+		return scalarEmptyJSON[t.Kind()]
+	}
+
+	if t.Elem().Kind() == reflect.Uint8 {
+		return builtinfields.EmptyString
+	}
+
+	return builtinfields.EmptyArray
 }
 
 var jsonMarshaler = reflect.TypeFor[interface{ MarshalJSON() ([]byte, error) }]()
@@ -153,7 +210,7 @@ func pruneOmit(types map[string]map[string]omitField) {
 			}
 
 			for _, f := range fields {
-				if f.omit || relevant[f.typ] {
+				if f.empty != "" || relevant[f.typ] {
 					relevant[name] = true
 					changed = true
 
@@ -175,7 +232,7 @@ func pruneOmit(types map[string]map[string]omitField) {
 				f.typ = ""
 			}
 
-			if !f.omit && f.typ == "" {
+			if f.empty == "" && f.typ == "" {
 				delete(fields, key)
 
 				continue
@@ -211,7 +268,7 @@ func renderOmit(kinds map[schema.GroupVersionKind]reflect.Type, types map[string
 
 	b.WriteString("}\n\n")
 
-	b.WriteString("// Types holds, per type, the fields the api-server drops when they are\n// empty (Omit) or that lead to such fields (Type).\n")
+	b.WriteString("// Types holds, per type, the fields the api-server drops when they are\n// empty (Empty) or that lead to such fields (Type).\n")
 	b.WriteString("var Types = map[string]map[string]Field{\n")
 
 	for _, name := range slices.Sorted(maps.Keys(types)) {
@@ -220,7 +277,7 @@ func renderOmit(kinds map[schema.GroupVersionKind]reflect.Type, types map[string
 		fields := types[name]
 		for _, key := range slices.Sorted(maps.Keys(fields)) {
 			f := fields[key]
-			fmt.Fprintf(&b, "\t\t%q: {Type: %q, List: %t, Map: %t, Omit: %t},\n", key, f.typ, f.list, f.mapOf, f.omit)
+			fmt.Fprintf(&b, "\t\t%q: {Type: %q, List: %t, Map: %t, Empty: %q},\n", key, f.typ, f.list, f.mapOf, f.empty)
 		}
 
 		b.WriteString("\t},\n")
