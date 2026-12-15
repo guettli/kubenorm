@@ -229,6 +229,13 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 
 	o.applyQuantityRules(obj, t)
 	o.applyRemoveRules(obj, t)
+
+	if isCRD(&unstructured.Unstructured{Object: obj}) {
+		t.step(obj, "empty schema fields of the CRD are removed (properties: {}, required: [], ...)", func() {
+			pruneEmptyCRDSchemaFields(obj)
+		})
+	}
+
 	o.applySetMetadataRules(obj, metadata, t)
 	setMetadataMap(obj, metadata, "labels", "--set-label", o.SetLabels, t)
 	setMetadataMap(obj, metadata, "annotations", "--set-annotation", o.SetAnnotations, t)
