@@ -50,6 +50,12 @@ func ReadPathsEnvsubst(inputPaths, envsubstPaths []string, lookup func(string) (
 // checkNoOverlap fails if one of substFiles is also one of the files of
 // inputPaths.
 func checkNoOverlap(inputPaths, substFiles []string) error {
+	return checkNoOverlapWith(inputPaths, substFiles, "via envsubst")
+}
+
+// checkNoOverlapWith fails if one of files is also one of the files of
+// inputPaths; how names the way files are read, for the error.
+func checkNoOverlapWith(inputPaths, files []string, how string) error {
 	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
 
 	inputFiles, err := collectFiles(paths)
@@ -68,14 +74,14 @@ func checkNoOverlap(inputPaths, substFiles []string) error {
 		seen[abs] = true
 	}
 
-	for _, f := range substFiles {
+	for _, f := range files {
 		abs, err := filepath.Abs(f)
 		if err != nil {
 			return fmt.Errorf("failed to resolve %s: %w", f, err)
 		}
 
 		if seen[abs] {
-			return fmt.Errorf("%s is read both as an input and via envsubst", f)
+			return fmt.Errorf("%s is read both as an input and %s", f, how)
 		}
 	}
 
@@ -135,4 +141,24 @@ func withFile(file string, err error) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// ReadPatches reads the patches of Options.Patches from files and
+// directories (recursively, *.yaml and *.yml). The order is the order of
+// patchPaths, and within a directory the files sorted by path (byte order),
+// then the documents of a file. ${NAME} is replaced with the value lookup
+// returns for NAME, like in ReadPathsEnvsubst. A patch file must not be one
+// of the files of otherPaths (the inputs and the envsubst paths).
+func ReadPatches(patchPaths, otherPaths []string, lookup func(string) (string, bool)) ([]Resource, error) {
+	files, err := collectFiles(patchPaths)
+	if err != nil {
+		return nil, err
+	}
+
+	err = checkNoOverlapWith(otherPaths, files, "as a patch")
+	if err != nil {
+		return nil, err
+	}
+
+	return readSubstituted(files, lookup)
 }

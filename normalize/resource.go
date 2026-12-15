@@ -453,7 +453,7 @@ func isYAMLFile(filePath string) bool {
 	}
 }
 
-// Process applies namespace handling, filters and normalization. Resources
+// Process applies namespace handling, patches, filters and normalization. Resources
 // that are filtered out and SOPS-encrypted documents are dropped. The objects are modified in place.
 func (o *Options) Process(resources []Resource) ([]Resource, error) {
 	kept, _, _, err := o.process(resources, false)
@@ -529,6 +529,11 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		o.applyNamespace(r.Unstructured(), scope, move, c.tracer)
 
 		candidates = append(candidates, c)
+	}
+
+	candidates, err = o.applyOptionPatches(candidates, scope)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 
 	kept, skipped, err := o.filterAndNormalize(candidates)

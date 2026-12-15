@@ -353,12 +353,22 @@ writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
 followed by a valid name and }. Values are inserted as they are, not quoted.
 A file must not be read both as an argument and via --envsubst.
 
+--patches applies the patches of a file or directory (recursive, sorted by
+path) to the input, after the namespace flags and before normalization. A
+patch names its target with apiVersion, kind, metadata.name and
+metadata.namespace (required unless the kind is cluster-scoped; a glob, "*"
+patches the resource in every namespace). Built-in kinds get a strategic
+merge patch (like kubectl patch), other kinds a JSON merge patch (lists are
+replaced); "$patch: delete" alone drops the resource. ${NAME} is replaced in
+patches like in --envsubst. A patch that matches no resource is an error.
+
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
   helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
-  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod`
+  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
+  helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/`
 
 func buildNormCmd() *cobra.Command {
 	var (
@@ -370,6 +380,7 @@ func buildNormCmd() *cobra.Command {
 		comment     string
 		verbose     bool
 		envsubst    []string
+		patches     []string
 	)
 
 	cmd := &cobra.Command{
@@ -392,18 +403,14 @@ func buildNormCmd() *cobra.Command {
 			}
 
 			if check {
-				if len(envsubst) > 0 {
-					return errors.New("--check and --envsubst are mutually exclusive")
-				}
-
-				return runCheck(cmd, &flags, args)
+				return runCheckOnly(cmd, &flags, normInputs{args: args, envsubst: envsubst, patches: patches})
 			}
 
 			if cmd.Flags().Changed("remove-out-dir") {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, args, envsubst, outDir, mode, comment, verbose)
+			return runNorm(cmd, &flags, normInputs{args: args, envsubst: envsubst, patches: patches}, outDir, mode, comment, verbose)
 		},
 	}
 
@@ -417,8 +424,52 @@ func buildNormCmd() *cobra.Command {
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
 	cmd.Flags().StringArrayVar(&envsubst, "envsubst", nil, "Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)")
+	registerPatchesFlag(cmd, &patches)
 
 	return cmd
+}
+
+// runCheckOnly is norm --check, which reads the inputs as they are.
+func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
+	if len(in.envsubst) > 0 {
+		return errors.New("--check and --envsubst are mutually exclusive")
+	}
+
+	if len(in.patches) > 0 {
+		return errors.New("--check and --patches are mutually exclusive")
+	}
+
+	return runCheck(cmd, flags, in.args)
+}
+
+func registerPatchesFlag(cmd *cobra.Command, patches *[]string) {
+	cmd.Flags().StringArrayVar(patches, "patches", nil, "Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)")
+}
+
+// normInputs are the paths norm reads.
+type normInputs struct {
+	args     []string // inputs: files, directories, "-"
+	envsubst []string
+	patches  []string
+}
+
+// withPatches returns opts with the patches of in.patches.
+func withPatches(opts *normalize.Options, in normInputs) (*normalize.Options, error) {
+	if len(in.patches) == 0 {
+		return opts, nil
+	}
+
+	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
+
+	patches, err := normalize.ReadPatches(in.patches, other, os.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+
+	with := *opts
+	with.Patches = patches
+
+	return &with, nil
 }
 
 func header(comment string) []string {
@@ -469,13 +520,20 @@ func readNormInputs(cmd *cobra.Command, inputs, envsubst []string) ([]normalize.
 	return resources, nil
 }
 
-func runNorm(cmd *cobra.Command, flags *normFlags, inputs, envsubst []string, outDir string, mode outDirMode, comment string, verbose bool) error {
+func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string, mode outDirMode, comment string, verbose bool) error {
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 
-	resources, err := readNormInputs(cmd, inputs, envsubst)
+	// Patches first: a syntax error or an unset variable shows at once, not
+	// after a slow "helm template" on stdin.
+	opts, err = withPatches(opts, in)
+	if err != nil {
+		return err
+	}
+
+	resources, err := readNormInputs(cmd, in.args, in.envsubst)
 	if err != nil {
 		return err
 	}

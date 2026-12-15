@@ -332,6 +332,7 @@ Flags:
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
+      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
@@ -369,12 +370,22 @@ writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
 followed by a valid name and }. Values are inserted as they are, not quoted.
 A file must not be read both as an argument and via --envsubst.
 
+--patches applies the patches of a file or directory (recursive, sorted by
+path) to the input, after the namespace flags and before normalization. A
+patch names its target with apiVersion, kind, metadata.name and
+metadata.namespace (required unless the kind is cluster-scoped; a glob, "*"
+patches the resource in every namespace). Built-in kinds get a strategic
+merge patch (like kubectl patch), other kinds a JSON merge patch (lists are
+replaced); "$patch: delete" alone drops the resource. ${NAME} is replaced in
+patches like in --envsubst. A patch that matches no resource is an error.
+
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
   helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
   CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
+  helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/
 
 Documentation: https://guettli.github.io/kubenorm/norm.html
 
@@ -401,6 +412,7 @@ Flags:
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
+      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData

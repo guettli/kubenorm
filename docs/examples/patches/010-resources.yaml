@@ -1,0 +1,16 @@
+# Containers are merged by name: the limits of web change, a sidecar is added.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+spec:
+  template:
+    spec:
+      containers:
+      - name: web
+        resources:
+          limits:
+            memory: 2Gi
+      - name: log-shipper
+        image: fluent/fluent-bit:4.0

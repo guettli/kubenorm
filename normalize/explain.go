@@ -139,10 +139,8 @@ func diffValues(before, after any, path, reason string, out *[]Change) {
 	beforeList, okBefore := before.([]any)
 	afterList, okAfter := after.([]any)
 
-	if okBefore && okAfter && len(beforeList) == len(afterList) {
-		for i := range beforeList {
-			diffValues(beforeList[i], afterList[i], fmt.Sprintf("%s[%d]", path, i), reason, out)
-		}
+	if okBefore && okAfter {
+		diffLists(beforeList, afterList, path, reason, out)
 
 		return
 	}
@@ -150,6 +148,80 @@ func diffValues(before, after any, path, reason string, out *[]Change) {
 	if !reflect.DeepEqual(before, after) {
 		*out = append(*out, Change{Path: path, Old: before, New: after, Reason: reason})
 	}
+}
+
+// diffLists compares two lists item by item. Lists of maps with unique
+// names (containers, env, ports, ...) are paired by name, so adding or
+// removing one item shows as one change. Other lists of the same length
+// are compared by position; else the list is one change.
+func diffLists(before, after []any, path, reason string, out *[]Change) {
+	beforeNames, okBefore := itemNames(before)
+	afterNames, okAfter := itemNames(after)
+
+	if okBefore && okAfter {
+		for i, item := range before {
+			if _, kept := afterNames[nameOf(item)]; !kept {
+				*out = append(*out, Change{Path: fmt.Sprintf("%s[%d]", path, i), Old: item, Reason: reason})
+			}
+		}
+
+		for i, item := range after {
+			itemPath := fmt.Sprintf("%s[%d]", path, i)
+
+			j, existed := beforeNames[nameOf(item)]
+			if !existed {
+				*out = append(*out, Change{Path: itemPath, New: item, Reason: reason})
+
+				continue
+			}
+
+			diffValues(before[j], item, itemPath, reason, out)
+		}
+
+		return
+	}
+
+	if len(before) == len(after) {
+		for i := range before {
+			diffValues(before[i], after[i], fmt.Sprintf("%s[%d]", path, i), reason, out)
+		}
+
+		return
+	}
+
+	*out = append(*out, Change{Path: path, Old: before, New: after, Reason: reason})
+}
+
+// itemNames maps the name of every item to its index, if every item is a
+// map with a unique string "name".
+func itemNames(list []any) (map[string]int, bool) {
+	names := make(map[string]int, len(list))
+
+	for i, item := range list {
+		name := nameOf(item)
+		if name == "" {
+			return nil, false
+		}
+
+		if _, dup := names[name]; dup {
+			return nil, false
+		}
+
+		names[name] = i
+	}
+
+	return names, true
+}
+
+func nameOf(item any) string {
+	m, ok := item.(map[string]any)
+	if !ok {
+		return ""
+	}
+
+	name, _ := m["name"].(string)
+
+	return name
 }
 
 func joinPath(path, key string) string {

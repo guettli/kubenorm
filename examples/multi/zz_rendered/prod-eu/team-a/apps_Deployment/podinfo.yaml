@@ -5,6 +5,7 @@ metadata:
   labels:
     app.kubernetes.io/name: podinfo
     app.kubernetes.io/version: 7.0.0
+    owner: platform-team
   name: podinfo
   namespace: team-a
 spec:
@@ -72,6 +73,8 @@ spec:
           initialDelaySeconds: 1
           timeoutSeconds: 5
         resources:
+          limits:
+            memory: 512Mi
           requests:
             cpu: 10m
             memory: 32Mi

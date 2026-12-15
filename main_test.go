@@ -1295,3 +1295,42 @@ func headingID(heading string) string {
 
 	return b.String()
 }
+
+func TestNormPatches(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	patches := filepath.Join(dir, "patches")
+	writeFile(t, filepath.Join(patches, "10-replicas.yaml"),
+		"apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: demo}\nspec: {replicas: 3}\n")
+
+	stdin := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: demo}\nspec: {replicas: 1}\n"
+
+	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--patches", patches, "--no-config-discovery")
+	if code != 0 || !strings.Contains(stdout, "replicas: 3") {
+		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	code, stdout, _ = runCLI(t, stdin, "explain", "-", "--patches", patches, "--no-config-discovery")
+	if code != 0 || !strings.Contains(stdout, "~ spec.replicas: 1 -> 3  [patch "+filepath.Join(patches, "10-replicas.yaml")+"]") {
+		t.Fatalf("code %d, explain:\n%s", code, stdout)
+	}
+
+	code, _, stderr = runCLI(t, "", "norm", "--check", "--patches", patches, dir)
+	if code != exitError || !strings.Contains(stderr, "--check and --patches are mutually exclusive") {
+		t.Fatalf("code %d, stderr:\n%s", code, stderr)
+	}
+
+	// A patch that matches nothing stops norm before anything is written.
+	out := filepath.Join(dir, "out")
+
+	code, _, stderr = runCLI(t, strings.Replace(stdin, "name: web", "name: api", 2), "norm", "-", "--patches", patches, "-o", out, "--no-config-discovery")
+	if code != exitError || !strings.Contains(stderr, "matches no resource: Deployment.apps demo/web") {
+		t.Fatalf("code %d, stderr:\n%s", code, stderr)
+	}
+
+	_, err := os.Stat(out)
+	if !os.IsNotExist(err) {
+		t.Fatalf("out dir written: %v", err)
+	}
+}
