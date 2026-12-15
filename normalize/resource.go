@@ -134,6 +134,10 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 		encrypted := isSOPSEncrypted(m)
 		if !encrypted {
 			err := checkStringFields(m)
+			if err == nil {
+				err = checkLabelSyntax(m)
+			}
+
 			if err != nil {
 				return nil, fmt.Errorf("document %d in %s%s: %w", docNums[i], SourceLabel(source), describeDoc(m), err)
 			}
