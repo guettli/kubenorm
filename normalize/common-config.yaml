@@ -90,6 +90,10 @@ removeFields:
       - metadata.annotations.workloadidentity\.security\.gardener\.cloud/token-renew-timestamp
       - metadata.annotations.gardener\.cloud/restarted-at
       - ...template.metadata.annotations.gardener\.cloud/restarted-at
+      # Leader election of client-go with a ConfigMap or Endpoints lock
+      # (istiod, older controllers): the holder and its renew time, written
+      # every few seconds.
+      - metadata.annotations.control-plane\.alpha\.kubernetes\.io/leader
 
       - status
       # Remove empty labels/annotations maps. Helm often renders these as explicit
@@ -774,6 +778,12 @@ skipResources:
   # Events are runtime records, never desired state.
   - id: events
     kind: Event
+
+  # Leases are runtime state: node heartbeats, leader election and
+  # api-server identities, renewed every few seconds.
+  - id: leases
+    group: coordination.k8s.io
+    kind: Lease
 
   # Node resources (representing physical/virtual machines)
   - id: nodes
