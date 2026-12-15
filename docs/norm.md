@@ -21,8 +21,9 @@ make a resource cluster-scoped. Documents with neither `kind` nor
 Label keys and values must be strings with the syntax the api-server
 accepts, so a typo like `app: flex-gateway-"gw"` is an error too. This
 applies to `metadata.labels` of every kind and, in the built-in kinds, to
-the labels of templates, to `matchLabels`, to `nodeSelector` and to the `selector` of a
-Service: there the typo would otherwise be a selector that matches nothing.
+the labels of templates, to `matchLabels`, to `nodeSelector` and to the
+`selector` of a Service: there the typo would otherwise be a selector that
+matches nothing.
 
 The labels of a pod are written twice: in the pod template and in the
 selectors of its pod affinity, pod anti-affinity and topology spread
