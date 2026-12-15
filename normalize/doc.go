@@ -20,9 +20,11 @@
 //     handling, filters, secrets, labels and annotations to set). WithCRDs
 //     adds CRDs that are not part of the input.
 //  3. Process: Options.Process sets namespaces, drops filtered and
-//     SOPS-encrypted resources and normalizes the rest in place: remove
-//     rules, then setMetadata rules, then the labels and annotations of the
-//     Options. Explain does the same and records every change.
+//     SOPS-encrypted resources and normalizes the rest in place: quantities,
+//     then pruning like the api-server (empty fields of built-in kinds and
+//     CRDs, fields unknown to the CRD schema of a custom resource), then
+//     remove rules, then setMetadata rules, then the labels and annotations
+//     of the Options. Explain does the same and records every change.
 //  4. Write: Render encodes the resources like kubectl and maps them to
 //     their paths (two resources on one path are an error). Rendered.WriteDir
 //     writes one file per resource and never overwrites a file (an
@@ -43,6 +45,11 @@
 //   - namespace.go: scope of kinds (built-in, CRDs, config) and namespace
 //     handling, including references to namespaces in other objects.
 //   - quantity.go: canonical quantities (1000m becomes "1").
+//   - omitempty.go: empty fields of built-in kinds, by the table in
+//     internal/builtinfields (generated from k8s.io/api).
+//   - crdschema.go: empty fields of CRDs.
+//   - crdrules.go, crdprune.go: rules from CRDs (quantities, defaults) and
+//     the pruning of custom resources by their schema.
 //   - secrets.go: redacting Secrets or converting data to stringData.
 //   - marshal.go: YAML output with the key order of kubectl.
 //   - explain.go: the trace behind Explain.

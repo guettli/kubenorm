@@ -6,21 +6,28 @@ import (
 	"testing"
 )
 
-// normalize/patchmeta_generated.go is up to date with k8s.io/api.
+// The generated files (normalize/patchmeta_generated.go,
+// internal/builtinfields/builtinfields_generated.go) are up to date with
+// k8s.io/api.
 func TestGeneratedUpToDate(t *testing.T) {
 	t.Parallel()
 
-	want, err := Generate()
-	if err != nil {
-		t.Fatal(err)
-	}
+	for file, generate := range map[string]func() ([]byte, error){
+		"patchmeta_generated.go":                               Generate,
+		"../internal/builtinfields/builtinfields_generated.go": GenerateOmitEmpty,
+	} {
+		want, err := generate()
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	got, err := os.ReadFile("../../normalize/patchmeta_generated.go")
-	if err != nil {
-		t.Fatal(err)
-	}
+		got, err := os.ReadFile("../../normalize/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	if !bytes.Equal(got, want) {
-		t.Fatal("normalize/patchmeta_generated.go is not up to date, run: go generate ./normalize")
+		if !bytes.Equal(got, want) {
+			t.Fatalf("%s (relative to normalize) is not up to date, run: go generate ./normalize", file)
+		}
 	}
 }

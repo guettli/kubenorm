@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -44,6 +45,8 @@ type Config struct {
 	setMetadataRules     []setMetadataRule
 	ownerHints           []ownerHint
 	keepRules            []keepRule
+	// crdSchemas are the openAPIV3Schema of the known CRDs, per version.
+	crdSchemas map[crdVersion]map[string]any
 }
 
 // LoadConfig builds a Config from the embedded common config (if useCommon is
@@ -751,6 +754,15 @@ func (c *Config) merge(other *Config) {
 	c.setMetadataRules = append(c.setMetadataRules, other.setMetadataRules...)
 	c.ownerHints = append(c.ownerHints, other.ownerHints...)
 	c.keepRules = append(c.keepRules, other.keepRules...)
+
+	if len(other.crdSchemas) > 0 {
+		c.crdSchemas = maps.Clone(c.crdSchemas)
+		if c.crdSchemas == nil {
+			c.crdSchemas = map[crdVersion]map[string]any{}
+		}
+
+		maps.Copy(c.crdSchemas, other.crdSchemas)
+	}
 }
 
 // ruleIDPattern is the syntax of the optional id of a rule. It starts with
