@@ -3,7 +3,7 @@
 #   mise run render            render all clusters, in parallel
 #   mise run render:prod-eu    render one cluster
 [tools]
-"github:guettli/kubenorm" = "1.66.0"
+"github:guettli/kubenorm" = "1.71.0"
 helm = "3.20.2"
 
 # Variables for ${NAME} in subst/ directories, for all clusters.

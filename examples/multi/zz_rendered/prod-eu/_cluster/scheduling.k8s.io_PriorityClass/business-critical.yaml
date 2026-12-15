@@ -1,4 +1,4 @@
-# https://github.com/guettli/kubenorm version: v1.66.0
+# https://github.com/guettli/kubenorm version: v1.71.0
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:

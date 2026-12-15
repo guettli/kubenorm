@@ -1,4 +1,4 @@
-# https://github.com/guettli/kubenorm version: v1.66.0
+# https://github.com/guettli/kubenorm version: v1.71.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
