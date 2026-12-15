@@ -1,9 +1,0 @@
-# The podinfo Deployment of every namespace gets the label owner. The chart
-# has no value for labels of the Deployment only.
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: podinfo
-  namespace: "*"
-  labels:
-    owner: ${OWNER}

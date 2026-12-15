@@ -1,0 +1,22 @@
+# Applied once to the cluster that runs Argo CD:
+#   kubectl apply -n argocd -f argocd/core-cluster.yaml
+# destination.name is the name of the cluster in Argo CD (argocd cluster add).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: core-cluster
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    name: core-cluster
+  source:
+    repoURL: https://github.com/guettli/kubenorm
+    targetRevision: main
+    path: examples/clusters/core-cluster/zz_rendered
+    directory:
+      recurse: true
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

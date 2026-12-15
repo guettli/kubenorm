@@ -54,9 +54,9 @@ jobs:
         run: scripts/check-defaults.sh
 
   example:
-    # Renders examples/rmp and examples/multi with this kubenorm and fails if the committed
+    # Renders examples/clusters with this kubenorm and fails if the committed
     # output differs. The version header changes with every build, so it is
-    # ignored.
+    # ignored. Then deploys one cluster to kind, as docs/example.md does.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -76,71 +76,54 @@ jobs:
       - name: Build kubenorm
         run: go build -o "$RUNNER_TEMP/bin/kubenorm" .
 
-      - name: Render examples/rmp
-        run: |
-          PATH="$RUNNER_TEMP/bin:$PATH" examples/rmp/render.sh
-          git add --intent-to-add examples/rmp/zz_rendered
-          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- examples/rmp/zz_rendered || {
-            echo "Run examples/rmp/render.sh and commit examples/rmp/zz_rendered/"; exit 1; }
-
-      - name: Render examples/multi
-        working-directory: examples/multi
+      - name: Render examples/clusters
+        working-directory: examples/clusters
         env:
           # Use the kubenorm built above, not the release of mise.toml.
           MISE_DISABLE_TOOLS: github:guettli/kubenorm
         run: |
           mise trust mise.toml
-          for d in clusters/*/; do
-            c=$(basename "$d")
-            mise tasks info "render:$c" >/dev/null 2>&1 || { echo "No task render:$c in mise.toml"; exit 1; }
-          done
           PATH="$RUNNER_TEMP/bin:$PATH" mise run render
-          git add --intent-to-add zz_rendered
-          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- zz_rendered || {
-            echo "Run mise run render in examples/multi and commit zz_rendered/"; exit 1; }
+          git add --intent-to-add .
+          git diff --exit-code -I '^# https://github.com/guettli/kubenorm version: ' HEAD -- . || {
+            echo "Run mise run render in examples/clusters and commit the result"; exit 1; }
 
-      - name: examples/multi keeps the old tree on an unset variable
+      - name: examples/clusters keeps the old tree on a typo
+        working-directory: examples/clusters
         env:
           MISE_DISABLE_TOOLS: github:guettli/kubenorm
         run: |
-          multi="$RUNNER_TEMP/multi"
-          cp -r examples/multi "$multi"
-          cd "$multi"
-          mise trust mise.toml
-          printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\ndata: {k: "${KUBENORM_UNSET}"}\n' \
-            >clusters/prod-us/namespaces/team-c/subst/unset.yaml
-          before=$(find zz_rendered/prod-us -type f | sort | xargs sha256sum)
-          if PATH="$RUNNER_TEMP/bin:$PATH" mise run render 2>"$RUNNER_TEMP/err"; then
-            echo "mise run render succeeded although KUBENORM_UNSET is not set"; exit 1
+          before=$(find edge-cluster/zz_rendered -type f | sort | xargs sha256sum)
+          sed -i 's/name: frontend-podinfo/name: frontend-podnfo/' edge-cluster/shop-prd/frontend-values.yaml
+          if PATH="$RUNNER_TEMP/bin:$PATH" mise run render:edge-cluster 2>"$RUNNER_TEMP/err"; then
+            echo "mise run render succeeded despite the typo"; exit 1
           fi
           cat "$RUNNER_TEMP/err"
-          grep -q 'KUBENORM_UNSET' "$RUNNER_TEMP/err" || {
-            echo "mise run render failed, but not because of KUBENORM_UNSET"; exit 1; }
-          after=$(find zz_rendered/prod-us -type f | sort | xargs sha256sum)
+          grep -q 'app.kubernetes.io/name=frontend-podnfo' "$RUNNER_TEMP/err" || {
+            echo "mise run render failed, but not because of the typo"; exit 1; }
+          git checkout -- edge-cluster/shop-prd/frontend-values.yaml
+          after=$(find edge-cluster/zz_rendered -type f | sort | xargs sha256sum)
           if [ "$before" != "$after" ]; then
-            echo "zz_rendered/prod-us changed although its render failed"; exit 1
+            echo "edge-cluster/zz_rendered changed although its render failed"; exit 1
           fi
 
-      - name: examples/rmp stops on an unset variable
-        # The file is in subst/prod, the last cluster: if render.sh rendered
-        # staging before it checked the variables of prod, a file below
-        # zz_rendered/ would be newer than the marker.
+      - uses: helm/kind-action@v1
+
+      - name: Deploy examples/clusters/edge-cluster to kind
+        working-directory: examples/clusters
         run: |
-          rmp="$RUNNER_TEMP/rmp"
-          cp -r examples/rmp "$rmp"
-          mkdir -p "$rmp/subst/prod"
-          printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: podinfo}\ndata: {k: "${KUBENORM_UNSET}"}\n' \
-            >"$rmp/subst/prod/unset.yaml"
-          touch "$RUNNER_TEMP/marker"
-          if PATH="$RUNNER_TEMP/bin:$PATH" "$rmp/render.sh" 2>"$RUNNER_TEMP/err"; then
-            echo "render.sh succeeded although KUBENORM_UNSET is not set"; exit 1
-          fi
-          cat "$RUNNER_TEMP/err"
-          grep -q 'KUBENORM_UNSET' "$RUNNER_TEMP/err" || {
-            echo "render.sh failed, but not because of KUBENORM_UNSET"; exit 1; }
-          if find "$rmp/zz_rendered" -newer "$RUNNER_TEMP/marker" | grep .; then
-            echo "render.sh wrote zz_rendered/ although it failed"; exit 1
-          fi
+          kubectl apply -R -f edge-cluster/zz_rendered
+          kubectl -n shop-prd rollout status deployment frontend-podinfo --timeout=180s
+          kubectl -n shop-prd rollout status deployment backend-podinfo --timeout=180s
+          kubectl -n shop-prd port-forward service/frontend-podinfo 9898:9898 &
+          for _ in $(seq 30); do
+            if out=$(curl -sf -X POST localhost:9898/api/echo -d hello); then break; fi
+            sleep 1
+          done
+          echo "$out"
+          # The frontend forwards the echo to the backend.
+          grep -q '"status": 202' <<<"$out"
+          grep -q '"hostname": "backend-podinfo-' <<<"$out"
 
   api-compat:
     # Every merge is a minor release, so the API of package normalize must

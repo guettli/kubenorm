@@ -1,8 +1,0 @@
-# Only team-c in prod-us. $HOME without braces stays as it is.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: backup
-data:
-  target: s3://backup-${CLUSTER}/${NAMESPACE}
-  script: tar czf - $HOME
