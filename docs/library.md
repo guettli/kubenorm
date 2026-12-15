@@ -19,6 +19,18 @@ rendered, _ := normalize.Render(resources)
 _ = rendered.WriteDir("out")
 ```
 
+Patches, like `kubenorm norm --patches`: `ReadPatches` reads them (with
+`${NAME}` replaced by the lookup function), `Options.Patches` applies them
+in `Process`, after the namespace options and before normalization.
+
+```go
+patches, err := normalize.ReadPatches([]string{"./patches"}, []string{"./manifests"}, os.LookupEnv)
+if err != nil {
+	return err
+}
+opts.Patches = patches
+```
+
 ## Why not kyaml?
 
 kubenorm reads and writes YAML like kubectl (`sigs.k8s.io/yaml` and
