@@ -447,3 +447,82 @@ metadata:
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestCommonConfig_LeaderElection(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resources, err := ParseYAML([]byte(`
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: istio-namespace-controller-election
+  namespace: istio-system
+  annotations:
+    team: mesh
+    control-plane.alpha.kubernetes.io/leader: '{"holderIdentity":"istiod-7cd769f984-mxlgv","holderKey":"default","leaseDurationSeconds":30,"acquireTime":"2026-12-14T05:49:29Z","renewTime":"2026-12-14T15:43:39Z","leaderTransitions":168}'
+`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resources, err = (&Options{Config: cfg}).Process(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rendered, err := Render(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `apiVersion: v1
+kind: ConfigMap
+metadata:
+  annotations:
+    team: mesh
+  name: istio-namespace-controller-election
+  namespace: istio-system
+`
+	if got := string(rendered["istio-system/ConfigMap/istio-namespace-controller-election.yaml"]); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestCommonConfig_SkipsLeases(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resources, err := ParseYAML([]byte(`
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: node1
+  namespace: kube-node-lease
+spec:
+  holderIdentity: node1
+  renewTime: "2026-12-15T07:40:23.000000Z"
+`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := &Options{Config: cfg}
+
+	resources, err = opts.Process(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(resources) != 0 {
+		t.Fatalf("want the Lease skipped, got %d resources", len(resources))
+	}
+}

@@ -89,8 +89,8 @@ Next: put the commands into a `render.sh` and check in CI that
   (`cpu: 1000m` → `cpu: "1"`, `memory: 1024Mi` → `memory: 1Gi`, `cpu: 0.5` → `cpu: 500m`)
 - removes tool noise (`helm.sh/chart` labels, tracking labels and
   annotations of kapp, Argo CD, Flux and Fleet/Wrangler,
-  `last-applied-configuration`, restart timestamps, sync bookkeeping, ...)
-- drops noise resources (Pods, Events, ControllerRevisions, cert-manager
+  `last-applied-configuration`, restart timestamps, leader election, sync bookkeeping, ...)
+- drops noise resources (Pods, Events, Leases, ControllerRevisions, cert-manager
   CertificateRequests, ...)
 - sorts keys and writes every resource to its own stable path
 
