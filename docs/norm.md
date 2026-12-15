@@ -18,6 +18,12 @@ is for kubectl and the api-server. Without this, `namespace: n` would silently
 make a resource cluster-scoped. Documents with neither `kind` nor
 `apiVersion` are not checked.
 
+Label keys and values must have the syntax the api-server accepts, so a
+typo like `app: flex-gateway-"gw"` is an error too. This applies to
+`metadata.labels` of every kind and, in the built-in kinds, to the labels of
+templates, to `matchLabels`, to `nodeSelector` and to the `selector` of a
+Service: there the typo would otherwise be a selector that matches nothing.
+
 ```terminal
 # helm output -> normalized tree, one file per resource
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -
