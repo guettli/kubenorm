@@ -7,144 +7,19 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/guettli/kubenorm/podselector"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 )
-
-// podTemplate is the pod of a workload: a Pod, or the template of a
-// Deployment, a CronJob, ...
-type podTemplate struct {
-	namespace string
-	// path of the pod template ("" for a Pod), for messages.
-	path   string
-	labels labels.Set
-	spec   map[string]any
-}
-
-// autoPodLabels are labels that controllers add to the pods they create, so
-// they are not in the pod template. A selector with one of them is not
-// checked.
-var autoPodLabels = []string{
-	"pod-template-hash",
-	"controller-revision-hash",
-	"statefulset.kubernetes.io/pod-name",
-	"apps.kubernetes.io/pod-index",
-	"pod-template-generation",
-	"controller-uid",
-	"job-name",
-	"batch.kubernetes.io/controller-uid",
-	"batch.kubernetes.io/job-name",
-	"batch.kubernetes.io/job-completion-index",
-}
-
-const (
-	groupApps       = "apps"
-	groupExtensions = "extensions"
-	specTemplate    = "spec.template"
-
-	kindReplicationController = "ReplicationController"
-)
-
-// podTemplatePaths are the paths of the pod templates of the workloads, ""
-// for a Pod.
-//
-//nolint:goconst // a table of kinds, constants would not make it clearer
-var podTemplatePaths = map[schema.GroupKind]string{
-	{Kind: "Pod"}:                                "",
-	{Kind: "PodTemplate"}:                        "template",
-	{Kind: kindReplicationController}:            specTemplate,
-	{Group: groupApps, Kind: "Deployment"}:       specTemplate,
-	{Group: groupApps, Kind: "ReplicaSet"}:       specTemplate,
-	{Group: groupApps, Kind: "StatefulSet"}:      specTemplate,
-	{Group: groupApps, Kind: "DaemonSet"}:        specTemplate,
-	{Group: groupExtensions, Kind: "Deployment"}: specTemplate,
-	{Group: groupExtensions, Kind: "ReplicaSet"}: specTemplate,
-	{Group: groupExtensions, Kind: "DaemonSet"}:  specTemplate,
-	{Group: "batch", Kind: "Job"}:                specTemplate,
-	{Group: "batch", Kind: "CronJob"}:            "spec.jobTemplate.spec.template",
-}
 
 // podTemplatesOf returns the pod template of a built-in workload.
-func podTemplatesOf(u map[string]any) []podTemplate {
-	apiVersion, _ := u[fieldAPIVersion].(string)
-	kind, _ := u[fieldKind].(string)
-	metadata, _ := u[fieldMetadata].(map[string]any)
-	namespace, _ := metadata[fieldNamespace].(string)
-
-	path, ok := podTemplatePaths[schema.GroupKind{Group: getGroup(apiVersion), Kind: kind}]
+func podTemplatesOf(u map[string]any) []podselector.Template {
+	t, ok := podselector.TemplateOf(u)
 	if !ok {
 		return nil
 	}
 
-	pod := u
-
-	if path != "" {
-		for k := range strings.SplitSeq(path, ".") {
-			pod, _ = pod[k].(map[string]any)
-		}
-	}
-
-	if pod == nil {
-		return nil
-	}
-
-	podMetadata, _ := pod[fieldMetadata].(map[string]any)
-	podLabels, _ := podMetadata[fieldLabels].(map[string]any)
-	spec, _ := pod["spec"].(map[string]any)
-
-	return []podTemplate{{namespace: namespace, path: path, labels: stringLabels(podLabels), spec: spec}}
-}
-
-// podSelector is a label selector of a pod spec that selects pods in the
-// namespace of the pod.
-type podSelector struct {
-	path     string
-	selector labels.Selector
-}
-
-// podSelectorsOf returns the selectors of the pod affinity, pod
-// anti-affinity and topology spread constraints of a pod spec at path, in
-// namespace. Selectors that cannot be checked are left out: they select
-// pods in other namespaces, use labels that a controller adds, select
-// nothing (nil) or everything ({}).
-func podSelectorsOf(spec map[string]any, path, namespace string) []podSelector {
-	var selectors []podSelector
-
-	add := func(term map[string]any, at string) {
-		if selector, ok := termSelector(term, namespace); ok {
-			selectors = append(selectors, podSelector{path: joinPath(at, "labelSelector"), selector: selector})
-		}
-	}
-
-	affinity, _ := spec["affinity"].(map[string]any)
-
-	for _, kind := range []string{"podAffinity", "podAntiAffinity"} {
-		a, _ := affinity[kind].(map[string]any)
-		at := joinPath(joinPath(path, "affinity"), kind)
-
-		required, _ := a["requiredDuringSchedulingIgnoredDuringExecution"].([]any)
-		for i, t := range required {
-			term, _ := t.(map[string]any)
-			add(term, fmt.Sprintf("%s.requiredDuringSchedulingIgnoredDuringExecution[%d]", at, i))
-		}
-
-		preferred, _ := a["preferredDuringSchedulingIgnoredDuringExecution"].([]any)
-		for i, t := range preferred {
-			weighted, _ := t.(map[string]any)
-			term, _ := weighted["podAffinityTerm"].(map[string]any)
-			add(term, fmt.Sprintf("%s.preferredDuringSchedulingIgnoredDuringExecution[%d].podAffinityTerm", at, i))
-		}
-	}
-
-	constraints, _ := spec["topologySpreadConstraints"].([]any)
-	for i, c := range constraints {
-		constraint, _ := c.(map[string]any)
-		add(constraint, fmt.Sprintf("%s[%d]", joinPath(path, "topologySpreadConstraints"), i))
-	}
-
-	return selectors
+	return []podselector.Template{t}
 }
 
 // ErrUnmatchedPodSelector is returned by Process with StrictPodSelectors
@@ -209,11 +84,11 @@ func newPodIndex(candidates []candidate) podIndex {
 		}
 
 		for _, t := range indexedPodTemplatesOf(c.resource.Object) {
-			key := t.namespace + "\x00" + t.labels.String()
+			key := t.Namespace + "\x00" + t.Labels.String()
 			if !seen[key] {
 				seen[key] = true
 
-				idx.labels[t.namespace] = append(idx.labels[t.namespace], t.labels)
+				idx.labels[t.Namespace] = append(idx.labels[t.Namespace], t.Labels)
 			}
 		}
 	}
@@ -225,7 +100,7 @@ func newPodIndex(candidates []candidate) podIndex {
 // and of a custom resource with spec.template (an Argo Rollout, an OpenShift
 // DeploymentConfig): its pods can be selected, but its own selectors are not
 // checked, their meaning is not known.
-func indexedPodTemplatesOf(u map[string]any) []podTemplate {
+func indexedPodTemplatesOf(u map[string]any) []podselector.Template {
 	if templates := podTemplatesOf(u); templates != nil {
 		return templates
 	}
@@ -242,35 +117,7 @@ func indexedPodTemplatesOf(u map[string]any) []podTemplate {
 	metadata, _ := u[fieldMetadata].(map[string]any)
 	namespace, _ := metadata[fieldNamespace].(string)
 
-	return []podTemplate{{namespace: namespace, labels: stringLabels(podLabels)}}
-}
-
-// podLabelsAt returns the labels of the pod template at path of obj.
-func podLabelsAt(obj map[string]any, path string) map[string]any {
-	pod := obj
-
-	if path != "" {
-		for k := range strings.SplitSeq(path, ".") {
-			pod, _ = pod[k].(map[string]any)
-		}
-	}
-
-	podMetadata, _ := pod[fieldMetadata].(map[string]any)
-	podLabels, _ := podMetadata[fieldLabels].(map[string]any)
-
-	return podLabels
-}
-
-func stringLabels(m map[string]any) labels.Set {
-	set := labels.Set{}
-
-	for k, v := range m {
-		if s, ok := v.(string); ok {
-			set[k] = s
-		}
-	}
-
-	return set
+	return []podselector.Template{{Namespace: namespace, Labels: podselector.StringLabels(podLabels)}}
 }
 
 // matches reports whether the selector matches a pod in namespace.
@@ -290,61 +137,6 @@ func (idx podIndex) matches(selector labels.Selector, namespace string) bool {
 	return slices.ContainsFunc(idx.labels[namespace], match) || slices.ContainsFunc(idx.labels[""], match)
 }
 
-// termSelector returns the label selector of an affinity term or topology
-// spread constraint of a pod in namespace, if it can be checked.
-// matchLabelKeys and mismatchLabelKeys add conditions that the pod itself
-// fulfills, so they are ignored.
-//
-//nolint:ireturn // labels.Selector is an interface
-func termSelector(term map[string]any, namespace string) (labels.Selector, bool) {
-	if term == nil || term["namespaceSelector"] != nil || !ownNamespaceOnly(term["namespaces"], namespace) {
-		return nil, false
-	}
-
-	raw, ok := term["labelSelector"].(map[string]any)
-	if !ok || len(raw) == 0 {
-		return nil, false
-	}
-
-	var ls metav1.LabelSelector
-
-	err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &ls)
-	if err != nil {
-		return nil, false
-	}
-
-	selector, err := metav1.LabelSelectorAsSelector(&ls)
-	if err != nil || selector.Empty() {
-		return nil, false
-	}
-
-	requirements, _ := selector.Requirements()
-	for _, r := range requirements {
-		if slices.Contains(autoPodLabels, r.Key()) {
-			return nil, false
-		}
-	}
-
-	return selector, true
-}
-
-// ownNamespaceOnly reports whether the namespaces of an affinity term
-// select only the namespace of the pod: none, or only its own.
-func ownNamespaceOnly(namespaces any, namespace string) bool {
-	list, _ := namespaces.([]any)
-	if namespaces != nil && list == nil {
-		return false
-	}
-
-	for _, n := range list {
-		if n != namespace || namespace == "" {
-			return false
-		}
-	}
-
-	return true
-}
-
 // unmatchedPodSelectors returns a message for each pod affinity, pod
 // anti-affinity and topology spread selector of the kept resources that
 // matches no pod of the input in its namespace. The label values are
@@ -361,14 +153,14 @@ func (o *Options) unmatchedPodSelectors(kept []Resource, idx podIndex) []string 
 		}
 
 		for _, t := range podTemplatesOf(r.Object) {
-			for _, s := range podSelectorsOf(t.spec, joinPath(t.path, "spec"), t.namespace) {
-				selector, ok := removed.without(r.Object, t.path, s.selector)
-				if !ok || idx.matches(selector, t.namespace) {
+			for _, s := range podselector.SelectorsOf(t.Spec, joinPath(t.Path, "spec"), t.Namespace) {
+				selector, ok := removed.without(r.Object, t.Path, s.Selector)
+				if !ok || idx.matches(selector, t.Namespace) {
 					continue
 				}
 
 				unmatched = append(unmatched, fmt.Sprintf("%s: %s (%s) matches no pod of the input in its namespace, the labels of its pod are: %s",
-					describe(r), s.path, s.selector, formatLabels(t.labels)))
+					describe(r), s.Path, s.Selector, formatLabels(t.Labels)))
 			}
 		}
 	}
@@ -446,7 +238,9 @@ func (p podLabelRemovals) removes(obj map[string]any, path, key, value string) b
 
 	err := p.o.normalize(probe, nil)
 	if err == nil {
-		_, kept := stringLabels(podLabelsAt(probe, path))[key]
+		podMetadata, _ = podselector.At(probe, path)["metadata"].(map[string]any)
+		podLabels, _ := podMetadata["labels"].(map[string]any)
+		_, kept := podselector.StringLabels(podLabels)[key]
 		removed = !kept
 	}
 
