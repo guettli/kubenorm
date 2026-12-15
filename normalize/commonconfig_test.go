@@ -526,3 +526,53 @@ spec:
 		t.Fatalf("want the Lease skipped, got %d resources", len(resources))
 	}
 }
+
+func TestCommonConfig_ArgoCDTriggers(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resources, err := ParseYAML([]byte(`
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: edge-cluster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/hydrate: normal
+    argocd.argoproj.io/refresh: hard
+    argocd.argoproj.io/manifest-generate-paths: .
+spec:
+  project: default
+`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resources, err = (&Options{Config: cfg}).Process(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rendered, err := Render(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/manifest-generate-paths: .
+  name: edge-cluster
+  namespace: argocd
+spec:
+  project: default
+`
+	if got := string(rendered["argocd/argoproj.io_Application/edge-cluster.yaml"]); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

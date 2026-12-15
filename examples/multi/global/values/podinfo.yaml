@@ -1,8 +1,0 @@
-# Values of podinfo in every namespace of every cluster.
-replicaCount: 1
-ui:
-  message: rendered by examples/multi
-resources:
-  requests:
-    cpu: 10m
-    memory: 32Mi

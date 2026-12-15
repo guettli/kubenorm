@@ -69,6 +69,10 @@ removeFields:
       # Stakater Reloader records the reload that caused the rollout.
       - metadata.annotations.reloader\.stakater\.com/last-reloaded-from
       - ...template.metadata.annotations.reloader\.stakater\.com/last-reloaded-from
+      # One-shot triggers of Argo CD (argocd app get --refresh, the UI):
+      # the controller removes them after the refresh or hydration.
+      - metadata.annotations.argocd\.argoproj\.io/refresh
+      - metadata.annotations.argocd\.argoproj\.io/hydrate
 
       # Sync and copy bookkeeping of controllers, not desired state: times,
       # versions and UIDs of the source object, the commit (Config Sync),

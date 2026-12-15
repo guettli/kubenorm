@@ -76,28 +76,31 @@ version or the APIs of your cluster, and `lookup` returns nothing:
 
 ## Several clusters
 
-[examples/rmp/render.sh](https://github.com/guettli/kubenorm/blob/main/examples/rmp/render.sh) is a complete script for
-several clusters, tested in the CI of kubenorm. Copy it and adapt it:
+[Example: two clusters](example.md) is a complete setup that you can run
+and deploy: two clusters with two namespaces each, one mise task per Helm
+release, and an Argo CD Application per cluster.
 
-- one output tree per cluster (`zz_rendered/staging`, `zz_rendered/prod`),
-  each with its own `--clean-out-dir`. Point the GitOps tool of each cluster
-  at its tree; with one shared tree each cluster would prune the resources of
-  the others.
-- values in `values/common/CHART.yaml`, overrides in
-  `values/CLUSTER/CHART.yaml`; plain manifests in `plain/common/` and
-  `plain/CLUSTER/`
-- manifests with `${VAR}` placeholders in `subst/common/` and
-  `subst/CLUSTER/` (`${CLUSTER}` is the name of the cluster), see
-  [Variables](norm.md#variables---envsubst). If a variable is not set, the render
-  stops before it writes anything.
-- a download cache for charts: a pinned chart version is pulled once
-- every version in a variable with a `# renovate:` comment above it
-- fails if a Secret ends up in `zz_rendered/`
+- one output tree per cluster (`edge-cluster/zz_rendered`,
+  `core-cluster/zz_rendered`), each with its own `--clean-out-dir`. Point
+  the GitOps tool of each cluster at its tree; with one shared tree each
+  cluster would prune the resources of the others.
+- one `kubenorm norm` call per cluster reads all its renders: it fails if
+  two of them define the same resource differently.
 
 Flux needs no `kustomization.yaml` in the tree, it generates one with every
 manifest below the path.
 
-To let Renovate update the versions, add this to `renovate.json5`:
+## Update the versions with Renovate
+
+Put every version in a variable of `render.sh` with a `# renovate:` comment
+above it:
+
+```bash
+# renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
+CERT_MANAGER_VERSION=v1.21.3
+```
+
+Then add this to `renovate.json5`:
 
 ```json5
 customManagers: [
@@ -114,90 +117,6 @@ customManagers: [
 A Renovate pull request changes only the version, not `zz_rendered/`: the
 CI check below fails until someone runs `./render.sh` and pushes the result
 to the branch.
-
-## Many clusters and namespaces
-
-[examples/multi](https://github.com/guettli/kubenorm/tree/main/examples/multi)
-renders N clusters with M namespaces each, all built the same way, with a
-podinfo release in every namespace. It is tested in the CI of kubenorm.
-
-Everything is configured on three levels. Each level has the same
-directories, all optional:
-
-```text
-global/                           every cluster
-clusters/CLUSTER/                 one cluster
-clusters/CLUSTER/namespaces/NS/   one namespace; the directory decides that NS exists
-                                  (an empty one needs a file like .gitkeep for git)
-
-  values/podinfo.yaml   helm values, a later level overrides an earlier one
-  static/               plain manifests
-  subst/                manifests with ${NAME} placeholders (--envsubst)
-  patches/              patches of the rendered resources (--patches)
-```
-
-On the first two levels, `every-namespace/` (with `static/`, `subst/` and
-`patches/`)
-holds manifests that are rendered into every namespace: of every cluster in
-`global/every-namespace/`, of one cluster in
-`clusters/CLUSTER/every-namespace/`. Typical content is the Namespace object,
-a default-deny NetworkPolicy, a LimitRange or an Ingress.
-
-On the namespace levels (`every-namespace/` and `namespaces/NS/`), manifests
-without `metadata.namespace` get the namespace, and `${NAMESPACE}` is its
-name. On `global/` and `clusters/CLUSTER/` there is no namespace: a
-namespaced resource there must set `metadata.namespace`, otherwise it ends
-up below `_cluster/`, and `${NAMESPACE}` is an unset variable.
-
-[Patches](norm.md#patches---patches) change what a chart renders, where
-its values are not enough. A patch on the namespace levels writes
-`namespace: ${NAMESPACE}`; one in `global/patches/` or
-`clusters/CLUSTER/patches/` sees all namespaces of the cluster, so
-`namespace: "*"` patches a resource in all of them. The patches of the
-example add a label to every podinfo Deployment and more memory in one
-namespace. A patch that matches nothing stops the render.
-
-The patches of a namespace are applied in its own `kubenorm norm` call,
-those of `global/` and of the cluster in the last call. So unlike values,
-where the namespace level wins, a patch of `global/` or of the cluster
-changes a field after the namespace patches, and wins. Patch a field on one
-level only.
-
-[mise](https://mise.jdx.dev) pins kubenorm and helm, holds the variables
-and runs the clusters in parallel. `mise.toml` has no scripts, only one
-task per cluster that calls `render.sh` with the variables of the cluster:
-
-```toml
-[env]                 # variables of all clusters
-OWNER = "platform-team"
-
-[tasks."render:prod-eu"]
-run = "./render.sh"
-env = { CLUSTER = "prod-eu", DOMAIN = "eu.example.com" }
-
-[tasks.render]        # mise run render: all clusters, in parallel
-depends = ["render:*"]
-```
-
-`render.sh` renders one cluster. Per namespace it pipes `helm template`
-with the values of the three levels, together with the `every-namespace/`
-manifests and the manifests of the namespace, into
-`kubenorm norm --add-namespace-if-missing NS`, which writes a normalized
-stream to a temporary directory. One last `kubenorm norm` reads these
-streams plus `static/`, `subst/` and `patches/` of `global/` and of the
-cluster, and
-writes `zz_rendered/CLUSTER/` with `--clean-out-dir`. So:
-
-- a new namespace is a new directory, a new cluster a directory plus a task;
-- two sources that define the same resource differently fail the render;
-- a variable that is not set stops the render. `render.sh` writes the new
-  tree next to the old one and swaps them at the end, so a failed or stopped
-  render (mise stops the other clusters when one fails) leaves the old tree
-  complete.
-
-`render.sh` needs bash 4.4 or newer (macOS: `brew install bash`). Helm
-values files are not run through `--envsubst`: put values that differ
-per cluster or namespace into the values file of that level.
 
 ## Check in CI
 

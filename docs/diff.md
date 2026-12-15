@@ -1,6 +1,6 @@
 ---
 title: kubenorm diff and explain
-nav_order: 4
+nav_order: 5
 ---
 
 # `kubenorm diff` and `kubenorm explain`

@@ -1,6 +1,6 @@
 ---
 title: Go library
-nav_order: 7
+nav_order: 8
 ---
 
 # Go library

@@ -1,0 +1,71 @@
+# Render two clusters, each with two namespaces, each with two Deployments
+# (the podinfo chart as frontend and backend):
+#
+#   mise run render                           all clusters, in parallel
+#   mise run render:edge-cluster              one cluster
+#
+# Docs: https://guettli.github.io/kubenorm/example.html
+[settings]
+jobs = 8
+
+[tools]
+"github:guettli/kubenorm" = "1.76.0"
+helm = "3.20.2"
+
+[tasks.render]
+description = "Render all clusters into <cluster>/zz_rendered/"
+depends = ["render:*"]
+
+# edge-cluster
+
+[tasks."render:edge-cluster"]
+description = "Render edge-cluster/zz_rendered/"
+depends = ["render:edge-cluster:**"]
+run = "mise-scripts/render-cluster-finalize.sh edge-cluster"
+
+[tasks."render-prepare:edge-cluster"]
+hide = true
+run = "mise-scripts/render-cluster-prepare.sh edge-cluster"
+
+[tasks."render:edge-cluster:shop-prd:frontend"]
+depends = ["render-prepare:edge-cluster"]
+run = "mise-scripts/render-podinfo.sh edge-cluster shop-prd frontend 7.0.0"
+
+[tasks."render:edge-cluster:shop-prd:backend"]
+depends = ["render-prepare:edge-cluster"]
+run = "mise-scripts/render-podinfo.sh edge-cluster shop-prd backend 7.0.0"
+
+[tasks."render:edge-cluster:shop-tst:frontend"]
+depends = ["render-prepare:edge-cluster"]
+run = "mise-scripts/render-podinfo.sh edge-cluster shop-tst frontend 7.0.0"
+
+[tasks."render:edge-cluster:shop-tst:backend"]
+depends = ["render-prepare:edge-cluster"]
+run = "mise-scripts/render-podinfo.sh edge-cluster shop-tst backend 7.0.0"
+
+# core-cluster
+
+[tasks."render:core-cluster"]
+description = "Render core-cluster/zz_rendered/"
+depends = ["render:core-cluster:**"]
+run = "mise-scripts/render-cluster-finalize.sh core-cluster"
+
+[tasks."render-prepare:core-cluster"]
+hide = true
+run = "mise-scripts/render-cluster-prepare.sh core-cluster"
+
+[tasks."render:core-cluster:billing-prd:frontend"]
+depends = ["render-prepare:core-cluster"]
+run = "mise-scripts/render-podinfo.sh core-cluster billing-prd frontend 7.0.0"
+
+[tasks."render:core-cluster:billing-prd:backend"]
+depends = ["render-prepare:core-cluster"]
+run = "mise-scripts/render-podinfo.sh core-cluster billing-prd backend 7.0.0"
+
+[tasks."render:core-cluster:billing-tst:frontend"]
+depends = ["render-prepare:core-cluster"]
+run = "mise-scripts/render-podinfo.sh core-cluster billing-tst frontend 7.0.0"
+
+[tasks."render:core-cluster:billing-tst:backend"]
+depends = ["render-prepare:core-cluster"]
+run = "mise-scripts/render-podinfo.sh core-cluster billing-tst backend 7.0.0"

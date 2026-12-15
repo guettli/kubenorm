@@ -1,0 +1,2 @@
+# Staging directories of mise-scripts/, removed after each render.
+.zz_rendered.tmp/

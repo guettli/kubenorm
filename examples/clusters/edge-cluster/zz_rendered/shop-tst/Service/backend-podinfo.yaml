@@ -1,0 +1,22 @@
+# https://github.com/guettli/kubenorm version: v1.76.0
+# Created by mise run render. DO NOT EDIT!
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: backend-podinfo
+    app.kubernetes.io/version: 7.0.0
+  name: backend-podinfo
+  namespace: shop-tst
+spec:
+  ports:
+  - appProtocol: http
+    name: http
+    port: 9898
+    targetPort: http
+  - appProtocol: kubernetes.io/h2c
+    name: grpc
+    port: 9999
+    targetPort: grpc
+  selector:
+    app.kubernetes.io/name: backend-podinfo

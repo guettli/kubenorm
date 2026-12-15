@@ -1,0 +1,21 @@
+# podinfo as frontend in edge-cluster/shop-tst.
+replicaCount: 1
+ui:
+  message: frontend of shop-tst in edge-cluster
+backend: http://backend-podinfo:9898/echo
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+# Spread the pods over the nodes. "preferred", so a one-node test cluster
+# (kind, k3d) runs all replicas. The selector repeats the label of the pods:
+# kubenorm stops the render if it matches no pod.
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: frontend-podinfo

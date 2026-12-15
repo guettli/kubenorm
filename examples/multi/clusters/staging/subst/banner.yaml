@@ -1,8 +1,0 @@
-# Only in staging, once.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: banner
-  namespace: kube-public
-data:
-  text: This is ${CLUSTER}, not production. Data is deleted every night.
