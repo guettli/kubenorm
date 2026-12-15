@@ -136,6 +136,15 @@ spec:
 			want: []string{"Deployment ns/web from in.yaml"},
 		},
 		{
+			name: "the pods of a custom resource with spec.template count",
+			yaml: deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: canary}}")) +
+				"apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nmetadata: {name: canary, namespace: ns}\nspec: {template: {metadata: {labels: {app: canary}}, spec: {affinity: {podAntiAffinity: {requiredDuringSchedulingIgnoredDuringExecution: [{topologyKey: h, labelSelector: {matchLabels: {app: nothing}}}]}}}}}\n",
+		},
+		{
+			name: "namespaces of a resource without namespace",
+			yaml: strings.ReplaceAll(deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: x}}, namespaces: [ns]")), "namespace: ns", ""),
+		},
+		{
 			name: "not checked: empty and missing selectors",
 			yaml: deployment("a", "{app: a}", antiAffinity("labelSelector: {}")) +
 				deployment("b", "{app: b}", antiAffinity("labelSelector: null")),
@@ -199,5 +208,77 @@ spec:
 	_, err = opts.Process(resources)
 	if !errors.Is(err, ErrUnmatchedPodSelector) || !strings.Contains(err.Error(), "spec.topologySpreadConstraints[0].labelSelector (app=b) matches no pod") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A selector may contain labels that the common config removes from the pod
+// template: the normalized output must pass the check again.
+func TestPodSelectorsWithRemovedLabels(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	in := `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: ns}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web, helm.sh/chart: web-1.0.0, app.kubernetes.io/managed-by: Helm}}
+    spec:
+      containers: [{name: c, image: i}]
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector: {matchLabels: {app: web, helm.sh/chart: web-1.0.0, app.kubernetes.io/managed-by: Helm}}
+`
+
+	for range 2 {
+		resources, err := ParseYAML([]byte(in), "in.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resources, err = (&Options{Config: cfg, StrictPodSelectors: true}).Process(resources)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rendered, err := Render(resources)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(rendered) != 1 {
+			t.Fatalf("got %d files", len(rendered))
+		}
+
+		for _, out := range rendered {
+			in = string(out)
+		}
+
+		// Removed from the pod template, but not from the selector.
+		if strings.Count(in, "helm.sh/chart") != 1 {
+			t.Fatalf("unexpected output:\n%s", in)
+		}
+	}
+
+	// A typo in a label that stays is still found.
+	i := strings.LastIndex(in, "app: web")
+	in = in[:i] + "app: wbe" + in[i+len("app: web"):]
+
+	resources, err := ParseYAML([]byte(in), "in.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (&Options{Config: cfg, StrictPodSelectors: true}).Process(resources)
+	if !errors.Is(err, ErrUnmatchedPodSelector) {
+		t.Fatalf("got %v\n%s", err, in)
 	}
 }

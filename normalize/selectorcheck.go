@@ -94,15 +94,7 @@ func podTemplatesOf(u map[string]any) []podTemplate {
 	podLabels, _ := podMetadata[fieldLabels].(map[string]any)
 	spec, _ := pod["spec"].(map[string]any)
 
-	set := labels.Set{}
-
-	for k, v := range podLabels {
-		if s, ok := v.(string); ok {
-			set[k] = s
-		}
-	}
-
-	return []podTemplate{{namespace: namespace, path: path, labels: set, spec: spec}}
+	return []podTemplate{{namespace: namespace, path: path, labels: stringLabels(podLabels), spec: spec}}
 }
 
 // podSelector is a label selector of a pod spec that selects pods in the
@@ -173,7 +165,7 @@ func (o *Options) filterNormalizeAndCheck(candidates []candidate) ([]Resource, [
 		return nil, nil, err
 	}
 
-	unmatched := pods.unmatchedPodSelectors(kept)
+	unmatched := o.unmatchedPodSelectors(kept, pods)
 	if len(unmatched) == 0 {
 		return kept, skipped, nil
 	}
@@ -216,7 +208,7 @@ func newPodIndex(candidates []candidate) podIndex {
 			idx.owned[describe(c.resource)] = true
 		}
 
-		for _, t := range podTemplatesOf(c.resource.Object) {
+		for _, t := range indexedPodTemplatesOf(c.resource.Object) {
 			key := t.namespace + "\x00" + t.labels.String()
 			if !seen[key] {
 				seen[key] = true
@@ -227,6 +219,58 @@ func newPodIndex(candidates []candidate) podIndex {
 	}
 
 	return idx
+}
+
+// indexedPodTemplatesOf returns the pod templates of a built-in workload,
+// and of a custom resource with spec.template (an Argo Rollout, an OpenShift
+// DeploymentConfig): its pods can be selected, but its own selectors are not
+// checked, their meaning is not known.
+func indexedPodTemplatesOf(u map[string]any) []podTemplate {
+	if templates := podTemplatesOf(u); templates != nil {
+		return templates
+	}
+
+	spec, _ := u["spec"].(map[string]any)
+	template, _ := spec["template"].(map[string]any)
+	podMetadata, _ := template[fieldMetadata].(map[string]any)
+
+	podLabels, ok := podMetadata[fieldLabels].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	metadata, _ := u[fieldMetadata].(map[string]any)
+	namespace, _ := metadata[fieldNamespace].(string)
+
+	return []podTemplate{{namespace: namespace, labels: stringLabels(podLabels)}}
+}
+
+// podLabelsAt returns the labels of the pod template at path of obj.
+func podLabelsAt(obj map[string]any, path string) map[string]any {
+	pod := obj
+
+	if path != "" {
+		for k := range strings.SplitSeq(path, ".") {
+			pod, _ = pod[k].(map[string]any)
+		}
+	}
+
+	podMetadata, _ := pod[fieldMetadata].(map[string]any)
+	podLabels, _ := podMetadata[fieldLabels].(map[string]any)
+
+	return podLabels
+}
+
+func stringLabels(m map[string]any) labels.Set {
+	set := labels.Set{}
+
+	for k, v := range m {
+		if s, ok := v.(string); ok {
+			set[k] = s
+		}
+	}
+
+	return set
 }
 
 // matches reports whether the selector matches a pod in namespace.
@@ -306,8 +350,10 @@ func ownNamespaceOnly(namespaces any, namespace string) bool {
 // matches no pod of the input in its namespace. The label values are
 // written twice, in the pod template and in the selector, so a typo is
 // easy, and the selector then silently matches nothing.
-func (idx podIndex) unmatchedPodSelectors(kept []Resource) []string {
+func (o *Options) unmatchedPodSelectors(kept []Resource, idx podIndex) []string {
 	var unmatched []string
+
+	removed := podLabelRemovals{o: o, cache: map[string]bool{}}
 
 	for _, r := range kept {
 		if idx.owned[describe(r)] {
@@ -316,7 +362,8 @@ func (idx podIndex) unmatchedPodSelectors(kept []Resource) []string {
 
 		for _, t := range podTemplatesOf(r.Object) {
 			for _, s := range podSelectorsOf(t.spec, joinPath(t.path, "spec"), t.namespace) {
-				if idx.matches(s.selector, t.namespace) {
+				selector, ok := removed.without(r.Object, t.path, s.selector)
+				if !ok || idx.matches(selector, t.namespace) {
 					continue
 				}
 
@@ -327,6 +374,85 @@ func (idx podIndex) unmatchedPodSelectors(kept []Resource) []string {
 	}
 
 	return unmatched
+}
+
+// podLabelRemovals knows which pod template labels the config removes,
+// like helm.sh/chart. A selector may contain them: in the normalized
+// output they are still in the selector, but not in the pod template.
+type podLabelRemovals struct {
+	o     *Options
+	cache map[string]bool
+}
+
+// without returns the selector without the requirements of labels that
+// the config removes from the pod template at path of obj, and false if
+// none is left.
+//
+//nolint:ireturn // labels.Selector is an interface
+func (p podLabelRemovals) without(obj map[string]any, path string, selector labels.Selector) (labels.Selector, bool) {
+	requirements, _ := selector.Requirements()
+	kept := labels.NewSelector()
+	n := 0
+
+	for _, r := range requirements {
+		value := "x"
+		if values := r.Values().List(); len(values) > 0 {
+			value = values[0]
+		}
+
+		if p.removes(obj, path, r.Key(), value) {
+			continue
+		}
+
+		kept = kept.Add(r)
+		n++
+	}
+
+	return kept, n > 0
+}
+
+// removes reports whether normalizing removes the label key=value from the
+// pod template at path of a resource of the kind of obj.
+func (p podLabelRemovals) removes(obj map[string]any, path, key, value string) bool {
+	apiVersion, _ := obj[fieldAPIVersion].(string)
+	kind, _ := obj[fieldKind].(string)
+
+	cacheKey := strings.Join([]string{apiVersion, kind, path, key, value}, "\x00")
+	if removed, ok := p.cache[cacheKey]; ok {
+		return removed
+	}
+
+	probe := map[string]any{fieldAPIVersion: apiVersion, fieldKind: kind, fieldMetadata: map[string]any{fieldName: "probe"}}
+
+	pod := probe
+
+	if path != "" {
+		for k := range strings.SplitSeq(path, ".") {
+			child := map[string]any{}
+			pod[k] = child
+			pod = child
+		}
+	}
+
+	podMetadata, _ := pod[fieldMetadata].(map[string]any)
+	if podMetadata == nil {
+		podMetadata = map[string]any{}
+		pod[fieldMetadata] = podMetadata
+	}
+
+	podMetadata[fieldLabels] = map[string]any{key: value}
+
+	removed := false
+
+	err := p.o.normalize(probe, nil)
+	if err == nil {
+		_, kept := stringLabels(podLabelsAt(probe, path))[key]
+		removed = !kept
+	}
+
+	p.cache[cacheKey] = removed
+
+	return removed
 }
 
 func formatLabels(set labels.Set) string {

@@ -1374,6 +1374,12 @@ spec:
 		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 
+	// explain shows the explanation, with a warning.
+	code, stdout, stderr = runCLI(t, stdin, "explain", "-", "--no-config-discovery")
+	if code != 0 || !strings.Contains(stdout, "Deployment") || !strings.Contains(stderr, "Warning: Deployment demo/gw from stdin") {
+		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
 	// Without the typo.
 	code, _, stderr = runCLI(t, strings.Replace(stdin, "gw-intrn", "gw-intern", 1), "norm", "-", "--no-config-discovery")
 	if code != 0 || stderr != "" {

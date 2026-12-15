@@ -34,6 +34,10 @@ Example:
 				return err
 			}
 
+			// explain is for debugging: a pod selector that matches no pod
+			// is a warning, so the explanation is still shown.
+			opts.StrictPodSelectors = false
+
 			opts, err = withPatches(opts, normInputs{args: args, patches: patches})
 			if err != nil {
 				return err

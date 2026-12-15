@@ -36,19 +36,24 @@ Error: pod selectors that match no pod of the input:
   Deployment gw/gw from deploy.yaml: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod of the input in its namespace, the labels of its pod are: app=gw-intern
 ```
 
-This applies to `norm`, `diff` and `explain`. The pods of the input are
-the pod templates of the workloads and the Pods, also the ones that a
+This applies to `norm` and `diff`; `explain` warns. The pods of the input
+are the pod templates of the workloads (also of custom resources with
+`spec.template`, like an Argo Rollout) and the Pods, also the ones that a
 filter skips (the Pods of a cluster dump). A resource without namespace
 can be in any namespace. Resources with a controller (the ReplicaSets of a
-Deployment, the Jobs of a CronJob) are checked at the controller.
+Deployment, the Jobs of a CronJob) are not checked, the controller is.
+Labels that the config removes from pod templates (`helm.sh/chart`) are
+ignored in the selectors, so the normalized output passes again.
 
-If a selector selects pods that are not in the input (pods of an operator,
-of a custom resource like an Argo Rollout, of another chart rendered
-separately), use `--allow-unmatched-pod-selectors`: then it is a warning on
-stderr. Not checked are selectors of other namespaces (`namespaceSelector`,
-`namespaces` with another namespace), with labels that controllers add
-(`pod-template-hash`, `job-name`, ...), and empty selectors. In the Go
-package it is a warning, unless `Options.StrictPodSelectors` is set.
+If a selector selects pods that are not in the input, use
+`--allow-unmatched-pod-selectors`: then it is a warning on stderr. Such
+pods are pods of an operator (a CloudNativePG cluster), pods of another
+chart rendered separately, or labels that are set at runtime (the role of a
+database pod). Not checked are selectors of other namespaces
+(`namespaceSelector`, `namespaces` with another namespace), with labels
+that controllers add (`pod-template-hash`, `job-name`, ...), and empty
+selectors. In the Go package it is a warning, unless
+`Options.StrictPodSelectors` is set.
 
 ```terminal
 # helm output -> normalized tree, one file per resource
