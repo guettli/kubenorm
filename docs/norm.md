@@ -102,6 +102,136 @@ CLUSTER=prod kubenorm norm --envsubst subst/common >/dev/null
 The output depends on the environment, so render in CI with the same
 variables. Don't put secrets in variables: they end up in `zz_rendered/`.
 
+## Patches (`--patches`)
+
+Some changes can't be made with the values of a chart: a sidecar, a limit
+the chart does not expose, a label on one resource. `--patches` applies
+patches from files and directories to the input, before normalization:
+
+<!-- gendocs: file patches/010-resources.yaml -->
+```yaml
+# Containers are merged by name: the limits of web change, a sidecar is added.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+spec:
+  template:
+    spec:
+      containers:
+      - name: web
+        resources:
+          limits:
+            memory: 2Gi
+      - name: log-shipper
+        image: fluent/fluent-bit:4.0
+```
+
+<!-- gendocs: file patches/020-team.yaml -->
+```yaml
+# "*": the Deployment web in every namespace. TEAM comes from the environment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: "*"
+  labels:
+    team: ${TEAM}
+```
+
+<!-- gendocs: session TEAM=platform kubenorm norm deploy.yaml --patches patches -->
+```text
+$ TEAM=platform kubenorm norm deploy.yaml --patches patches
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: web
+    team: platform
+  name: web
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - image: nginx:1.27
+        name: web
+        resources:
+          limits:
+            cpu: "1"
+            memory: 2Gi
+      - image: fluent/fluent-bit:4.0
+        name: log-shipper
+```
+
+The rules:
+
+- A patch names its target with `apiVersion` (only the group counts),
+  `kind`, `metadata.name` and `metadata.namespace`. The namespace is
+  required, unless the kind is cluster-scoped (then it must be missing, and
+  a namespace that the resource carries anyway is ignored). It is a glob:
+  `"*"` patches the resource in every namespace, `team-*` in the namespaces
+  starting with `team-`. `"*"` also matches a namespaced resource that has
+  no namespace (below `_cluster/`).
+- A patch that matches no resource is an error, and nothing is written. So
+  a renamed resource or a typo does not silently disable a patch.
+- The kinds of `k8s.io/api` (all versions, `apps/v1beta1` included) get a
+  [strategic merge patch](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch/),
+  like `kubectl patch`: lists like `containers`, `env` or `ports` are
+  merged by their key, and `$patch: delete` removes an item. The patch
+  strategies are those of the newest version of the kind. Other kinds get
+  a JSON merge patch ([RFC 7386](https://www.rfc-editor.org/rfc/rfc7386)):
+  maps are merged, `null` removes a key, lists are replaced as a whole. This
+  includes custom resources, CustomResourceDefinitions and APIServices.
+- A directive (`$patch`, `$retainKeys`, `$setElementOrder/...`) below a
+  field that the resource does not have is an error: write the field
+  without it.
+- A patch with only `$patch: delete` besides the target removes the
+  resource.
+- Patches are applied in order: the `--patches` flags in the order given, a
+  directory recursively with its files sorted by path in byte order (like
+  `LC_ALL=C sort`: `10-x.yaml` comes before `9-x.yaml`, so use `010-`,
+  `020-`, ...), the documents of a file from top to bottom. A later patch
+  overrides an earlier one.
+- `${NAME}` is replaced with the environment variable `NAME` in every patch,
+  with the strict rules of [`--envsubst`](#variables---envsubst): a
+  variable that is not set is an error. `$patch` is not touched.
+- Patches are applied after `--add-namespace-if-missing` and
+  `--overwrite-namespace`, so they target the final namespace, and before
+  the filters and the normalization, so their result is normalized too.
+- Every document of a patch file is a patch: a document without
+  `metadata` (a typo like `metdata:`) is an error, not ignored. SOPS-encrypted
+  patches and Lists are errors too.
+- A file must not be read both as an input and as a patch. `--patches`
+  can't be combined with `--check`.
+
+`kubenorm explain --patches DIR` shows every change of a patch:
+
+<!-- gendocs: session TEAM=platform kubenorm explain deploy.yaml --patches patches -->
+```text
+$ TEAM=platform kubenorm explain deploy.yaml --patches patches
+demo/apps_Deployment/web.yaml (from deploy.yaml)
+  ~ spec.template.spec.containers[0].resources.limits.memory: "1024Mi" -> "2Gi"  [patch patches/010-resources.yaml]
+  + spec.template.spec.containers[1]: {"image":"fluent/fluent-bit:4.0","name":"log-shipper"}  [patch patches/010-resources.yaml]
+  + metadata.labels.team: "platform"  [patch patches/020-team.yaml]
+  ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[apps-pod-template] in common config: ...*ontainers.resources.limits.*]
+  - metadata.creationTimestamp: "2026-01-01T00:00:00Z"  [removeFields[server-metadata] in common config: metadata.creationTimestamp]
+  - metadata.labels["helm.sh/chart"]: "web-1.2.3"  [removeFields[server-metadata] in common config: ...labels.helm\.sh/chart]
+  - status: {"replicas":2}  [removeFields[server-metadata] in common config: status]
+  - spec.template.spec.containers[0].imagePullPolicy: "IfNotPresent"  [removeFields[apps-pod-template-defaults] in common config: ...template.spec.*ontainers.imagePullPolicy]
+  - spec.revisionHistoryLimit: 10  [removeFields[deployment-defaults] in common config: spec.revisionHistoryLimit]
+```
+
 ## Helm and kustomize
 
 kubenorm reads stdin, so it fits behind every renderer:

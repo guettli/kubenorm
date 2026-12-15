@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/guettli/simplesub"
 )
@@ -50,6 +51,12 @@ func ReadPathsEnvsubst(inputPaths, envsubstPaths []string, lookup func(string) (
 // checkNoOverlap fails if one of substFiles is also one of the files of
 // inputPaths.
 func checkNoOverlap(inputPaths, substFiles []string) error {
+	return checkNoOverlapWith(inputPaths, substFiles, "via envsubst")
+}
+
+// checkNoOverlapWith fails if one of files is also one of the files of
+// inputPaths; how names the way files are read, for the error.
+func checkNoOverlapWith(inputPaths, files []string, how string) error {
 	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
 
 	inputFiles, err := collectFiles(paths)
@@ -68,14 +75,14 @@ func checkNoOverlap(inputPaths, substFiles []string) error {
 		seen[abs] = true
 	}
 
-	for _, f := range substFiles {
+	for _, f := range files {
 		abs, err := filepath.Abs(f)
 		if err != nil {
 			return fmt.Errorf("failed to resolve %s: %w", f, err)
 		}
 
 		if seen[abs] {
-			return fmt.Errorf("%s is read both as an input and via envsubst", f)
+			return fmt.Errorf("%s is read both as an input and %s", f, how)
 		}
 	}
 
@@ -83,6 +90,11 @@ func checkNoOverlap(inputPaths, substFiles []string) error {
 }
 
 func readSubstituted(files []string, lookup func(string) (string, bool)) ([]Resource, error) {
+	return readSubstitutedWith(files, lookup, ParseYAML)
+}
+
+// readSubstitutedWith is readSubstituted with another parser.
+func readSubstitutedWith(files []string, lookup func(string) (string, bool), parse func([]byte, string) ([]Resource, error)) ([]Resource, error) {
 	var (
 		resources []Resource
 		errs      []error
@@ -103,7 +115,7 @@ func readSubstituted(files []string, lookup func(string) (string, bool)) ([]Reso
 			continue
 		}
 
-		parsed, err := ParseYAML(data, f)
+		parsed, err := parse(data, f)
 		if err != nil {
 			// Values are inserted as they are: a value with a newline or
 			// ": " can break the YAML, and shifts the line numbers.
@@ -135,4 +147,60 @@ func withFile(file string, err error) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// ReadPatches reads the patches of Options.Patches from files and
+// directories (recursively, *.yaml and *.yml). The order is the order of
+// patchPaths, and within a directory the files sorted by path (byte order),
+// then the documents of a file. ${NAME} is replaced with the value lookup
+// returns for NAME, like in ReadPathsEnvsubst. A patch file must not be one
+// of the files of otherPaths (the inputs and the envsubst paths).
+func ReadPatches(patchPaths, otherPaths []string, lookup func(string) (string, bool)) ([]Resource, error) {
+	files, err := collectFiles(patchPaths)
+	if err != nil {
+		return nil, err
+	}
+
+	err = checkNoOverlapWith(otherPaths, files, "as a patch")
+	if err != nil {
+		return nil, err
+	}
+
+	return readSubstitutedWith(files, lookup, parsePatches)
+}
+
+// parsePatches parses the documents of a patch file. Unlike ParseYAML, a
+// document without metadata or a List is an error, not skipped: a patch
+// with a typo in "metadata" must not be ignored. SOPS-encrypted patches
+// are an error too.
+func parsePatches(data []byte, source string) ([]Resource, error) {
+	docs, err := splitDocuments(data, source)
+	if err != nil {
+		return nil, err
+	}
+
+	for i, doc := range docs {
+		if _, ok := doc[fieldMetadata].(map[string]any); !ok {
+			return nil, fmt.Errorf("document %d in %s: a patch needs apiVersion, kind and metadata with name", i+1, source)
+		}
+
+		if items, ok := doc["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(doc[fieldKind]), "List") && items != nil {
+			return nil, fmt.Errorf("document %d in %s: a List is not a patch, write one document per patch", i+1, source)
+		}
+
+		if isSOPSEncrypted(doc) {
+			return nil, fmt.Errorf("document %d in %s: SOPS-encrypted patches are not supported", i+1, source)
+		}
+	}
+
+	resources, err := ParseYAML(data, source)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(resources) != len(docs) {
+		return nil, fmt.Errorf("%s: a List is not a patch, write one document per patch", source)
+	}
+
+	return resources, nil
 }

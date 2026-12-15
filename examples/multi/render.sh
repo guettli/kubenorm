@@ -57,13 +57,15 @@ chart() {
 }
 
 # level DIR...: sets args to the kubenorm inputs of the levels DIR...:
-# DIR/static as input, DIR/subst with --envsubst.
+# DIR/static as input, DIR/subst with --envsubst, DIR/patches with
+# --patches (applied level by level, in each level sorted by file name).
 level() {
 	args=()
 	local dir
 	for dir in "$@"; do
 		if [ -d "$dir/static" ]; then args+=("$dir/static"); fi
 		if [ -d "$dir/subst" ]; then args+=(--envsubst "$dir/subst"); fi
+		if [ -d "$dir/patches" ]; then args+=(--patches "$dir/patches"); fi
 	done
 }
 

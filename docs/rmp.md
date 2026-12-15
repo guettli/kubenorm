@@ -133,9 +133,11 @@ clusters/CLUSTER/namespaces/NS/   one namespace; the directory decides that NS e
   values/podinfo.yaml   helm values, a later level overrides an earlier one
   static/               plain manifests
   subst/                manifests with ${NAME} placeholders (--envsubst)
+  patches/              patches of the rendered resources (--patches)
 ```
 
-On the first two levels, `every-namespace/` (with `static/` and `subst/`)
+On the first two levels, `every-namespace/` (with `static/`, `subst/` and
+`patches/`)
 holds manifests that are rendered into every namespace: of every cluster in
 `global/every-namespace/`, of one cluster in
 `clusters/CLUSTER/every-namespace/`. Typical content is the Namespace object,
@@ -146,6 +148,20 @@ without `metadata.namespace` get the namespace, and `${NAMESPACE}` is its
 name. On `global/` and `clusters/CLUSTER/` there is no namespace: a
 namespaced resource there must set `metadata.namespace`, otherwise it ends
 up below `_cluster/`, and `${NAMESPACE}` is an unset variable.
+
+[Patches](norm.md#patches---patches) change what a chart renders, where
+its values are not enough. A patch on the namespace levels writes
+`namespace: ${NAMESPACE}`; one in `global/patches/` or
+`clusters/CLUSTER/patches/` sees all namespaces of the cluster, so
+`namespace: "*"` patches a resource in all of them. The patches of the
+example add a label to every podinfo Deployment and more memory in one
+namespace. A patch that matches nothing stops the render.
+
+The patches of a namespace are applied in its own `kubenorm norm` call,
+those of `global/` and of the cluster in the last call. So unlike values,
+where the namespace level wins, a patch of `global/` or of the cluster
+changes a field after the namespace patches, and wins. Patch a field on one
+level only.
 
 [mise](https://mise.jdx.dev) pins kubenorm and helm, holds the variables
 and runs the clusters in parallel. `mise.toml` has no scripts, only one
@@ -168,7 +184,8 @@ with the values of the three levels, together with the `every-namespace/`
 manifests and the manifests of the namespace, into
 `kubenorm norm --add-namespace-if-missing NS`, which writes a normalized
 stream to a temporary directory. One last `kubenorm norm` reads these
-streams plus `static/` and `subst/` of `global/` and of the cluster, and
+streams plus `static/`, `subst/` and `patches/` of `global/` and of the
+cluster, and
 writes `zz_rendered/CLUSTER/` with `--clean-out-dir`. So:
 
 - a new namespace is a new directory, a new cluster a directory plus a task;

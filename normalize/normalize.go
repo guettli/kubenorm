@@ -116,6 +116,15 @@ type Options struct {
 	// like SetAnnotations. It must not contain control characters.
 	RenderedBy string
 
+	// Patches are applied in order after the namespace options and before
+	// the filters, see ReadPatches. A patch selects its target by the group
+	// of apiVersion, kind, metadata.name and metadata.namespace (a glob,
+	// "*" for every namespace; required unless the kind is cluster-scoped).
+	// Built-in kinds get a strategic merge patch, other kinds a JSON merge
+	// patch (RFC 7386). "$patch: delete" alone drops the resource. A patch
+	// that matches no resource is an error.
+	Patches []Resource
+
 	// Warn receives warnings about the input, for example a reference to a
 	// namespace that the namespace options cannot move. Nil discards them.
 	Warn func(msg string)

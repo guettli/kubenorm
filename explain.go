@@ -12,7 +12,10 @@ import (
 const explainValueLen = 60
 
 func buildExplainCmd() *cobra.Command {
-	var flags normFlags
+	var (
+		flags   normFlags
+		patches []string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "explain <file|dir|->...",
@@ -31,6 +34,11 @@ Example:
 				return err
 			}
 
+			opts, err = withPatches(opts, normInputs{args: args, patches: patches})
+			if err != nil {
+				return err
+			}
+
 			resources, err := readInputs(cmd, args...)
 			if err != nil {
 				return err
@@ -41,24 +49,7 @@ Example:
 				return err
 			}
 
-			var b strings.Builder
-
-			for _, e := range explanations {
-				fmt.Fprintf(&b, "%s (from %s)\n", e.Path, normalize.SourceLabel(e.Source))
-
-				switch {
-				case e.Dropped != "":
-					fmt.Fprintf(&b, "  dropped: %s\n", e.Dropped)
-				case len(e.Changes) == 0:
-					b.WriteString("  unchanged\n")
-				}
-
-				for _, c := range e.Changes {
-					b.WriteString("  " + formatChange(c) + "\n")
-				}
-			}
-
-			_, err = fmt.Fprint(cmd.OutOrStdout(), b.String())
+			_, err = fmt.Fprint(cmd.OutOrStdout(), formatExplanations(explanations))
 			if err != nil {
 				return fmt.Errorf("writing output: %w", err)
 			}
@@ -68,6 +59,7 @@ Example:
 	}
 
 	flags.register(cmd)
+	registerPatchesFlag(cmd, &patches)
 
 	return cmd
 }
@@ -96,4 +88,26 @@ func formatValue(v any, maxLen int) string {
 	}
 
 	return string(data)
+}
+
+// formatExplanations writes the explanations for the terminal.
+func formatExplanations(explanations []normalize.Explanation) string {
+	var b strings.Builder
+
+	for _, e := range explanations {
+		fmt.Fprintf(&b, "%s (from %s)\n", e.Path, normalize.SourceLabel(e.Source))
+
+		switch {
+		case e.Dropped != "":
+			fmt.Fprintf(&b, "  dropped: %s\n", e.Dropped)
+		case len(e.Changes) == 0:
+			b.WriteString("  unchanged\n")
+		}
+
+		for _, c := range e.Changes {
+			b.WriteString("  " + formatChange(c) + "\n")
+		}
+	}
+
+	return b.String()
 }
