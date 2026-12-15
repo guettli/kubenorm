@@ -38,10 +38,13 @@ Error: pod selectors that match no pod of the input:
 
 This applies to `norm` and `diff`; `explain` warns. The pods of the input
 are the pod templates of the workloads (also of custom resources with
-`spec.template`, like an Argo Rollout) and the Pods, also the ones that a
-filter skips (the Pods of a cluster dump). A resource without namespace
-can be in any namespace. Resources with a controller (the ReplicaSets of a
-Deployment, the Jobs of a CronJob) are not checked, the controller is.
+`spec.template`, like an OpenShift DeploymentConfig) and the Pods, also the
+ones that a filter skips (the Pods of a cluster dump). The selectors of
+Argo Rollouts are checked like the ones of Deployments; their pods can also
+have the labels of the canary, stable, active and preview metadata. A
+resource without namespace can be in any namespace. Resources with a
+controller (the ReplicaSets of a Deployment, the Jobs of a CronJob) are not
+checked, the controller is.
 Labels that the config removes from pod templates (`helm.sh/chart`) are
 ignored in the selectors, so the normalized output passes again.
 

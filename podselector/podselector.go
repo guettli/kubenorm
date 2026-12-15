@@ -5,11 +5,13 @@
 // then silently matches nothing.
 //
 // It works on unstructured objects (map[string]any, as decoded from YAML or
-// JSON) and knows where the pod template of the built-in workloads is, and
-// which selectors can be checked without a cluster: those which select
-// pods in the namespace of the pod, without labels which a controller adds.
-// kubenorm checks them against the pods of its input, konmon against the
-// pods of a cluster.
+// JSON) and knows where the pod template of the built-in workloads and of
+// Argo Rollouts is, and which selectors can be checked: SelectorsOf returns
+// those which select pods in the namespace of the pod, without labels
+// which a controller adds; AllSelectorsOf also those which select pods in
+// other namespaces (namespaces, namespaceSelector), which need the labels
+// of the namespaces. kubenorm checks the former against the pods of its
+// input, konmon all against the pods of a cluster.
 package podselector
 
 import (
@@ -31,8 +33,33 @@ type Template struct {
 	// "spec.template".
 	Path   string
 	Labels labels.Set
+	// ExtraLabels are labels which a controller adds to some of the pods:
+	// the canary, stable, active and preview metadata of an Argo Rollout.
+	ExtraLabels []labels.Set
 	// Spec is the pod spec; nil if there is none.
 	Spec map[string]any
+}
+
+// LabelSets returns the label sets the pods of the template can have:
+// Labels, and Labels with each of ExtraLabels.
+func (t Template) LabelSets() []labels.Set {
+	sets := make([]labels.Set, 0, 1+len(t.ExtraLabels))
+	sets = append(sets, t.Labels)
+
+	for _, extra := range t.ExtraLabels {
+		sets = append(sets, labels.Merge(t.Labels, extra))
+	}
+
+	return sets
+}
+
+// rolloutMetadata are the paths of the labels an Argo Rollout adds to its
+// canary, stable, active or preview pods.
+var rolloutMetadata = []string{
+	"spec.strategy.canary.canaryMetadata",
+	"spec.strategy.canary.stableMetadata",
+	"spec.strategy.blueGreen.activeMetadata",
+	"spec.strategy.blueGreen.previewMetadata",
 }
 
 // autoLabels are labels that controllers add to the pods they create, so
@@ -48,6 +75,7 @@ var autoLabels = []string{
 	"batch.kubernetes.io/controller-uid",
 	"batch.kubernetes.io/job-name",
 	"batch.kubernetes.io/job-completion-index",
+	"rollouts-pod-template-hash",
 }
 
 // IsAutoLabel reports whether controllers add the label key to the pods
@@ -78,17 +106,19 @@ var templatePaths = map[schema.GroupKind]string{
 	{Group: groupExtensions, Kind: "DaemonSet"}:  specTemplate,
 	{Group: "batch", Kind: "Job"}:                specTemplate,
 	{Group: "batch", Kind: "CronJob"}:            "spec.jobTemplate.spec.template",
+	{Group: "argoproj.io", Kind: "Rollout"}:      specTemplate,
 }
 
 // TemplatePath returns the path of the pod template of a built-in workload
-// kind ("" for a Pod), and false for other kinds.
+// kind or an Argo Rollout ("" for a Pod), and false for other kinds.
 func TemplatePath(gk schema.GroupKind) (string, bool) {
 	path, ok := templatePaths[gk]
 	return path, ok
 }
 
-// TemplateOf returns the pod template of a built-in workload or a Pod, and
-// false for other objects and a workload without template.
+// TemplateOf returns the pod template of a built-in workload, an Argo
+// Rollout or a Pod, and false for other objects and a workload without
+// template (a Rollout with workloadRef).
 func TemplateOf(obj map[string]any) (Template, bool) {
 	apiVersion, _ := obj["apiVersion"].(string)
 	kind, _ := obj["kind"].(string)
@@ -114,7 +144,18 @@ func TemplateOf(obj map[string]any) (Template, bool) {
 	podLabels, _ := podMetadata["labels"].(map[string]any)
 	spec, _ := pod["spec"].(map[string]any)
 
-	return Template{Namespace: namespace, Path: path, Labels: StringLabels(podLabels), Spec: spec}, true
+	t := Template{Namespace: namespace, Path: path, Labels: StringLabels(podLabels), Spec: spec}
+
+	if group == "argoproj.io" {
+		for _, p := range rolloutMetadata {
+			extra, _ := At(obj, p)["labels"].(map[string]any)
+			if len(extra) > 0 {
+				t.ExtraLabels = append(t.ExtraLabels, StringLabels(extra))
+			}
+		}
+	}
+
+	return t, true
 }
 
 // At returns the map at a dotted path of obj (obj for ""), nil if there is
@@ -146,28 +187,62 @@ func StringLabels(m map[string]any) labels.Set {
 	return set
 }
 
-// Selector is a label selector of a pod spec that selects pods in the
-// namespace of the pod.
+// Selector is a label selector of a pod spec that selects pods, and the
+// namespaces of the pods it selects.
 type Selector struct {
 	// Path of the term or constraint's labelSelector, e.g.
 	// "spec.template.spec.topologySpreadConstraints[0].labelSelector".
 	Path          string
 	LabelSelector metav1.LabelSelector
 	Selector      labels.Selector
+	// Namespaces are the namespaces of the selected pods: those of the
+	// term's namespaces, or the namespace of the pod if the term has
+	// neither namespaces nor a namespaceSelector (also "" for a pod without
+	// namespace, as rendered by helm template: it can be in any).
+	Namespaces []string
+	// NamespaceLabelSelector is the term's namespaceSelector, which selects
+	// further namespaces by their labels ({} selects all); nil if the term
+	// has none. NamespaceSelector is the same, parsed.
+	NamespaceLabelSelector *metav1.LabelSelector
+	NamespaceSelector      labels.Selector
+}
+
+// OwnNamespaceOnly reports whether the selector selects only pods in the
+// namespace of the pod, ns.
+func (s Selector) OwnNamespaceOnly(ns string) bool {
+	return s.NamespaceSelector == nil && len(s.Namespaces) > 0 &&
+		!slices.ContainsFunc(s.Namespaces, func(n string) bool { return n != ns })
+}
+
+// InNamespace reports whether the selector selects pods in the namespace
+// ns with the labels nsLabels. nsLabels are all labels of the namespace,
+// including kubernetes.io/metadata.name, which the API server sets and
+// namespaceSelectors often use.
+func (s Selector) InNamespace(ns string, nsLabels labels.Set) bool {
+	return slices.Contains(s.Namespaces, ns) || (s.NamespaceSelector != nil && s.NamespaceSelector.Matches(nsLabels))
 }
 
 // SelectorsOf returns the selectors of the pod affinity, pod anti-affinity
-// and topology spread constraints of a pod spec at path. Selectors that
-// cannot be checked are left out: they select pods in other namespaces
-// (namespaces, namespaceSelector), use labels that a controller adds,
-// select nothing (nil) or everything ({}), or are invalid.
-// matchLabelKeys and mismatchLabelKeys add conditions that the pod itself
-// fulfills, so they are ignored.
+// and topology spread constraints of a pod spec at path which select pods
+// in the namespace of the pod. Selectors that cannot be checked are left
+// out: they use labels that a controller adds, select nothing (nil) or
+// everything ({}), or are invalid. matchLabelKeys and mismatchLabelKeys add
+// conditions that the pod itself fulfills, so they are ignored.
 func SelectorsOf(spec map[string]any, path, namespace string) []Selector {
+	all := AllSelectorsOf(spec, path, namespace)
+
+	return slices.DeleteFunc(all, func(s Selector) bool { return !s.OwnNamespaceOnly(namespace) })
+}
+
+// AllSelectorsOf is SelectorsOf, also with the selectors which select pods
+// in other namespaces: by namespaces, or by a namespaceSelector. For a pod
+// without namespace (""), a selector of its own namespace has the
+// Namespaces [""].
+func AllSelectorsOf(spec map[string]any, path, namespace string) []Selector {
 	var selectors []Selector
 
-	add := func(term map[string]any, at string) {
-		if s, ok := termSelector(term, namespace); ok {
+	add := func(term map[string]any, at string, affinityTerm bool) {
+		if s, ok := termSelector(term, namespace, affinityTerm); ok {
 			s.Path = join(at, "labelSelector")
 			selectors = append(selectors, s)
 		}
@@ -182,21 +257,21 @@ func SelectorsOf(spec map[string]any, path, namespace string) []Selector {
 		required, _ := a["requiredDuringSchedulingIgnoredDuringExecution"].([]any)
 		for i, t := range required {
 			term, _ := t.(map[string]any)
-			add(term, fmt.Sprintf("%s.requiredDuringSchedulingIgnoredDuringExecution[%d]", at, i))
+			add(term, fmt.Sprintf("%s.requiredDuringSchedulingIgnoredDuringExecution[%d]", at, i), true)
 		}
 
 		preferred, _ := a["preferredDuringSchedulingIgnoredDuringExecution"].([]any)
 		for i, t := range preferred {
 			weighted, _ := t.(map[string]any)
 			term, _ := weighted["podAffinityTerm"].(map[string]any)
-			add(term, fmt.Sprintf("%s.preferredDuringSchedulingIgnoredDuringExecution[%d].podAffinityTerm", at, i))
+			add(term, fmt.Sprintf("%s.preferredDuringSchedulingIgnoredDuringExecution[%d].podAffinityTerm", at, i), true)
 		}
 	}
 
 	constraints, _ := spec["topologySpreadConstraints"].([]any)
 	for i, c := range constraints {
 		constraint, _ := c.(map[string]any)
-		add(constraint, fmt.Sprintf("%s[%d]", join(path, "topologySpreadConstraints"), i))
+		add(constraint, fmt.Sprintf("%s[%d]", join(path, "topologySpreadConstraints"), i), false)
 	}
 
 	return selectors
@@ -210,11 +285,39 @@ func join(path, key string) string {
 	return path + "." + key
 }
 
-// termSelector returns the label selector of an affinity term or topology
-// spread constraint of a pod in namespace, if it can be checked.
-func termSelector(term map[string]any, namespace string) (Selector, bool) {
-	if term == nil || term["namespaceSelector"] != nil || !ownNamespaceOnly(term["namespaces"], namespace) {
+// termSelector returns the label selector of an affinity term or (not
+// affinityTerm) a topology spread constraint of a pod in namespace, if it
+// can be checked. A topology spread constraint has no namespaces and no
+// namespaceSelector: it selects pods of the own namespace.
+func termSelector(term map[string]any, namespace string, affinityTerm bool) (Selector, bool) {
+	if term == nil {
 		return Selector{}, false
+	}
+
+	var (
+		namespaces      []string
+		nsLabelSelector *metav1.LabelSelector
+		nsSelector      labels.Selector
+	)
+
+	if affinityTerm {
+		var ok bool
+
+		namespaces, ok = termNamespaces(term["namespaces"])
+		if !ok {
+			return Selector{}, false
+		}
+
+		if raw := term["namespaceSelector"]; raw != nil {
+			nsLabelSelector, nsSelector, ok = parseLabelSelector(raw)
+			if !ok {
+				return Selector{}, false
+			}
+		}
+	}
+
+	if len(namespaces) == 0 && nsSelector == nil {
+		namespaces = []string{namespace}
 	}
 
 	raw, ok := term["labelSelector"].(map[string]any)
@@ -222,15 +325,8 @@ func termSelector(term map[string]any, namespace string) (Selector, bool) {
 		return Selector{}, false
 	}
 
-	var ls metav1.LabelSelector
-
-	err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &ls)
-	if err != nil {
-		return Selector{}, false
-	}
-
-	selector, err := metav1.LabelSelectorAsSelector(&ls)
-	if err != nil || selector.Empty() {
+	ls, selector, ok := parseLabelSelector(raw)
+	if !ok || selector.Empty() {
 		return Selector{}, false
 	}
 
@@ -241,22 +337,58 @@ func termSelector(term map[string]any, namespace string) (Selector, bool) {
 		}
 	}
 
-	return Selector{LabelSelector: ls, Selector: selector}, true
+	return Selector{
+		LabelSelector: *ls, Selector: selector, Namespaces: namespaces,
+		NamespaceLabelSelector: nsLabelSelector, NamespaceSelector: nsSelector,
+	}, true
 }
 
-// ownNamespaceOnly reports whether the namespaces of an affinity term
-// select only the namespace of the pod: none, or only its own.
-func ownNamespaceOnly(namespaces any, namespace string) bool {
-	list, _ := namespaces.([]any)
-	if namespaces != nil && list == nil {
-		return false
+// termNamespaces returns the namespaces of an affinity term, and false if
+// they are not a list of strings.
+func termNamespaces(raw any) ([]string, bool) {
+	if raw == nil {
+		return nil, true
 	}
+
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, false
+	}
+
+	namespaces := make([]string, 0, len(list))
 
 	for _, n := range list {
-		if n != namespace || namespace == "" {
-			return false
+		s, ok := n.(string)
+		if !ok {
+			return nil, false
 		}
+
+		namespaces = append(namespaces, s)
 	}
 
-	return true
+	return namespaces, true
+}
+
+// parseLabelSelector parses a label selector, false if it is invalid.
+//
+//nolint:ireturn // labels.Selector is an interface
+func parseLabelSelector(raw any) (*metav1.LabelSelector, labels.Selector, bool) {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return nil, nil, false
+	}
+
+	var ls metav1.LabelSelector
+
+	err := runtime.DefaultUnstructuredConverter.FromUnstructured(m, &ls)
+	if err != nil {
+		return nil, nil, false
+	}
+
+	selector, err := metav1.LabelSelectorAsSelector(&ls)
+	if err != nil {
+		return nil, nil, false
+	}
+
+	return &ls, selector, true
 }
