@@ -24,6 +24,24 @@ typo like `app: flex-gateway-"gw"` is an error too. This applies to
 templates, to `matchLabels`, to `nodeSelector` and to the `selector` of a
 Service: there the typo would otherwise be a selector that matches nothing.
 
+The labels of a pod are written twice: in the pod template and in the
+selectors of its pod affinity, pod anti-affinity and topology spread
+constraints. A typo in one of them is valid, and the selector silently
+matches nothing. So kubenorm warns (on stderr, the exit code stays) about a
+selector that matches no pod of the input in its namespace, and prints the
+labels of the pod:
+
+```text
+Warning: Deployment gw/gw from deploy.yaml: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod of the input in its namespace, the labels of its pod are: app=gw-intern
+```
+
+The pods of the input are the pod templates of the workloads and the Pods,
+also the ones that are skipped. A selector of pods that are not in the
+input (pods of an operator, of another chart) gets the warning too. Not
+checked are selectors of other namespaces (`namespaces`,
+`namespaceSelector`), with `matchLabelKeys` or labels that controllers add
+(`pod-template-hash`, `job-name`, ...), and empty selectors.
+
 ```terminal
 # helm output -> normalized tree, one file per resource
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -

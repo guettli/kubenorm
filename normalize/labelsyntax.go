@@ -44,7 +44,7 @@ func checkLabelSyntax(obj map[string]any) error {
 		return nil
 	}
 
-	if group == "" && (kind == "Service" || kind == "ReplicationController") {
+	if group == "" && (kind == "Service" || kind == kindReplicationController) {
 		spec, _ := obj["spec"].(map[string]any)
 
 		err := checkLabelMap(spec["selector"], "spec.selector")
