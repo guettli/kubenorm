@@ -138,7 +138,17 @@ spec:
 		{
 			name: "the pods of a custom resource with spec.template count",
 			yaml: deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: canary}}")) +
+				"apiVersion: apps.openshift.io/v1\nkind: DeploymentConfig\nmetadata: {name: canary, namespace: ns}\nspec: {template: {metadata: {labels: {app: canary}}, spec: {affinity: {podAntiAffinity: {requiredDuringSchedulingIgnoredDuringExecution: [{topologyKey: h, labelSelector: {matchLabels: {app: nothing}}}]}}}}}\n",
+		},
+		{
+			name: "an Argo Rollout is checked, and its pods count",
+			yaml: deployment("web", "{app: web}", antiAffinity("labelSelector: {matchLabels: {app: canary}}")) +
 				"apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nmetadata: {name: canary, namespace: ns}\nspec: {template: {metadata: {labels: {app: canary}}, spec: {affinity: {podAntiAffinity: {requiredDuringSchedulingIgnoredDuringExecution: [{topologyKey: h, labelSelector: {matchLabels: {app: nothing}}}]}}}}}\n",
+			want: []string{"Rollout ns/canary from in.yaml"},
+		},
+		{
+			name: "the canary labels of an Argo Rollout count",
+			yaml: "apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nmetadata: {name: web, namespace: ns}\nspec: {strategy: {canary: {canaryMetadata: {labels: {role: canary}}}}, template: {metadata: {labels: {app: web}}, spec: {affinity: {podAntiAffinity: {requiredDuringSchedulingIgnoredDuringExecution: [{topologyKey: h, labelSelector: {matchLabels: {app: web, role: canary}}}]}}}}}\n",
 		},
 		{
 			name: "namespaces of a resource without namespace",

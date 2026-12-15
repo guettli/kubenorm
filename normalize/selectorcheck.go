@@ -12,7 +12,8 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 )
 
-// podTemplatesOf returns the pod template of a built-in workload.
+// podTemplatesOf returns the pod template of a built-in workload or an Argo
+// Rollout.
 func podTemplatesOf(u map[string]any) []podselector.Template {
 	t, ok := podselector.TemplateOf(u)
 	if !ok {
@@ -84,11 +85,13 @@ func newPodIndex(candidates []candidate) podIndex {
 		}
 
 		for _, t := range indexedPodTemplatesOf(c.resource.Object) {
-			key := t.Namespace + "\x00" + t.Labels.String()
-			if !seen[key] {
-				seen[key] = true
+			for _, set := range t.LabelSets() {
+				key := t.Namespace + "\x00" + set.String()
+				if !seen[key] {
+					seen[key] = true
 
-				idx.labels[t.Namespace] = append(idx.labels[t.Namespace], t.Labels)
+					idx.labels[t.Namespace] = append(idx.labels[t.Namespace], set)
+				}
 			}
 		}
 	}
@@ -96,10 +99,10 @@ func newPodIndex(candidates []candidate) podIndex {
 	return idx
 }
 
-// indexedPodTemplatesOf returns the pod templates of a built-in workload,
-// and of a custom resource with spec.template (an Argo Rollout, an OpenShift
-// DeploymentConfig): its pods can be selected, but its own selectors are not
-// checked, their meaning is not known.
+// indexedPodTemplatesOf returns the pod templates of a built-in workload or
+// an Argo Rollout, and of another custom resource with spec.template (an
+// OpenShift DeploymentConfig): its pods can be selected, but its own
+// selectors are not checked, their meaning is not known.
 func indexedPodTemplatesOf(u map[string]any) []podselector.Template {
 	if templates := podTemplatesOf(u); templates != nil {
 		return templates

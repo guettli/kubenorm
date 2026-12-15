@@ -42,12 +42,17 @@ uses it to check them against the pods of a cluster.
 ```go
 import "github.com/guettli/kubenorm/podselector"
 
-if t, ok := podselector.TemplateOf(obj); ok { // a Pod or a built-in workload
+if t, ok := podselector.TemplateOf(obj); ok { // a Pod, a built-in workload or an Argo Rollout
 	for _, s := range podselector.SelectorsOf(t.Spec, t.Path+".spec", t.Namespace) {
 		fmt.Println(s.Path, s.Selector) // match s.Selector against pod labels
 	}
 }
 ```
+
+`SelectorsOf` returns the selectors of pods in the pod's own namespace.
+`AllSelectorsOf` also returns the ones of terms with `namespaces` or a
+`namespaceSelector`; `s.InNamespace(ns, nsLabels)` tells whether such a
+selector selects pods in a namespace with these labels.
 
 ## Why not kyaml?
 
