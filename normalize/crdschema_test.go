@@ -1,38 +1,81 @@
 package normalize
 
 import (
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
 )
 
-// The api-server drops empty omitempty fields of a CRD schema, for example
-// the "properties: {}" of Strimzi's Kafka status.clusterSecurity.
-func TestPruneEmptyCRDSchemaFields(t *testing.T) {
+// processCRDSpec runs a CRD through Process and returns its spec as YAML.
+func processCRDSpec(t *testing.T, crd string) string {
+	t.Helper()
+
+	resources, err := ParseYAML([]byte(crd), "crd.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kept, err := (&Options{}).Process(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := yaml.Marshal(kept[0].Unstructured().Object["spec"])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(got)
+}
+
+// The api-server drops the empty omitempty fields and the null pointer
+// fields of a CRD, for example the "properties: {}" of Strimzi's Kafka
+// status.clusterSecurity. Pointer fields keep their empty value, and the
+// values of default, example and enum are data, not schemas.
+func TestPruneEmptyCRDFields(t *testing.T) {
 	t.Parallel()
 
-	resources, err := ParseYAML([]byte(`
+	crd := `
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata: {name: kafkas.kafka.strimzi.io}
 spec:
   group: kafka.strimzi.io
-  names: {kind: Kafka, plural: kafkas}
+  names: {kind: Kafka, plural: kafkas, shortNames: [], categories: [], singular: ""}
   scope: Namespaced
   versions:
   - name: v1
+    served: true
+    storage: false
+    deprecated: false
+    deprecationWarning: null
+    additionalPrinterColumns:
+    - {name: Ready, type: string, jsonPath: .status.ready, priority: 0, description: ""}
+    selectableFields: []
     schema:
       openAPIV3Schema:
         type: object
         required: []
+        description: ""
         properties:
           status:
             type: object
+            nullable: false
             properties:
               clusterSecurity:
                 type: object
                 properties: {}
                 x-kubernetes-preserve-unknown-fields: true
+              keep:
+                type: object
+                x-kubernetes-preserve-unknown-fields: false
+                default: {properties: {}, a: ""}
+                example: {required: []}
+                minimum: 0
+                maximum: null
+                x-kubernetes-validations:
+                - {rule: "true", message: "", fieldPath: ""}
               env:
                 type: array
                 items:
@@ -44,23 +87,34 @@ spec:
                     enum: []
                   properties:
                     value: {type: string}
+              tuple:
+                items:
+                - {properties: {}}
+                additionalItems: {required: []}
+              maps:
+                additionalProperties: {properties: {}, format: ""}
+                patternProperties:
+                  "^a": {enum: []}
+                not: {anyOf: []}
+                definitions:
+                  d: {allOf: []}
+                dependencies:
+                  x: {required: []}
+                  w: [z]
               properties: {}
-`), "crd.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
+`
 
-	kept, err := (&Options{}).Process(resources)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := yaml.Marshal(asMap(kept[0].Unstructured().Object["spec"])["versions"])
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := `- name: v1
+	want := `group: kafka.strimzi.io
+names:
+  kind: Kafka
+  plural: kafkas
+scope: Namespaced
+versions:
+- additionalPrinterColumns:
+  - jsonPath: .status.ready
+    name: Ready
+    type: string
+  name: v1
   schema:
     openAPIV3Schema:
       properties:
@@ -81,11 +135,55 @@ spec:
                   value:
                     type: string
               type: array
+            keep:
+              default:
+                a: ""
+                properties: {}
+              example:
+                required: []
+              minimum: 0
+              type: object
+              x-kubernetes-preserve-unknown-fields: false
+              x-kubernetes-validations:
+              - rule: "true"
+            maps:
+              additionalProperties: {}
+              definitions:
+                d: {}
+              dependencies:
+                w:
+                - z
+                x: {}
+              not: {}
+              patternProperties:
+                ^a: {}
             properties: {}
+            tuple:
+              additionalItems: {}
+              items:
+              - {}
           type: object
       type: object
+  served: true
+  storage: false
 `
-	if string(got) != want {
-		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+
+	got := processCRDSpec(t, crd)
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
+
+	again := processCRDSpec(t, "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: kafkas.kafka.strimzi.io}\nspec:\n"+indent(got))
+	if again != got {
+		t.Errorf("not idempotent:\n%s", again)
+	}
+}
+
+func indent(s string) string {
+	var out strings.Builder
+	for line := range strings.Lines(s) {
+		out.WriteString("  " + line)
+	}
+
+	return out.String()
 }

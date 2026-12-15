@@ -30,6 +30,7 @@ const (
 	fieldMetadata         = "metadata"
 	fieldAPIVersion       = "apiVersion"
 	fieldKind             = "kind"
+	fieldType             = "type"
 	fieldName             = "name"
 	fieldNamespace        = "namespace"
 	fieldGenerateName     = "generateName"
@@ -185,7 +186,8 @@ func identityOf(item *unstructured.Unstructured, isNamespaced bool) objectIdenti
 
 // Normalize modifies obj in place: removes managed fields, handles Secrets,
 // canonicalizes quantityFields, applies the removeFields and setMetadata
-// rules, sets SetLabels, SetAnnotations and RenderedBy and prunes empty labels/annotations.
+// rules, removes the empty fields of CRDs that the api-server drops, sets
+// SetLabels, SetAnnotations and RenderedBy and prunes empty labels/annotations.
 //
 // Unlike Process, it handles a single object and skips everything that needs
 // the other resources or decides about keeping one: no namespace options
@@ -231,8 +233,8 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	o.applyRemoveRules(obj, t)
 
 	if isCRD(&unstructured.Unstructured{Object: obj}) {
-		t.step(obj, "empty schema fields of the CRD are removed (properties: {}, required: [], ...)", func() {
-			pruneEmptyCRDSchemaFields(obj)
+		t.step(obj, "empty fields of the CRD are removed, like the api-server does (properties: {}, description: \"\", ...)", func() {
+			pruneEmptyCRDFields(obj)
 		})
 	}
 

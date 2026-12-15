@@ -88,7 +88,7 @@ Next: put the commands into a `render.sh` and check in CI that
 - writes quantities in the canonical form of the api-server
   (`cpu: 1000m` → `cpu: "1"`, `memory: 1024Mi` → `memory: 1Gi`, `cpu: 0.5` → `cpu: 500m`)
 - removes empty fields of CRD schemas that the api-server drops
-  (`properties: {}`, `required: []`, ...)
+  (`properties: {}`, `description: ""`, `nullable: false`, ...)
 - removes tool noise (`helm.sh/chart` labels, tracking labels and
   annotations of kapp, Argo CD, Flux and Fleet/Wrangler,
   `last-applied-configuration`, restart timestamps, leader election, sync bookkeeping, ...)
