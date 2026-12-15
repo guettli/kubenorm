@@ -93,6 +93,7 @@ jobs:
         env:
           MISE_DISABLE_TOOLS: github:guettli/kubenorm
         run: |
+          before=$(find edge-cluster/zz_rendered -type f | sort | xargs sha256sum)
           sed -i 's/name: frontend-podinfo/name: frontend-podnfo/' edge-cluster/shop-prd/frontend-values.yaml
           if PATH="$RUNNER_TEMP/bin:$PATH" mise run render:edge-cluster 2>"$RUNNER_TEMP/err"; then
             echo "mise run render succeeded despite the typo"; exit 1
@@ -101,8 +102,10 @@ jobs:
           grep -q 'app.kubernetes.io/name=frontend-podnfo' "$RUNNER_TEMP/err" || {
             echo "mise run render failed, but not because of the typo"; exit 1; }
           git checkout -- edge-cluster/shop-prd/frontend-values.yaml
-          git diff --exit-code HEAD -- edge-cluster/zz_rendered || {
-            echo "edge-cluster/zz_rendered changed although its render failed"; exit 1; }
+          after=$(find edge-cluster/zz_rendered -type f | sort | xargs sha256sum)
+          if [ "$before" != "$after" ]; then
+            echo "edge-cluster/zz_rendered changed although its render failed"; exit 1
+          fi
 
       - uses: helm/kind-action@v1
 
