@@ -11,7 +11,7 @@ import (
 const unknownFieldsInput = `
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
-metadata: {name: widgets.example.com}
+metadata: {name: widgets.example.com, lables: {a: b}}
 spec:
   group: example.com
   names: {kind: Widget, plural: widgets}
@@ -28,6 +28,7 @@ spec:
             type: object
             properties:
               size: {type: integer}
+              pod: {type: object, x-kubernetes-embedded-resource: true}
               template:
                 type: object
                 x-kubernetes-embedded-resource: true
@@ -39,6 +40,9 @@ metadata: {name: w, namespace: ns}
 spec:
   size: 1
   sise: 2
+  # Empty unknown fields have no effect: removed, but no error.
+  empty: {}
+  pod: {apiVersion: v1, kind: Pod, metadata: {name: p, creationTimestamp: null}}
   template:
     apiVersion: v1
     kind: Pod
@@ -73,9 +77,10 @@ spec:
       limit: {cpu: "1"}
   overhead: {cpu: "1"}
 ---
-apiVersion: other.example.com/v1
-kind: Gadget
-metadata: {name: g, namespace: ns, lables: {a: b}}
+# A document of another tool, without CRD: not checked.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata: {name: g, description: kept}
 spec: {unknownCRD: kept}
 `
 
@@ -87,7 +92,7 @@ var wantUnknownFields = []string{
 	"Deployment ns/d from in.yaml: unknown field spec.template.spec.containers[0].imagePullPolicyy",
 	"Deployment ns/d from in.yaml: unknown field spec.template.spec.containers[0].env[0].valu",
 	"Pod ns/p from in.yaml: unknown field spec.containers[0].resources.limit",
-	"Gadget ns/g from in.yaml: unknown field metadata.lables",
+	"CustomResourceDefinition /widgets.example.com from in.yaml: unknown field metadata.lables",
 }
 
 func processUnknown(t *testing.T, opts *Options, in string) ([]Resource, error) {
@@ -122,10 +127,9 @@ func TestUnknownFields_Strict(t *testing.T) {
 	}
 }
 
-// Without StrictUnknownFields, they are warnings; either way they are
-// removed, like the api-server does. What a schema or metadata allows
-// stays: additional fields of a preserve-unknown-fields embedded resource,
-// the spec of a custom resource without CRD.
+// Without StrictUnknownFields, they are warnings, and they are kept: the
+// api-server may be newer than kubenorm or the CRD. Empty unknown fields
+// are removed, without warning.
 func TestUnknownFields_Warn(t *testing.T) {
 	t.Parallel()
 
@@ -143,7 +147,7 @@ func TestUnknownFields_Warn(t *testing.T) {
 	}
 
 	for _, w := range warnings {
-		if !strings.HasSuffix(w, ", the api-server drops it") {
+		if !strings.Contains(w, ", kept: the api-server drops it") {
 			t.Errorf("warning %q", w)
 		}
 	}
@@ -159,16 +163,41 @@ func TestUnknownFields_Warn(t *testing.T) {
 		out += string(b) + "---\n"
 	}
 
-	for _, gone := range []string{"sise", "lables", "annotaions", "replcas", "imagePullPolicyy", "valu", "limit:"} {
+	for _, stays := range []string{
+		"sise", "lables", "annotaions", "replcas", "imagePullPolicyy", "valu", "limit:",
+		"anything: kept", "unknownCRD: kept", "description: kept", "size: 1", "limits:", "overhead:",
+	} {
+		if !strings.Contains(out, stays) {
+			t.Errorf("%s removed:\n%s", stays, out)
+		}
+	}
+
+	for _, gone := range []string{"empty:", "creationTimestamp"} {
 		if strings.Contains(out, gone) {
 			t.Errorf("%s not removed:\n%s", gone, out)
 		}
 	}
+}
 
-	for _, stays := range []string{"anything: kept", "unknownCRD: kept", "size: 1", "limits:", "overhead:"} {
-		if !strings.Contains(out, stays) {
-			t.Errorf("%s removed:\n%s", stays, out)
-		}
+// With StrictUnknownFields, the output (of explain, which continues) has
+// no unknown field.
+func TestUnknownFields_StrictRemoves(t *testing.T) {
+	t.Parallel()
+
+	obj := map[string]any{
+		fieldAPIVersion: "v1",
+		fieldKind:       "ConfigMap",
+		fieldMetadata:   map[string]any{"name": "c", "namespace": "ns"},
+		"date":          map[string]any{"a": "b"},
+	}
+
+	msgs, err := (&Options{StrictUnknownFields: true}).normalize(obj, nil)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("msgs = %q, err = %v", msgs, err)
+	}
+
+	if _, ok := obj["date"]; ok {
+		t.Error("date not removed")
 	}
 }
 
@@ -229,10 +258,6 @@ func TestUnknownFields_Normalize(t *testing.T) {
 	err := (&Options{StrictUnknownFields: true}).Normalize(obj)
 	if !errors.Is(err, ErrUnknownField) || !strings.Contains(err.Error(), "unknown field date") {
 		t.Fatalf("err = %v, want unknown field date", err)
-	}
-
-	if _, ok := obj["date"]; ok {
-		t.Error("date not removed")
 	}
 }
 

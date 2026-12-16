@@ -2,6 +2,7 @@ package normalize
 
 import (
 	"github.com/guettli/kubenorm/internal/builtinfields"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -35,13 +36,19 @@ func appendPath(path []any, elem any) []any {
 // api-server drops: the empty ones ("", false, 0, {}, [] or null, for
 // example selector: {} of a Service or matchLabels: {}) and the unknown
 // ones, which it records in unknown. The table is generated from the types
-// of k8s.io/api. Of other kinds, only metadata is known: the api-server
-// stores it as ObjectMeta for every kind.
+// of k8s.io/api. Of a CRD (its types are not in the table), only metadata
+// is known. Other kinds are left alone: a custom resource is pruned by its
+// CRD (see pruneResource), and a document of another tool (a Backstage
+// catalog-info.yaml) never reaches an api-server.
 func pruneBuiltinFields(obj map[string]any, unknown *unknownFields) {
 	typ, ok := builtinTypeOf(obj)
 	if ok {
 		pruneTyped(obj, typ, nil, unknown)
 
+		return
+	}
+
+	if !isCRD(&unstructured.Unstructured{Object: obj}) {
 		return
 	}
 

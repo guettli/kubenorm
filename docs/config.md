@@ -111,11 +111,11 @@ keepFields:                    # never removed by removeFields or pruning
   `--no-common-config`.
 - Unknown fields: the api-server drops a field that the type of the
   resource does not have, so kubenorm removes it and fails (with
-  `--allow-unknown-fields` it warns), see
-  [unknown fields](norm.md). Known are the fields of the built-in kinds,
-  `metadata` of every kind, and the fields of custom resources whose CRD is
-  known. `keepFields` keeps an unknown field, and an unknown field that a
-  `removeFields` rule removes is no error.
+  `--allow-unknown-fields` it warns and keeps it), see
+  [kubenorm norm](norm.md). Known are the fields of the built-in kinds and
+  of custom resources whose CRD is known. `keepFields` keeps an unknown
+  field, and an unknown field that a `removeFields` rule removes is no
+  error.
 - Pruning by CRD schemas: if the CRD of a custom resource is part of the
   input or given with `--crds`, kubenorm prunes the resource like the
   api-server does (its structural pruning): fields the schema (of the

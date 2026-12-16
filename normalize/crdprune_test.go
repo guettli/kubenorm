@@ -1,9 +1,43 @@
 package normalize
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
+
+// pruneYAML normalizes the resources of the YAML with StrictUnknownFields
+// (so unknown fields are removed) and the CRDs of the YAML, ignoring the
+// messages about unknown fields, and returns them as YAML.
+func pruneYAML(t *testing.T, in string) string {
+	t.Helper()
+
+	resources, err := ParseYAML([]byte(in), "in.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := (&Options{StrictUnknownFields: true}).WithCRDs(resources)
+	out := ""
+
+	for _, r := range resources {
+		_, err := opts.normalize(r.Object, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		b, err := yaml.Marshal(r.Object)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		out += "---\n" + string(b)
+	}
+
+	return out
+}
 
 // The api-server prunes the fields a CRD schema does not know and null in
 // non-nullable fields. x-kubernetes-preserve-unknown-fields,
@@ -11,7 +45,7 @@ import (
 func TestPruneByCRDSchema(t *testing.T) {
 	t.Parallel()
 
-	got := processYAML(t, `
+	got := pruneYAML(t, `
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata: {name: widgets.example.com}
@@ -197,7 +231,7 @@ spec:
 func TestPruneByCRDSchema_Structural(t *testing.T) {
 	t.Parallel()
 
-	got := processYAML(t, `
+	got := pruneYAML(t, `
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata: {name: widgets.example.com}
@@ -327,14 +361,15 @@ spec: {a: x, legacy: 1}
 		{"v1beta1", crd("apiextensions.k8s.io/v1beta1", ""), nil, true},
 		{"later CRD wins", crd("apiextensions.k8s.io/v1", ""), crd("apiextensions.k8s.io/v1", "preserveUnknownFields: true"), true},
 	} {
-		opts := (&Options{}).WithCRDs(tc.known)
+		opts := (&Options{StrictUnknownFields: true}).WithCRDs(append(tc.known, tc.in...))
+		obj := widget()[0].Unstructured().Object
 
-		kept, err := opts.Process(append(tc.in, widget()...))
+		_, err := opts.normalize(obj, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		spec := asMap(kept[len(kept)-1].Unstructured().Object["spec"])
+		spec := asMap(obj["spec"])
 		if _, ok := spec["legacy"]; ok != tc.wantLegacy {
 			t.Errorf("%s: spec = %v", tc.name, spec)
 		}
@@ -379,9 +414,9 @@ spec:
 		"spec":     map[string]any{"a": nil, "kept": int64(1), "typo": int64(1)},
 	}
 
-	err = (&Options{Config: cfg}).WithCRDs(crd).Normalize(obj)
-	if err != nil {
-		t.Fatal(err)
+	err = (&Options{Config: cfg, StrictUnknownFields: true}).WithCRDs(crd).Normalize(obj)
+	if !errors.Is(err, ErrUnknownField) || !strings.Contains(err.Error(), "spec.typo") || strings.Contains(err.Error(), "spec.kept") {
+		t.Fatalf("err = %v, want unknown field spec.typo", err)
 	}
 
 	spec := asMap(obj["spec"])

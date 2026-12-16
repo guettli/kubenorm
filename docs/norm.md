@@ -68,18 +68,27 @@ Error: unknown fields, the api-server drops them:
   Deployment web/web from deploy.yaml: unknown field spec.template.spec.containers[0].imagePullPolicyy
 ```
 
-Known are all fields of the built-in kinds (generated from `k8s.io/api`),
-`metadata` of every kind, and the fields of custom resources whose CRD is
-part of the input or given with `--crds`, by the CRD schema
+Known are the fields of the built-in kinds (generated from `k8s.io/api`;
+of CustomResourceDefinitions only `metadata`), and of custom resources whose
+CRD is part of the input or given with `--crds`, by the CRD schema
 (`x-kubernetes-preserve-unknown-fields` and `additionalProperties` allow
-other fields, and a custom resource without known CRD is not checked
-beyond `metadata`). The field is removed from the output either way, as in
-the cluster. A field that `keepFields` keeps or a `removeFields` rule
-removes is no error: use a `removeFields` rule for the typo of a chart you
-cannot change. If the cluster is newer than kubenorm or than the CRD of
-`--crds`, so that it knows the field, use `--allow-unknown-fields`: then it
-is a warning on stderr. In the Go package it is a warning, unless
-`Options.StrictUnknownFields` is set.
+other fields; `metadata`, also of embedded resources, is checked like the
+api-server does). Not checked are custom resources without known CRD (and
+documents of other tools, like a Backstage `catalog-info.yaml`), the `spec`
+of CRDs and APIServices, and API versions that `k8s.io/api` no longer has.
+The common config removes `status`, so it is not checked either.
+
+The field is removed from the output, as in the cluster. An unknown field
+that is empty (`null`, `{}`, `[]`, `""`) is removed without error: it has
+no effect, and Go clients write `creationTimestamp: null` into the pod
+templates of custom resources. A field that `keepFields` keeps or a
+`removeFields` rule removes is no error: use a `removeFields` rule for the
+typo of a chart you cannot change. If the cluster has another version than
+kubenorm or the CRD, so that it knows the field (a new field, or an alpha
+field that `k8s.io/api` has dropped since), use `--allow-unknown-fields`:
+then it is a warning on stderr, and the field is kept, so a difference in
+it stays visible in `kubenorm diff`. In the Go package it is such a
+warning, unless `Options.StrictUnknownFields` is set.
 
 ```terminal
 # helm output -> normalized tree, one file per resource

@@ -13,8 +13,12 @@ import (
 var ErrUnknownField = errors.New("unknown fields, the api-server drops them")
 
 // unknownFieldMessages returns a message per unknown field that is gone
-// from obj: not kept by keepFields and not removed by a removeFields rule
-// anyway (a known typo of a chart one cannot change).
+// from obj: not kept by keepFields, not removed by a removeFields rule
+// anyway (a known typo of a chart one cannot change), and not empty (null,
+// {} or [] has no effect; a Go client writes creationTimestamp: null into
+// the pod template of a custom resource). Without StrictUnknownFields,
+// these fields are put back: the api-server may be newer than kubenorm or
+// the CRD and know them, and removing them would hide a real difference.
 func (o *Options) unknownFieldMessages(obj map[string]any, unknown unknownFields) []string {
 	if len(unknown) == 0 {
 		return nil
@@ -25,11 +29,15 @@ func (o *Options) unknownFieldMessages(obj map[string]any, unknown unknownFields
 	var msgs []string
 
 	for i, u := range unknown {
-		if removedByRules[i] || hasPath(obj, u.path) {
+		if removedByRules[i] || isEmpty(u.value) || hasPath(obj, u.path) {
 			continue
 		}
 
 		msgs = append(msgs, "unknown field "+formatPath(u.path))
+
+		if !o.StrictUnknownFields {
+			restorePath(obj, u.path, u.value)
+		}
 	}
 
 	return msgs
@@ -131,7 +139,7 @@ func (o *Options) reportUnknownFields(msgs []string) error {
 	}
 
 	for _, msg := range msgs {
-		o.warnf("%s, the api-server drops it", msg)
+		o.warnf("%s, kept: the api-server drops it, unless it is newer than kubenorm or the CRD", msg)
 	}
 
 	return nil
