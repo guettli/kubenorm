@@ -560,6 +560,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, []Skipped, error) {
 	include := make([]bool, len(candidates))
 	skips := make([]Skip, len(candidates))
+	unknown := make([][]string, len(candidates))
 
 	err := parallelFor(len(candidates), func(i int) error {
 		c := candidates[i]
@@ -579,9 +580,13 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, []Skip
 			return nil
 		}
 
-		err := o.normalize(r.Object, c.tracer)
+		msgs, err := o.normalize(r.Object, c.tracer)
 		if err != nil {
 			return fmt.Errorf("%s: %w", describe(r), err)
+		}
+
+		for _, msg := range msgs {
+			unknown[i] = append(unknown[i], describe(r)+": "+msg)
 		}
 
 		if c.explanation != nil {
@@ -596,6 +601,18 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, []Skip
 		return nil, nil, err
 	}
 
+	err = o.reportUnknownFields(slices.Concat(unknown...))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	kept, skipped := splitCandidates(candidates, include, skips)
+
+	return kept, skipped, nil
+}
+
+// splitCandidates returns the included candidates and the skipped ones.
+func splitCandidates(candidates []candidate, include []bool, skips []Skip) ([]Resource, []Skipped) {
 	kept := make([]Resource, 0, len(candidates))
 
 	var skipped []Skipped
@@ -609,7 +626,7 @@ func (o *Options) filterAndNormalize(candidates []candidate) ([]Resource, []Skip
 		}
 	}
 
-	return kept, skipped, nil
+	return kept, skipped
 }
 
 func describe(r Resource) string {

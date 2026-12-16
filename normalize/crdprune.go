@@ -64,21 +64,24 @@ func (s structural) defaultValue() any { return s["default"] }
 // pruning.PruneWithOptions(obj, schema, isResourceRoot=true) and
 // PruneNonNullableNullsWithoutDefaults. Instead of the latter's later
 // Default, a null with a default becomes the default right away; the
-// default rules of the CRD then remove it where it is a property.
-func pruneResource(obj map[string]any, schema map[string]any) {
+// default rules of the CRD then remove it where it is a property. The
+// removed unknown fields are recorded in unknown.
+func pruneResource(obj map[string]any, schema map[string]any, unknown *unknownFields) {
 	root := structural(maps.Clone(schema))
 	root["x-kubernetes-embedded-resource"] = true
 
-	pruneUnknown(obj, root)
+	pruneUnknown(obj, root, nil, unknown)
 	pruneNulls(obj, root)
 }
 
 var resourceMetaFields = map[string]bool{fieldAPIVersion: true, fieldKind: true, fieldMetadata: true}
 
-// pruneUnknown is prune of pruning/algorithm.go.
-func pruneUnknown(x any, s structural) {
+// pruneUnknown is prune of pruning/algorithm.go. The metadata of an
+// embedded resource is stored as ObjectMeta, like schemaobjectmeta.Coerce
+// does.
+func pruneUnknown(x any, s structural, path []any, unknown *unknownFields) {
 	if s != nil && s.flag("x-kubernetes-preserve-unknown-fields") {
-		skipPruneUnknown(x, s)
+		skipPruneUnknown(x, s, path, unknown)
 
 		return
 	}
@@ -86,6 +89,10 @@ func pruneUnknown(x any, s structural) {
 	switch typed := x.(type) {
 	case map[string]any:
 		if s == nil {
+			for k, v := range typed {
+				unknown.add(path, k, v)
+			}
+
 			clear(typed)
 
 			return
@@ -93,21 +100,24 @@ func pruneUnknown(x any, s structural) {
 
 		for k, v := range typed {
 			if s.flag("x-kubernetes-embedded-resource") && resourceMetaFields[k] {
+				pruneEmbeddedMetadata(k, v, path, unknown)
+
 				continue
 			}
 
 			if prop, ok := s.property(k); ok {
-				pruneUnknown(v, prop)
+				pruneUnknown(v, prop, appendPath(path, k), unknown)
 
 				continue
 			}
 
 			if additional, ok := s.additional(); ok {
-				pruneUnknown(v, additional)
+				pruneUnknown(v, additional, appendPath(path, k), unknown)
 
 				continue
 			}
 
+			unknown.add(path, k, v)
 			delete(typed, k)
 		}
 	case []any:
@@ -116,15 +126,25 @@ func pruneUnknown(x any, s structural) {
 			items = s.items()
 		}
 
-		for _, v := range typed {
-			pruneUnknown(v, items)
+		for i, v := range typed {
+			pruneUnknown(v, items, appendPath(path, i), unknown)
 		}
 	}
 }
 
+// pruneEmbeddedMetadata prunes the field key of an embedded resource if it
+// is metadata.
+func pruneEmbeddedMetadata(key string, value any, path []any, unknown *unknownFields) {
+	if key != fieldMetadata {
+		return
+	}
+
+	pruneTypedValue(value, objectMetaType, appendPath(path, key), unknown)
+}
+
 // skipPruneUnknown is skipPrune of pruning/algorithm.go: unknown fields
 // stay, known ones are pruned by their schema.
-func skipPruneUnknown(x any, s structural) {
+func skipPruneUnknown(x any, s structural, path []any, unknown *unknownFields) {
 	if s == nil {
 		return
 	}
@@ -133,22 +153,24 @@ func skipPruneUnknown(x any, s structural) {
 	case map[string]any:
 		for k, v := range typed {
 			if s.flag("x-kubernetes-embedded-resource") && resourceMetaFields[k] {
+				pruneEmbeddedMetadata(k, v, path, unknown)
+
 				continue
 			}
 
 			if prop, ok := s.property(k); ok {
-				pruneUnknown(v, prop)
+				pruneUnknown(v, prop, appendPath(path, k), unknown)
 
 				continue
 			}
 
 			if additional, ok := s.additional(); ok {
-				pruneUnknown(v, additional)
+				pruneUnknown(v, additional, appendPath(path, k), unknown)
 			}
 		}
 	case []any:
-		for _, v := range typed {
-			skipPruneUnknown(v, s.items())
+		for i, v := range typed {
+			skipPruneUnknown(v, s.items(), appendPath(path, i), unknown)
 		}
 	}
 }

@@ -164,8 +164,8 @@ data:
 		},
 		{
 			name: "flags in compact JSON, a query with an @, camelCase names, flag and value as two args",
-			in: `apiVersion: v1
-kind: ConfigMap
+			in: `apiVersion: example.com/v1
+kind: Config
 metadata: {name: c, namespace: default}
 data:
   json: '{"args":["--db-password=fixture-json-pass","--log-level=info"]}'

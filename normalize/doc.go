@@ -22,8 +22,8 @@
 //  3. Process: Options.Process sets namespaces, drops filtered and
 //     SOPS-encrypted resources and normalizes the rest in place: quantities,
 //     then pruning like the api-server (empty fields of built-in kinds and
-//     CRDs, fields unknown to the CRD schema of a custom resource), then
-//     remove rules, then setMetadata rules, then the labels and annotations
+//     CRDs, unknown fields of built-in kinds, of metadata and of custom
+//     resources with known CRD), then remove rules, then setMetadata rules, then the labels and annotations
 //     of the Options. Explain does the same and records every change.
 //  4. Write: Render encodes the resources like kubectl and maps them to
 //     their paths (two resources on one path are an error). Rendered.WriteDir
@@ -45,8 +45,10 @@
 //   - namespace.go: scope of kinds (built-in, CRDs, config) and namespace
 //     handling, including references to namespaces in other objects.
 //   - quantity.go: canonical quantities (1000m becomes "1").
-//   - omitempty.go: empty fields of built-in kinds, by the table in
-//     internal/builtinfields (generated from k8s.io/api).
+//   - omitempty.go: empty and unknown fields of built-in kinds and of
+//     metadata, by the table in internal/builtinfields (generated from
+//     k8s.io/api).
+//   - unknownfields.go: reporting unknown fields (StrictUnknownFields).
 //   - crdschema.go: empty fields of CRDs.
 //   - crdrules.go, crdprune.go: rules from CRDs (quantities, defaults) and
 //     the pruning of custom resources by their schema.

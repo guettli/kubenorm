@@ -1,6 +1,6 @@
 // Package builtinfields holds the table of the fields of the built-in
-// Kubernetes kinds that the api-server drops when they are empty, generated
-// from k8s.io/api by internal/patchmetagen. It is a package of its own, so
+// Kubernetes kinds, and which of them the api-server drops when they are
+// empty, generated from k8s.io/api by internal/patchmetagen. It is a package of its own, so
 // the many field names of the table don't count for the goconst linter of
 // package normalize.
 package builtinfields

@@ -54,6 +54,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "A typo in the selector or in the labels of the pod? If the selector selects pods of another input or of an operator, use --allow-unmatched-pod-selectors.")
 		}
 
+		if errors.Is(err, normalize.ErrUnknownField) {
+			fmt.Fprintln(stderr, "A typo? Fix the field. If you cannot change the input (a chart), remove the field with a removeFields rule. If the cluster and kubenorm (or the CRD) differ in version, so that the cluster knows the field, use --allow-unknown-fields: it keeps the field.")
+		}
+
 		return exitError
 	}
 }
@@ -144,6 +148,7 @@ type normFlags struct {
 	setAnnotations        []string
 	renderedBy            string
 	allowUnmatchedPodSels bool
+	allowUnknownFields    bool
 	// flagSet tells which flags were given.
 	flagSet *pflag.FlagSet
 }
@@ -171,6 +176,7 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.StringArrayVar(&f.setAnnotations, "set-annotation", nil, "Set this annotation (key=value, repeatable) on every resource, replacing an existing value")
 	fl.StringVar(&f.renderedBy, "rendered-by", "", "Set the annotation "+normalize.RenderedByAnnotation+" to this value (e.g. the script that renders the manifests) on every resource")
 	fl.BoolVar(&f.allowUnmatchedPodSels, "allow-unmatched-pod-selectors", false, "Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)")
+	fl.BoolVar(&f.allowUnknownFields, "allow-unknown-fields", false, "Warn and keep the field instead of failing when a resource has a field that its type does not have (built-in kinds, custom resources whose CRD is known): for a cluster of another version than kubenorm or the CRD, which knows the field")
 	fl.BoolVar(&f.noConfigDiscovery, "no-config-discovery", false, "Do not load "+discoveredConfigName+" from the current directory or its parents")
 }
 
@@ -263,6 +269,7 @@ func (f *normFlags) options(stderr io.Writer) (*normalize.Options, error) {
 func (f *normFlags) setChangeOptions(opts *normalize.Options) error {
 	opts.KeepManagedFields = f.keepManagedFields
 	opts.StrictPodSelectors = !f.allowUnmatchedPodSels
+	opts.StrictUnknownFields = !f.allowUnknownFields
 	opts.RedactSecrets = f.redactSecrets
 	opts.SecretsAsStringData = f.secretsAsStringData
 	opts.AddNamespaceIfMissing = strings.TrimSpace(f.addNamespaceIfMissing)
