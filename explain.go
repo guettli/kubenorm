@@ -35,8 +35,10 @@ Example:
 			}
 
 			// explain is for debugging: a pod selector that matches no pod
-			// is a warning, so the explanation is still shown.
+			// and an unknown field are warnings, so the explanation is
+			// still shown.
 			opts.StrictPodSelectors = false
+			opts.StrictUnknownFields = false
 
 			opts, err = withPatches(opts, normInputs{args: args, patches: patches})
 			if err != nil {

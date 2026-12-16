@@ -25,8 +25,9 @@ type omitField struct {
 
 // GenerateOmitEmpty returns the source of
 // internal/builtinfields/builtinfields_generated.go:
-// per version and kind of the built-in APIs, the fields the api-server
-// drops when they are empty. It stores built-in objects as protobuf, so an
+// per version and kind of the built-in APIs, all fields, and which of them
+// the api-server drops when they are empty. A field that is not in the
+// table is unknown: the api-server drops it too. It stores built-in objects as protobuf, so an
 // empty map or list reads back as nil, and encodes them as JSON: a field
 // tagged omitempty (or omitzero) that is no pointer and no struct is gone
 // if it is "", false, 0, {} or []. Pointer fields keep their empty value.
@@ -52,8 +53,6 @@ func GenerateOmitEmpty() ([]byte, error) {
 	for _, t := range kinds {
 		collectOmit(t, types)
 	}
-
-	pruneOmit(types)
 
 	return renderOmit(kinds, types)
 }
@@ -197,52 +196,6 @@ func hasCustomJSON(t reflect.Type) bool {
 	return t.Implements(jsonMarshaler) || reflect.PointerTo(t).Implements(jsonMarshaler)
 }
 
-// pruneOmit removes the fields that lead to no omitted field.
-func pruneOmit(types map[string]map[string]omitField) {
-	relevant := map[string]bool{}
-
-	for changed := true; changed; {
-		changed = false
-
-		for name, fields := range types {
-			if relevant[name] {
-				continue
-			}
-
-			for _, f := range fields {
-				if f.empty != "" || relevant[f.typ] {
-					relevant[name] = true
-					changed = true
-
-					break
-				}
-			}
-		}
-	}
-
-	for name, fields := range types {
-		if !relevant[name] {
-			delete(types, name)
-
-			continue
-		}
-
-		for key, f := range fields {
-			if !relevant[f.typ] {
-				f.typ = ""
-			}
-
-			if f.empty == "" && f.typ == "" {
-				delete(fields, key)
-
-				continue
-			}
-
-			fields[key] = f
-		}
-	}
-}
-
 func renderOmit(kinds map[schema.GroupVersionKind]reflect.Type, types map[string]map[string]omitField) ([]byte, error) {
 	var b bytes.Buffer
 
@@ -259,16 +212,12 @@ func renderOmit(kinds map[schema.GroupVersionKind]reflect.Type, types map[string
 
 	for _, gvk := range gvks {
 		name := typeName(kinds[gvk])
-		if _, ok := types[name]; !ok {
-			continue
-		}
-
 		fmt.Fprintf(&b, "\t{Group: %q, Version: %q, Kind: %q}: %q,\n", gvk.Group, gvk.Version, gvk.Kind, name)
 	}
 
 	b.WriteString("}\n\n")
 
-	b.WriteString("// Types holds, per type, the fields the api-server drops when they are\n// empty (Empty) or that lead to such fields (Type).\n")
+	b.WriteString("// Types holds, per type, all fields: which ones the api-server drops when\n// they are empty (Empty), and the type of the struct values (Type).\n")
 	b.WriteString("var Types = map[string]map[string]Field{\n")
 
 	for _, name := range slices.Sorted(maps.Keys(types)) {

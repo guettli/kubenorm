@@ -180,14 +180,26 @@ var Kinds = map[schema.GroupVersionKind]string{
 	{Group: "storagemigration.k8s.io", Version: "v1beta1", Kind: "StorageVersionMigration"}:                "api/storagemigration/v1beta1.StorageVersionMigration",
 }
 
-// Types holds, per type, the fields the api-server drops when they are
-// empty (Empty) or that lead to such fields (Type).
+// Types holds, per type, all fields: which ones the api-server drops when
+// they are empty (Empty), and the type of the struct values (Type).
 var Types = map[string]map[string]Field{
 	"api/admissionregistration/v1.ApplyConfiguration": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/admissionregistration/v1.AuditAnnotation": {
+		"key":             {Type: "", List: false, Map: false, Empty: ""},
+		"valueExpression": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/admissionregistration/v1.ExpressionWarning": {
+		"fieldRef": {Type: "", List: false, Map: false, Empty: ""},
+		"warning":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/admissionregistration/v1.JSONPatch": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/admissionregistration/v1.MatchCondition": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1.MatchResources": {
 		"excludeResourceRules": {Type: "api/admissionregistration/v1.NamedRuleWithOperations", List: true, Map: false, Empty: "array"},
@@ -215,23 +227,26 @@ var Types = map[string]map[string]Field{
 	},
 	"api/admissionregistration/v1.MutatingAdmissionPolicySpec": {
 		"failurePolicy":      {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":    {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":    {Type: "api/admissionregistration/v1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints":   {Type: "api/admissionregistration/v1.MatchResources", List: false, Map: false, Empty: "null"},
 		"mutations":          {Type: "api/admissionregistration/v1.Mutation", List: true, Map: false, Empty: "array"},
 		"paramKind":          {Type: "api/admissionregistration/v1.ParamKind", List: false, Map: false, Empty: "null"},
 		"reinvocationPolicy": {Type: "", List: false, Map: false, Empty: "string"},
-		"variables":          {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":          {Type: "api/admissionregistration/v1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1.MutatingWebhook": {
-		"clientConfig":       {Type: "api/admissionregistration/v1.WebhookClientConfig", List: false, Map: false, Empty: ""},
-		"failurePolicy":      {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":    {Type: "", List: true, Map: false, Empty: "array"},
-		"matchPolicy":        {Type: "", List: false, Map: false, Empty: "null"},
-		"namespaceSelector":  {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
-		"objectSelector":     {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
-		"reinvocationPolicy": {Type: "", List: false, Map: false, Empty: "null"},
-		"rules":              {Type: "api/admissionregistration/v1.RuleWithOperations", List: true, Map: false, Empty: "array"},
-		"timeoutSeconds":     {Type: "", List: false, Map: false, Empty: "null"},
+		"admissionReviewVersions": {Type: "", List: true, Map: false, Empty: ""},
+		"clientConfig":            {Type: "api/admissionregistration/v1.WebhookClientConfig", List: false, Map: false, Empty: ""},
+		"failurePolicy":           {Type: "", List: false, Map: false, Empty: "null"},
+		"matchConditions":         {Type: "api/admissionregistration/v1.MatchCondition", List: true, Map: false, Empty: "array"},
+		"matchPolicy":             {Type: "", List: false, Map: false, Empty: "null"},
+		"name":                    {Type: "", List: false, Map: false, Empty: ""},
+		"namespaceSelector":       {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"objectSelector":          {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"reinvocationPolicy":      {Type: "", List: false, Map: false, Empty: "null"},
+		"rules":                   {Type: "api/admissionregistration/v1.RuleWithOperations", List: true, Map: false, Empty: "array"},
+		"sideEffects":             {Type: "", List: false, Map: false, Empty: ""},
+		"timeoutSeconds":          {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1.MutatingWebhookConfiguration": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -242,6 +257,7 @@ var Types = map[string]map[string]Field{
 	"api/admissionregistration/v1.Mutation": {
 		"applyConfiguration": {Type: "api/admissionregistration/v1.ApplyConfiguration", List: false, Map: false, Empty: "null"},
 		"jsonPatch":          {Type: "api/admissionregistration/v1.JSONPatch", List: false, Map: false, Empty: "null"},
+		"patchType":          {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1.NamedRuleWithOperations": {
 		"apiGroups":     {Type: "", List: true, Map: false, Empty: "array"},
@@ -269,11 +285,13 @@ var Types = map[string]map[string]Field{
 		"scope":       {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1.ServiceReference": {
-		"path": {Type: "", List: false, Map: false, Empty: "null"},
-		"port": {Type: "", List: false, Map: false, Empty: "null"},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
+		"path":      {Type: "", List: false, Map: false, Empty: "null"},
+		"port":      {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1.TypeChecking": {
-		"expressionWarnings": {Type: "", List: true, Map: false, Empty: "array"},
+		"expressionWarnings": {Type: "api/admissionregistration/v1.ExpressionWarning", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1.ValidatingAdmissionPolicy": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -295,13 +313,13 @@ var Types = map[string]map[string]Field{
 		"validationActions": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1.ValidatingAdmissionPolicySpec": {
-		"auditAnnotations": {Type: "", List: true, Map: false, Empty: "array"},
+		"auditAnnotations": {Type: "api/admissionregistration/v1.AuditAnnotation", List: true, Map: false, Empty: "array"},
 		"failurePolicy":    {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":  {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":  {Type: "api/admissionregistration/v1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints": {Type: "api/admissionregistration/v1.MatchResources", List: false, Map: false, Empty: "null"},
 		"paramKind":        {Type: "api/admissionregistration/v1.ParamKind", List: false, Map: false, Empty: "null"},
 		"validations":      {Type: "api/admissionregistration/v1.Validation", List: true, Map: false, Empty: "array"},
-		"variables":        {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":        {Type: "api/admissionregistration/v1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1.ValidatingAdmissionPolicyStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -309,14 +327,17 @@ var Types = map[string]map[string]Field{
 		"typeChecking":       {Type: "api/admissionregistration/v1.TypeChecking", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1.ValidatingWebhook": {
-		"clientConfig":      {Type: "api/admissionregistration/v1.WebhookClientConfig", List: false, Map: false, Empty: ""},
-		"failurePolicy":     {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":   {Type: "", List: true, Map: false, Empty: "array"},
-		"matchPolicy":       {Type: "", List: false, Map: false, Empty: "null"},
-		"namespaceSelector": {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
-		"objectSelector":    {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
-		"rules":             {Type: "api/admissionregistration/v1.RuleWithOperations", List: true, Map: false, Empty: "array"},
-		"timeoutSeconds":    {Type: "", List: false, Map: false, Empty: "null"},
+		"admissionReviewVersions": {Type: "", List: true, Map: false, Empty: ""},
+		"clientConfig":            {Type: "api/admissionregistration/v1.WebhookClientConfig", List: false, Map: false, Empty: ""},
+		"failurePolicy":           {Type: "", List: false, Map: false, Empty: "null"},
+		"matchConditions":         {Type: "api/admissionregistration/v1.MatchCondition", List: true, Map: false, Empty: "array"},
+		"matchPolicy":             {Type: "", List: false, Map: false, Empty: "null"},
+		"name":                    {Type: "", List: false, Map: false, Empty: ""},
+		"namespaceSelector":       {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"objectSelector":          {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"rules":                   {Type: "api/admissionregistration/v1.RuleWithOperations", List: true, Map: false, Empty: "array"},
+		"sideEffects":             {Type: "", List: false, Map: false, Empty: ""},
+		"timeoutSeconds":          {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1.ValidatingWebhookConfiguration": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -325,9 +346,14 @@ var Types = map[string]map[string]Field{
 		"webhooks":   {Type: "api/admissionregistration/v1.ValidatingWebhook", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1.Validation": {
+		"expression":        {Type: "", List: false, Map: false, Empty: ""},
 		"message":           {Type: "", List: false, Map: false, Empty: "string"},
 		"messageExpression": {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":            {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/admissionregistration/v1.Variable": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1.WebhookClientConfig": {
 		"caBundle": {Type: "", List: true, Map: false, Empty: "string"},
@@ -337,8 +363,20 @@ var Types = map[string]map[string]Field{
 	"api/admissionregistration/v1alpha1.ApplyConfiguration": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/admissionregistration/v1alpha1.AuditAnnotation": {
+		"key":             {Type: "", List: false, Map: false, Empty: ""},
+		"valueExpression": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/admissionregistration/v1alpha1.ExpressionWarning": {
+		"fieldRef": {Type: "", List: false, Map: false, Empty: ""},
+		"warning":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/admissionregistration/v1alpha1.JSONPatch": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/admissionregistration/v1alpha1.MatchCondition": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1alpha1.MatchResources": {
 		"excludeResourceRules": {Type: "api/admissionregistration/v1alpha1.NamedRuleWithOperations", List: true, Map: false, Empty: "array"},
@@ -366,16 +404,17 @@ var Types = map[string]map[string]Field{
 	},
 	"api/admissionregistration/v1alpha1.MutatingAdmissionPolicySpec": {
 		"failurePolicy":      {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":    {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":    {Type: "api/admissionregistration/v1alpha1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints":   {Type: "api/admissionregistration/v1alpha1.MatchResources", List: false, Map: false, Empty: "null"},
 		"mutations":          {Type: "api/admissionregistration/v1alpha1.Mutation", List: true, Map: false, Empty: "array"},
 		"paramKind":          {Type: "api/admissionregistration/v1alpha1.ParamKind", List: false, Map: false, Empty: "null"},
 		"reinvocationPolicy": {Type: "", List: false, Map: false, Empty: "string"},
-		"variables":          {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":          {Type: "api/admissionregistration/v1alpha1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1alpha1.Mutation": {
 		"applyConfiguration": {Type: "api/admissionregistration/v1alpha1.ApplyConfiguration", List: false, Map: false, Empty: "null"},
 		"jsonPatch":          {Type: "api/admissionregistration/v1alpha1.JSONPatch", List: false, Map: false, Empty: "null"},
+		"patchType":          {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1alpha1.NamedRuleWithOperations": {
 		"apiGroups":     {Type: "", List: true, Map: false, Empty: "array"},
@@ -396,7 +435,7 @@ var Types = map[string]map[string]Field{
 		"selector":                {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1alpha1.TypeChecking": {
-		"expressionWarnings": {Type: "", List: true, Map: false, Empty: "array"},
+		"expressionWarnings": {Type: "api/admissionregistration/v1alpha1.ExpressionWarning", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1alpha1.ValidatingAdmissionPolicy": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -418,13 +457,13 @@ var Types = map[string]map[string]Field{
 		"validationActions": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1alpha1.ValidatingAdmissionPolicySpec": {
-		"auditAnnotations": {Type: "", List: true, Map: false, Empty: "array"},
+		"auditAnnotations": {Type: "api/admissionregistration/v1alpha1.AuditAnnotation", List: true, Map: false, Empty: "array"},
 		"failurePolicy":    {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":  {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":  {Type: "api/admissionregistration/v1alpha1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints": {Type: "api/admissionregistration/v1alpha1.MatchResources", List: false, Map: false, Empty: "null"},
 		"paramKind":        {Type: "api/admissionregistration/v1alpha1.ParamKind", List: false, Map: false, Empty: "null"},
 		"validations":      {Type: "api/admissionregistration/v1alpha1.Validation", List: true, Map: false, Empty: "array"},
-		"variables":        {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":        {Type: "api/admissionregistration/v1alpha1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1alpha1.ValidatingAdmissionPolicyStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -432,15 +471,32 @@ var Types = map[string]map[string]Field{
 		"typeChecking":       {Type: "api/admissionregistration/v1alpha1.TypeChecking", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1alpha1.Validation": {
+		"expression":        {Type: "", List: false, Map: false, Empty: ""},
 		"message":           {Type: "", List: false, Map: false, Empty: "string"},
 		"messageExpression": {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":            {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/admissionregistration/v1alpha1.Variable": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/admissionregistration/v1beta1.ApplyConfiguration": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/admissionregistration/v1beta1.AuditAnnotation": {
+		"key":             {Type: "", List: false, Map: false, Empty: ""},
+		"valueExpression": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/admissionregistration/v1beta1.ExpressionWarning": {
+		"fieldRef": {Type: "", List: false, Map: false, Empty: ""},
+		"warning":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/admissionregistration/v1beta1.JSONPatch": {
 		"expression": {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/admissionregistration/v1beta1.MatchCondition": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1beta1.MatchResources": {
 		"excludeResourceRules": {Type: "api/admissionregistration/v1beta1.NamedRuleWithOperations", List: true, Map: false, Empty: "array"},
@@ -468,19 +524,20 @@ var Types = map[string]map[string]Field{
 	},
 	"api/admissionregistration/v1beta1.MutatingAdmissionPolicySpec": {
 		"failurePolicy":      {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":    {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":    {Type: "api/admissionregistration/v1beta1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints":   {Type: "api/admissionregistration/v1beta1.MatchResources", List: false, Map: false, Empty: "null"},
 		"mutations":          {Type: "api/admissionregistration/v1beta1.Mutation", List: true, Map: false, Empty: "array"},
 		"paramKind":          {Type: "api/admissionregistration/v1beta1.ParamKind", List: false, Map: false, Empty: "null"},
 		"reinvocationPolicy": {Type: "", List: false, Map: false, Empty: "string"},
-		"variables":          {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":          {Type: "api/admissionregistration/v1beta1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1beta1.MutatingWebhook": {
 		"admissionReviewVersions": {Type: "", List: true, Map: false, Empty: "array"},
 		"clientConfig":            {Type: "api/admissionregistration/v1beta1.WebhookClientConfig", List: false, Map: false, Empty: ""},
 		"failurePolicy":           {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":         {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":         {Type: "api/admissionregistration/v1beta1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchPolicy":             {Type: "", List: false, Map: false, Empty: "null"},
+		"name":                    {Type: "", List: false, Map: false, Empty: ""},
 		"namespaceSelector":       {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"objectSelector":          {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"reinvocationPolicy":      {Type: "", List: false, Map: false, Empty: "null"},
@@ -497,6 +554,7 @@ var Types = map[string]map[string]Field{
 	"api/admissionregistration/v1beta1.Mutation": {
 		"applyConfiguration": {Type: "api/admissionregistration/v1beta1.ApplyConfiguration", List: false, Map: false, Empty: "null"},
 		"jsonPatch":          {Type: "api/admissionregistration/v1beta1.JSONPatch", List: false, Map: false, Empty: "null"},
+		"patchType":          {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1beta1.NamedRuleWithOperations": {
 		"apiGroups":     {Type: "", List: true, Map: false, Empty: "array"},
@@ -517,11 +575,13 @@ var Types = map[string]map[string]Field{
 		"selector":                {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1beta1.ServiceReference": {
-		"path": {Type: "", List: false, Map: false, Empty: "null"},
-		"port": {Type: "", List: false, Map: false, Empty: "null"},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
+		"path":      {Type: "", List: false, Map: false, Empty: "null"},
+		"port":      {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/admissionregistration/v1beta1.TypeChecking": {
-		"expressionWarnings": {Type: "", List: true, Map: false, Empty: "array"},
+		"expressionWarnings": {Type: "api/admissionregistration/v1beta1.ExpressionWarning", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1beta1.ValidatingAdmissionPolicy": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -543,13 +603,13 @@ var Types = map[string]map[string]Field{
 		"validationActions": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1beta1.ValidatingAdmissionPolicySpec": {
-		"auditAnnotations": {Type: "", List: true, Map: false, Empty: "array"},
+		"auditAnnotations": {Type: "api/admissionregistration/v1beta1.AuditAnnotation", List: true, Map: false, Empty: "array"},
 		"failurePolicy":    {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":  {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":  {Type: "api/admissionregistration/v1beta1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchConstraints": {Type: "api/admissionregistration/v1beta1.MatchResources", List: false, Map: false, Empty: "null"},
 		"paramKind":        {Type: "api/admissionregistration/v1beta1.ParamKind", List: false, Map: false, Empty: "null"},
 		"validations":      {Type: "api/admissionregistration/v1beta1.Validation", List: true, Map: false, Empty: "array"},
-		"variables":        {Type: "", List: true, Map: false, Empty: "array"},
+		"variables":        {Type: "api/admissionregistration/v1beta1.Variable", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1beta1.ValidatingAdmissionPolicyStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -560,8 +620,9 @@ var Types = map[string]map[string]Field{
 		"admissionReviewVersions": {Type: "", List: true, Map: false, Empty: "array"},
 		"clientConfig":            {Type: "api/admissionregistration/v1beta1.WebhookClientConfig", List: false, Map: false, Empty: ""},
 		"failurePolicy":           {Type: "", List: false, Map: false, Empty: "null"},
-		"matchConditions":         {Type: "", List: true, Map: false, Empty: "array"},
+		"matchConditions":         {Type: "api/admissionregistration/v1beta1.MatchCondition", List: true, Map: false, Empty: "array"},
 		"matchPolicy":             {Type: "", List: false, Map: false, Empty: "null"},
+		"name":                    {Type: "", List: false, Map: false, Empty: ""},
 		"namespaceSelector":       {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"objectSelector":          {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"rules":                   {Type: "api/admissionregistration/v1.RuleWithOperations", List: true, Map: false, Empty: "array"},
@@ -575,9 +636,14 @@ var Types = map[string]map[string]Field{
 		"webhooks":   {Type: "api/admissionregistration/v1beta1.ValidatingWebhook", List: true, Map: false, Empty: "array"},
 	},
 	"api/admissionregistration/v1beta1.Validation": {
+		"expression":        {Type: "", List: false, Map: false, Empty: ""},
 		"message":           {Type: "", List: false, Map: false, Empty: "string"},
 		"messageExpression": {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":            {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/admissionregistration/v1beta1.Variable": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/admissionregistration/v1beta1.WebhookClientConfig": {
 		"caBundle": {Type: "", List: true, Map: false, Empty: "string"},
@@ -591,18 +657,25 @@ var Types = map[string]map[string]Field{
 		"versions":   {Type: "api/apidiscovery/v2.APIVersionDiscovery", List: true, Map: false, Empty: "array"},
 	},
 	"api/apidiscovery/v2.APIResourceDiscovery": {
-		"categories":   {Type: "", List: true, Map: false, Empty: "array"},
-		"responseKind": {Type: "", List: false, Map: false, Empty: "null"},
-		"shortNames":   {Type: "", List: true, Map: false, Empty: "array"},
-		"subresources": {Type: "api/apidiscovery/v2.APISubresourceDiscovery", List: true, Map: false, Empty: "array"},
+		"categories":       {Type: "", List: true, Map: false, Empty: "array"},
+		"resource":         {Type: "", List: false, Map: false, Empty: ""},
+		"responseKind":     {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: false, Map: false, Empty: "null"},
+		"scope":            {Type: "", List: false, Map: false, Empty: ""},
+		"shortNames":       {Type: "", List: true, Map: false, Empty: "array"},
+		"singularResource": {Type: "", List: false, Map: false, Empty: ""},
+		"subresources":     {Type: "api/apidiscovery/v2.APISubresourceDiscovery", List: true, Map: false, Empty: "array"},
+		"verbs":            {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/apidiscovery/v2.APISubresourceDiscovery": {
-		"acceptedTypes": {Type: "", List: true, Map: false, Empty: "array"},
-		"responseKind":  {Type: "", List: false, Map: false, Empty: "null"},
+		"acceptedTypes": {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: true, Map: false, Empty: "array"},
+		"responseKind":  {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: false, Map: false, Empty: "null"},
+		"subresource":   {Type: "", List: false, Map: false, Empty: ""},
+		"verbs":         {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/apidiscovery/v2.APIVersionDiscovery": {
 		"freshness": {Type: "", List: false, Map: false, Empty: "string"},
 		"resources": {Type: "api/apidiscovery/v2.APIResourceDiscovery", List: true, Map: false, Empty: "array"},
+		"version":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apidiscovery/v2beta1.APIGroupDiscovery": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -611,18 +684,25 @@ var Types = map[string]map[string]Field{
 		"versions":   {Type: "api/apidiscovery/v2beta1.APIVersionDiscovery", List: true, Map: false, Empty: "array"},
 	},
 	"api/apidiscovery/v2beta1.APIResourceDiscovery": {
-		"categories":   {Type: "", List: true, Map: false, Empty: "array"},
-		"responseKind": {Type: "", List: false, Map: false, Empty: "null"},
-		"shortNames":   {Type: "", List: true, Map: false, Empty: "array"},
-		"subresources": {Type: "api/apidiscovery/v2beta1.APISubresourceDiscovery", List: true, Map: false, Empty: "array"},
+		"categories":       {Type: "", List: true, Map: false, Empty: "array"},
+		"resource":         {Type: "", List: false, Map: false, Empty: ""},
+		"responseKind":     {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: false, Map: false, Empty: "null"},
+		"scope":            {Type: "", List: false, Map: false, Empty: ""},
+		"shortNames":       {Type: "", List: true, Map: false, Empty: "array"},
+		"singularResource": {Type: "", List: false, Map: false, Empty: ""},
+		"subresources":     {Type: "api/apidiscovery/v2beta1.APISubresourceDiscovery", List: true, Map: false, Empty: "array"},
+		"verbs":            {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/apidiscovery/v2beta1.APISubresourceDiscovery": {
-		"acceptedTypes": {Type: "", List: true, Map: false, Empty: "array"},
-		"responseKind":  {Type: "", List: false, Map: false, Empty: "null"},
+		"acceptedTypes": {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: true, Map: false, Empty: "array"},
+		"responseKind":  {Type: "apimachinery/pkg/apis/meta/v1.GroupVersionKind", List: false, Map: false, Empty: "null"},
+		"subresource":   {Type: "", List: false, Map: false, Empty: ""},
+		"verbs":         {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/apidiscovery/v2beta1.APIVersionDiscovery": {
 		"freshness": {Type: "", List: false, Map: false, Empty: "string"},
 		"resources": {Type: "api/apidiscovery/v2beta1.APIResourceDiscovery", List: true, Map: false, Empty: "array"},
+		"version":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apiserverinternal/v1alpha1.ServerStorageVersion": {
 		"apiServerID":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -634,11 +714,16 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"spec":       {Type: "", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/apiserverinternal/v1alpha1.StorageVersionStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apiserverinternal/v1alpha1.StorageVersionCondition": {
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
 		"message":            {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
+		"reason":             {Type: "", List: false, Map: false, Empty: ""},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apiserverinternal/v1alpha1.StorageVersionStatus": {
 		"commonEncodingVersion": {Type: "", List: false, Map: false, Empty: "null"},
@@ -647,8 +732,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1.ControllerRevision": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"data":       {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"revision":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.DaemonSet": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -658,8 +745,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1.DaemonSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.DaemonSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.DaemonSetSpec": {
 		"minReadySeconds":      {Type: "", List: false, Map: false, Empty: "number"},
@@ -671,7 +761,11 @@ var Types = map[string]map[string]Field{
 	"api/apps/v1.DaemonSetStatus": {
 		"collisionCount":         {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":             {Type: "api/apps/v1.DaemonSetCondition", List: true, Map: false, Empty: "array"},
+		"currentNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
+		"desiredNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
 		"numberAvailable":        {Type: "", List: false, Map: false, Empty: "number"},
+		"numberMisscheduled":     {Type: "", List: false, Map: false, Empty: ""},
+		"numberReady":            {Type: "", List: false, Map: false, Empty: ""},
 		"numberUnavailable":      {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":     {Type: "", List: false, Map: false, Empty: "number"},
 		"updatedNumberScheduled": {Type: "", List: false, Map: false, Empty: "number"},
@@ -688,8 +782,12 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1.DeploymentStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.DeploymentCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.DeploymentSpec": {
 		"minReadySeconds":         {Type: "", List: false, Map: false, Empty: "number"},
@@ -724,8 +822,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1.ReplicaSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.ReplicaSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.ReplicaSetSpec": {
 		"minReadySeconds": {Type: "", List: false, Map: false, Empty: "number"},
@@ -739,6 +840,7 @@ var Types = map[string]map[string]Field{
 		"fullyLabeledReplicas": {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":   {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":        {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":             {Type: "", List: false, Map: false, Empty: ""},
 		"terminatingReplicas":  {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/apps/v1.RollingUpdateDaemonSet": {
@@ -761,8 +863,14 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1.StatefulSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.StatefulSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/apps/v1.StatefulSetOrdinals": {
+		"start": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1.StatefulSetPersistentVolumeClaimRetentionPolicy": {
 		"whenDeleted": {Type: "", List: false, Map: false, Empty: "string"},
@@ -770,23 +878,26 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1.StatefulSetSpec": {
 		"minReadySeconds":                      {Type: "", List: false, Map: false, Empty: "number"},
-		"ordinals":                             {Type: "", List: false, Map: false, Empty: "null"},
+		"ordinals":                             {Type: "api/apps/v1.StatefulSetOrdinals", List: false, Map: false, Empty: "null"},
 		"persistentVolumeClaimRetentionPolicy": {Type: "api/apps/v1.StatefulSetPersistentVolumeClaimRetentionPolicy", List: false, Map: false, Empty: "null"},
 		"podManagementPolicy":                  {Type: "", List: false, Map: false, Empty: "string"},
 		"replicas":                             {Type: "", List: false, Map: false, Empty: "null"},
 		"revisionHistoryLimit":                 {Type: "", List: false, Map: false, Empty: "null"},
 		"selector":                             {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: ""},
+		"serviceName":                          {Type: "", List: false, Map: false, Empty: ""},
 		"template":                             {Type: "api/core/v1.PodTemplateSpec", List: false, Map: false, Empty: ""},
 		"updateStrategy":                       {Type: "api/apps/v1.StatefulSetUpdateStrategy", List: false, Map: false, Empty: ""},
 		"volumeClaimTemplates":                 {Type: "api/core/v1.PersistentVolumeClaim", List: true, Map: false, Empty: "array"},
 	},
 	"api/apps/v1.StatefulSetStatus": {
+		"availableReplicas":  {Type: "", List: false, Map: false, Empty: ""},
 		"collisionCount":     {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":         {Type: "api/apps/v1.StatefulSetCondition", List: true, Map: false, Empty: "array"},
 		"currentReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 		"currentRevision":    {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":      {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":           {Type: "", List: false, Map: false, Empty: ""},
 		"updateRevision":     {Type: "", List: false, Map: false, Empty: "string"},
 		"updatedReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 	},
@@ -796,8 +907,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1beta1.ControllerRevision": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"data":       {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"revision":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta1.Deployment": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -807,8 +920,12 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta1.DeploymentStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta1.DeploymentCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta1.DeploymentSpec": {
 		"minReadySeconds":         {Type: "", List: false, Map: false, Empty: "number"},
@@ -858,6 +975,7 @@ var Types = map[string]map[string]Field{
 		"replicas": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/apps/v1beta1.ScaleStatus": {
+		"replicas":       {Type: "", List: false, Map: false, Empty: ""},
 		"selector":       {Type: "", List: false, Map: true, Empty: "object"},
 		"targetSelector": {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -869,8 +987,14 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta1.StatefulSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta1.StatefulSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/apps/v1beta1.StatefulSetOrdinals": {
+		"start": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta1.StatefulSetPersistentVolumeClaimRetentionPolicy": {
 		"whenDeleted": {Type: "", List: false, Map: false, Empty: "string"},
@@ -878,23 +1002,26 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1beta1.StatefulSetSpec": {
 		"minReadySeconds":                      {Type: "", List: false, Map: false, Empty: "number"},
-		"ordinals":                             {Type: "", List: false, Map: false, Empty: "null"},
+		"ordinals":                             {Type: "api/apps/v1beta1.StatefulSetOrdinals", List: false, Map: false, Empty: "null"},
 		"persistentVolumeClaimRetentionPolicy": {Type: "api/apps/v1beta1.StatefulSetPersistentVolumeClaimRetentionPolicy", List: false, Map: false, Empty: "null"},
 		"podManagementPolicy":                  {Type: "", List: false, Map: false, Empty: "string"},
 		"replicas":                             {Type: "", List: false, Map: false, Empty: "null"},
 		"revisionHistoryLimit":                 {Type: "", List: false, Map: false, Empty: "null"},
 		"selector":                             {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"serviceName":                          {Type: "", List: false, Map: false, Empty: ""},
 		"template":                             {Type: "api/core/v1.PodTemplateSpec", List: false, Map: false, Empty: ""},
 		"updateStrategy":                       {Type: "api/apps/v1beta1.StatefulSetUpdateStrategy", List: false, Map: false, Empty: ""},
 		"volumeClaimTemplates":                 {Type: "api/core/v1.PersistentVolumeClaim", List: true, Map: false, Empty: "array"},
 	},
 	"api/apps/v1beta1.StatefulSetStatus": {
+		"availableReplicas":  {Type: "", List: false, Map: false, Empty: ""},
 		"collisionCount":     {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":         {Type: "api/apps/v1beta1.StatefulSetCondition", List: true, Map: false, Empty: "array"},
 		"currentReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 		"currentRevision":    {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "null"},
 		"readyReplicas":      {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":           {Type: "", List: false, Map: false, Empty: ""},
 		"updateRevision":     {Type: "", List: false, Map: false, Empty: "string"},
 		"updatedReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 	},
@@ -904,8 +1031,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1beta2.ControllerRevision": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"data":       {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"revision":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.DaemonSet": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -915,8 +1044,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta2.DaemonSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.DaemonSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.DaemonSetSpec": {
 		"minReadySeconds":      {Type: "", List: false, Map: false, Empty: "number"},
@@ -928,7 +1060,11 @@ var Types = map[string]map[string]Field{
 	"api/apps/v1beta2.DaemonSetStatus": {
 		"collisionCount":         {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":             {Type: "api/apps/v1beta2.DaemonSetCondition", List: true, Map: false, Empty: "array"},
+		"currentNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
+		"desiredNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
 		"numberAvailable":        {Type: "", List: false, Map: false, Empty: "number"},
+		"numberMisscheduled":     {Type: "", List: false, Map: false, Empty: ""},
+		"numberReady":            {Type: "", List: false, Map: false, Empty: ""},
 		"numberUnavailable":      {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":     {Type: "", List: false, Map: false, Empty: "number"},
 		"updatedNumberScheduled": {Type: "", List: false, Map: false, Empty: "number"},
@@ -945,8 +1081,12 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta2.DeploymentStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.DeploymentCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.DeploymentSpec": {
 		"minReadySeconds":         {Type: "", List: false, Map: false, Empty: "number"},
@@ -981,8 +1121,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta2.ReplicaSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.ReplicaSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.ReplicaSetSpec": {
 		"minReadySeconds": {Type: "", List: false, Map: false, Empty: "number"},
@@ -996,6 +1139,7 @@ var Types = map[string]map[string]Field{
 		"fullyLabeledReplicas": {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":   {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":        {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":             {Type: "", List: false, Map: false, Empty: ""},
 		"terminatingReplicas":  {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/apps/v1beta2.RollingUpdateDaemonSet": {
@@ -1021,6 +1165,7 @@ var Types = map[string]map[string]Field{
 		"replicas": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/apps/v1beta2.ScaleStatus": {
+		"replicas":       {Type: "", List: false, Map: false, Empty: ""},
 		"selector":       {Type: "", List: false, Map: true, Empty: "object"},
 		"targetSelector": {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -1032,8 +1177,14 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/apps/v1beta2.StatefulSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.StatefulSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/apps/v1beta2.StatefulSetOrdinals": {
+		"start": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/apps/v1beta2.StatefulSetPersistentVolumeClaimRetentionPolicy": {
 		"whenDeleted": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1041,23 +1192,26 @@ var Types = map[string]map[string]Field{
 	},
 	"api/apps/v1beta2.StatefulSetSpec": {
 		"minReadySeconds":                      {Type: "", List: false, Map: false, Empty: "number"},
-		"ordinals":                             {Type: "", List: false, Map: false, Empty: "null"},
+		"ordinals":                             {Type: "api/apps/v1beta2.StatefulSetOrdinals", List: false, Map: false, Empty: "null"},
 		"persistentVolumeClaimRetentionPolicy": {Type: "api/apps/v1beta2.StatefulSetPersistentVolumeClaimRetentionPolicy", List: false, Map: false, Empty: "null"},
 		"podManagementPolicy":                  {Type: "", List: false, Map: false, Empty: "string"},
 		"replicas":                             {Type: "", List: false, Map: false, Empty: "null"},
 		"revisionHistoryLimit":                 {Type: "", List: false, Map: false, Empty: "null"},
 		"selector":                             {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: ""},
+		"serviceName":                          {Type: "", List: false, Map: false, Empty: ""},
 		"template":                             {Type: "api/core/v1.PodTemplateSpec", List: false, Map: false, Empty: ""},
 		"updateStrategy":                       {Type: "api/apps/v1beta2.StatefulSetUpdateStrategy", List: false, Map: false, Empty: ""},
 		"volumeClaimTemplates":                 {Type: "api/core/v1.PersistentVolumeClaim", List: true, Map: false, Empty: "array"},
 	},
 	"api/apps/v1beta2.StatefulSetStatus": {
+		"availableReplicas":  {Type: "", List: false, Map: false, Empty: ""},
 		"collisionCount":     {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":         {Type: "api/apps/v1beta2.StatefulSetCondition", List: true, Map: false, Empty: "array"},
 		"currentReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 		"currentRevision":    {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":      {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":           {Type: "", List: false, Map: false, Empty: ""},
 		"updateRevision":     {Type: "", List: false, Map: false, Empty: "string"},
 		"updatedReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
 	},
@@ -1085,10 +1239,17 @@ var Types = map[string]map[string]Field{
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"spec":       {Type: "api/authentication/v1.TokenRequestSpec", List: false, Map: false, Empty: ""},
+		"status":     {Type: "api/authentication/v1.TokenRequestStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/authentication/v1.TokenRequestSpec": {
-		"attestations":   {Type: "", List: false, Map: true, Empty: "object"},
-		"boundObjectRef": {Type: "api/authentication/v1.BoundObjectReference", List: false, Map: false, Empty: ""},
+		"attestations":      {Type: "", List: false, Map: true, Empty: "object"},
+		"audiences":         {Type: "", List: true, Map: false, Empty: ""},
+		"boundObjectRef":    {Type: "api/authentication/v1.BoundObjectReference", List: false, Map: false, Empty: ""},
+		"expirationSeconds": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/authentication/v1.TokenRequestStatus": {
+		"expirationTimestamp": {Type: "", List: false, Map: false, Empty: ""},
+		"token":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/authentication/v1.TokenReview": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1175,6 +1336,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/authorization/v1.NonResourceRule": {
 		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/authorization/v1.ResourceAttributes": {
 		"fieldSelector": {Type: "api/authorization/v1.FieldSelectorAttributes", List: false, Map: false, Empty: "null"},
@@ -1191,6 +1353,7 @@ var Types = map[string]map[string]Field{
 		"apiGroups":     {Type: "", List: true, Map: false, Empty: "array"},
 		"resourceNames": {Type: "", List: true, Map: false, Empty: "array"},
 		"resources":     {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":         {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/authorization/v1.SelfSubjectAccessReview": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1229,12 +1392,14 @@ var Types = map[string]map[string]Field{
 		"user":                  {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/authorization/v1.SubjectAccessReviewStatus": {
+		"allowed":         {Type: "", List: false, Map: false, Empty: ""},
 		"denied":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"evaluationError": {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":          {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/authorization/v1.SubjectRulesReviewStatus": {
 		"evaluationError":  {Type: "", List: false, Map: false, Empty: "string"},
+		"incomplete":       {Type: "", List: false, Map: false, Empty: ""},
 		"nonResourceRules": {Type: "api/authorization/v1.NonResourceRule", List: true, Map: false, Empty: ""},
 		"resourceRules":    {Type: "api/authorization/v1.ResourceRule", List: true, Map: false, Empty: ""},
 	},
@@ -1251,6 +1416,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/authorization/v1beta1.NonResourceRule": {
 		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/authorization/v1beta1.ResourceAttributes": {
 		"fieldSelector": {Type: "api/authorization/v1.FieldSelectorAttributes", List: false, Map: false, Empty: "null"},
@@ -1267,6 +1433,7 @@ var Types = map[string]map[string]Field{
 		"apiGroups":     {Type: "", List: true, Map: false, Empty: "array"},
 		"resourceNames": {Type: "", List: true, Map: false, Empty: "array"},
 		"resources":     {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":         {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/authorization/v1beta1.SelfSubjectAccessReview": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1305,17 +1472,21 @@ var Types = map[string]map[string]Field{
 		"user":                  {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/authorization/v1beta1.SubjectAccessReviewStatus": {
+		"allowed":         {Type: "", List: false, Map: false, Empty: ""},
 		"denied":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"evaluationError": {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":          {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/authorization/v1beta1.SubjectRulesReviewStatus": {
 		"evaluationError":  {Type: "", List: false, Map: false, Empty: "string"},
+		"incomplete":       {Type: "", List: false, Map: false, Empty: ""},
 		"nonResourceRules": {Type: "api/authorization/v1beta1.NonResourceRule", List: true, Map: false, Empty: ""},
 		"resourceRules":    {Type: "api/authorization/v1beta1.ResourceRule", List: true, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v1.CrossVersionObjectReference": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":       {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v1.HorizontalPodAutoscaler": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1325,12 +1496,15 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/autoscaling/v1.HorizontalPodAutoscalerStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v1.HorizontalPodAutoscalerSpec": {
+		"maxReplicas":                    {Type: "", List: false, Map: false, Empty: ""},
 		"minReplicas":                    {Type: "", List: false, Map: false, Empty: "null"},
 		"scaleTargetRef":                 {Type: "api/autoscaling/v1.CrossVersionObjectReference", List: false, Map: false, Empty: ""},
 		"targetCPUUtilizationPercentage": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/autoscaling/v1.HorizontalPodAutoscalerStatus": {
 		"currentCPUUtilizationPercentage": {Type: "", List: false, Map: false, Empty: "null"},
+		"currentReplicas":                 {Type: "", List: false, Map: false, Empty: ""},
+		"desiredReplicas":                 {Type: "", List: false, Map: false, Empty: ""},
 		"lastScaleTime":                   {Type: "", List: false, Map: false, Empty: "null"},
 		"observedGeneration":              {Type: "", List: false, Map: false, Empty: "null"},
 	},
@@ -1345,16 +1519,23 @@ var Types = map[string]map[string]Field{
 		"replicas": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/autoscaling/v1.ScaleStatus": {
+		"replicas": {Type: "", List: false, Map: false, Empty: ""},
 		"selector": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/autoscaling/v2.ContainerResourceMetricSource": {
-		"target": {Type: "api/autoscaling/v2.MetricTarget", List: false, Map: false, Empty: ""},
+		"container": {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"target":    {Type: "api/autoscaling/v2.MetricTarget", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.ContainerResourceMetricStatus": {
-		"current": {Type: "api/autoscaling/v2.MetricValueStatus", List: false, Map: false, Empty: ""},
+		"container": {Type: "", List: false, Map: false, Empty: ""},
+		"current":   {Type: "api/autoscaling/v2.MetricValueStatus", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.CrossVersionObjectReference": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":       {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.ExternalMetricSource": {
 		"metric": {Type: "api/autoscaling/v2.MetricIdentifier", List: false, Map: false, Empty: ""},
@@ -1364,8 +1545,13 @@ var Types = map[string]map[string]Field{
 		"current": {Type: "api/autoscaling/v2.MetricValueStatus", List: false, Map: false, Empty: ""},
 		"metric":  {Type: "api/autoscaling/v2.MetricIdentifier", List: false, Map: false, Empty: ""},
 	},
+	"api/autoscaling/v2.HPAScalingPolicy": {
+		"periodSeconds": {Type: "", List: false, Map: false, Empty: ""},
+		"type":          {Type: "", List: false, Map: false, Empty: ""},
+		"value":         {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/autoscaling/v2.HPAScalingRules": {
-		"policies":                   {Type: "", List: true, Map: false, Empty: "array"},
+		"policies":                   {Type: "api/autoscaling/v2.HPAScalingPolicy", List: true, Map: false, Empty: "array"},
 		"selectPolicy":               {Type: "", List: false, Map: false, Empty: "null"},
 		"stabilizationWindowSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 		"tolerance":                  {Type: "", List: false, Map: false, Empty: "null"},
@@ -1382,12 +1568,16 @@ var Types = map[string]map[string]Field{
 		"scaleUp":   {Type: "api/autoscaling/v2.HPAScalingRules", List: false, Map: false, Empty: "null"},
 	},
 	"api/autoscaling/v2.HorizontalPodAutoscalerCondition": {
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
 		"message":            {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "null"},
 		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.HorizontalPodAutoscalerSpec": {
 		"behavior":       {Type: "api/autoscaling/v2.HorizontalPodAutoscalerBehavior", List: false, Map: false, Empty: "null"},
+		"maxReplicas":    {Type: "", List: false, Map: false, Empty: ""},
 		"metrics":        {Type: "api/autoscaling/v2.MetricSpec", List: true, Map: false, Empty: "array"},
 		"minReplicas":    {Type: "", List: false, Map: false, Empty: "null"},
 		"scaleTargetRef": {Type: "api/autoscaling/v2.CrossVersionObjectReference", List: false, Map: false, Empty: ""},
@@ -1396,10 +1586,12 @@ var Types = map[string]map[string]Field{
 		"conditions":         {Type: "api/autoscaling/v2.HorizontalPodAutoscalerCondition", List: true, Map: false, Empty: "array"},
 		"currentMetrics":     {Type: "api/autoscaling/v2.MetricStatus", List: true, Map: false, Empty: ""},
 		"currentReplicas":    {Type: "", List: false, Map: false, Empty: "number"},
+		"desiredReplicas":    {Type: "", List: false, Map: false, Empty: ""},
 		"lastScaleTime":      {Type: "", List: false, Map: false, Empty: "null"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/autoscaling/v2.MetricIdentifier": {
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 		"selector": {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/autoscaling/v2.MetricSpec": {
@@ -1408,6 +1600,7 @@ var Types = map[string]map[string]Field{
 		"object":            {Type: "api/autoscaling/v2.ObjectMetricSource", List: false, Map: false, Empty: "null"},
 		"pods":              {Type: "api/autoscaling/v2.PodsMetricSource", List: false, Map: false, Empty: "null"},
 		"resource":          {Type: "api/autoscaling/v2.ResourceMetricSource", List: false, Map: false, Empty: "null"},
+		"type":              {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.MetricStatus": {
 		"containerResource": {Type: "api/autoscaling/v2.ContainerResourceMetricStatus", List: false, Map: false, Empty: "null"},
@@ -1415,10 +1608,12 @@ var Types = map[string]map[string]Field{
 		"object":            {Type: "api/autoscaling/v2.ObjectMetricStatus", List: false, Map: false, Empty: "null"},
 		"pods":              {Type: "api/autoscaling/v2.PodsMetricStatus", List: false, Map: false, Empty: "null"},
 		"resource":          {Type: "api/autoscaling/v2.ResourceMetricStatus", List: false, Map: false, Empty: "null"},
+		"type":              {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.MetricTarget": {
 		"averageUtilization": {Type: "", List: false, Map: false, Empty: "null"},
 		"averageValue":       {Type: "", List: false, Map: false, Empty: "null"},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 		"value":              {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/autoscaling/v2.MetricValueStatus": {
@@ -1445,10 +1640,12 @@ var Types = map[string]map[string]Field{
 		"metric":  {Type: "api/autoscaling/v2.MetricIdentifier", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.ResourceMetricSource": {
+		"name":   {Type: "", List: false, Map: false, Empty: ""},
 		"target": {Type: "api/autoscaling/v2.MetricTarget", List: false, Map: false, Empty: ""},
 	},
 	"api/autoscaling/v2.ResourceMetricStatus": {
 		"current": {Type: "api/autoscaling/v2.MetricValueStatus", List: false, Map: false, Empty: ""},
+		"name":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/batch/v1.CronJob": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1461,6 +1658,7 @@ var Types = map[string]map[string]Field{
 		"concurrencyPolicy":          {Type: "", List: false, Map: false, Empty: "string"},
 		"failedJobsHistoryLimit":     {Type: "", List: false, Map: false, Empty: "null"},
 		"jobTemplate":                {Type: "api/batch/v1.JobTemplateSpec", List: false, Map: false, Empty: ""},
+		"schedule":                   {Type: "", List: false, Map: false, Empty: ""},
 		"startingDeadlineSeconds":    {Type: "", List: false, Map: false, Empty: "null"},
 		"successfulJobsHistoryLimit": {Type: "", List: false, Map: false, Empty: "null"},
 		"suspend":                    {Type: "", List: false, Map: false, Empty: "null"},
@@ -1479,8 +1677,12 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/batch/v1.JobStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/batch/v1.JobCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastProbeTime":      {Type: "", List: false, Map: false, Empty: ""},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/batch/v1.JobSchedulingConfiguration": {
 		"disruptionMode":        {Type: "api/scheduling/v1alpha3.WorkloadPodGroupDisruptionMode", List: false, Map: false, Empty: "null"},
@@ -1529,10 +1731,17 @@ var Types = map[string]map[string]Field{
 	},
 	"api/batch/v1.PodFailurePolicyOnExitCodesRequirement": {
 		"containerName": {Type: "", List: false, Map: false, Empty: "null"},
+		"operator":      {Type: "", List: false, Map: false, Empty: ""},
+		"values":        {Type: "", List: true, Map: false, Empty: ""},
+	},
+	"api/batch/v1.PodFailurePolicyOnPodConditionsPattern": {
+		"status": {Type: "", List: false, Map: false, Empty: ""},
+		"type":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/batch/v1.PodFailurePolicyRule": {
+		"action":          {Type: "", List: false, Map: false, Empty: ""},
 		"onExitCodes":     {Type: "api/batch/v1.PodFailurePolicyOnExitCodesRequirement", List: false, Map: false, Empty: "null"},
-		"onPodConditions": {Type: "", List: true, Map: false, Empty: "array"},
+		"onPodConditions": {Type: "api/batch/v1.PodFailurePolicyOnPodConditionsPattern", List: true, Map: false, Empty: "array"},
 	},
 	"api/batch/v1.SuccessPolicy": {
 		"rules": {Type: "api/batch/v1.SuccessPolicyRule", List: true, Map: false, Empty: ""},
@@ -1556,6 +1765,7 @@ var Types = map[string]map[string]Field{
 		"concurrencyPolicy":          {Type: "", List: false, Map: false, Empty: "string"},
 		"failedJobsHistoryLimit":     {Type: "", List: false, Map: false, Empty: "null"},
 		"jobTemplate":                {Type: "api/batch/v1beta1.JobTemplateSpec", List: false, Map: false, Empty: ""},
+		"schedule":                   {Type: "", List: false, Map: false, Empty: ""},
 		"startingDeadlineSeconds":    {Type: "", List: false, Map: false, Empty: "null"},
 		"successfulJobsHistoryLimit": {Type: "", List: false, Map: false, Empty: "null"},
 		"suspend":                    {Type: "", List: false, Map: false, Empty: "null"},
@@ -1578,13 +1788,19 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/certificates/v1.CertificateSigningRequestStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1.CertificateSigningRequestCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1.CertificateSigningRequestSpec": {
 		"expirationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 		"extra":             {Type: "", List: false, Map: true, Empty: "object"},
 		"groups":            {Type: "", List: true, Map: false, Empty: "array"},
+		"request":           {Type: "", List: true, Map: false, Empty: ""},
+		"signerName":        {Type: "", List: false, Map: false, Empty: ""},
 		"uid":               {Type: "", List: false, Map: false, Empty: "string"},
 		"usages":            {Type: "", List: true, Map: false, Empty: "array"},
 		"username":          {Type: "", List: false, Map: false, Empty: "string"},
@@ -1600,7 +1816,8 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/certificates/v1.ClusterTrustBundleSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1.ClusterTrustBundleSpec": {
-		"signerName": {Type: "", List: false, Map: false, Empty: "string"},
+		"signerName":  {Type: "", List: false, Map: false, Empty: "string"},
+		"trustBundle": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1.PodCertificateRequest": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1611,6 +1828,14 @@ var Types = map[string]map[string]Field{
 	},
 	"api/certificates/v1.PodCertificateRequestSpec": {
 		"maxExpirationSeconds":      {Type: "", List: false, Map: false, Empty: "null"},
+		"nodeName":                  {Type: "", List: false, Map: false, Empty: ""},
+		"nodeUID":                   {Type: "", List: false, Map: false, Empty: ""},
+		"podName":                   {Type: "", List: false, Map: false, Empty: ""},
+		"podUID":                    {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccountName":        {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccountUID":         {Type: "", List: false, Map: false, Empty: ""},
+		"signerName":                {Type: "", List: false, Map: false, Empty: ""},
+		"stubPKCS10Request":         {Type: "", List: true, Map: false, Empty: ""},
 		"unverifiedUserAnnotations": {Type: "", List: false, Map: true, Empty: "object"},
 	},
 	"api/certificates/v1.PodCertificateRequestStatus": {
@@ -1627,7 +1852,8 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/certificates/v1alpha1.ClusterTrustBundleSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1alpha1.ClusterTrustBundleSpec": {
-		"signerName": {Type: "", List: false, Map: false, Empty: "string"},
+		"signerName":  {Type: "", List: false, Map: false, Empty: "string"},
+		"trustBundle": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1beta1.CertificateSigningRequest": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1637,13 +1863,18 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/certificates/v1beta1.CertificateSigningRequestStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1beta1.CertificateSigningRequestCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1beta1.CertificateSigningRequestSpec": {
 		"expirationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 		"extra":             {Type: "", List: false, Map: true, Empty: "object"},
 		"groups":            {Type: "", List: true, Map: false, Empty: "array"},
+		"request":           {Type: "", List: true, Map: false, Empty: ""},
 		"signerName":        {Type: "", List: false, Map: false, Empty: "null"},
 		"uid":               {Type: "", List: false, Map: false, Empty: "string"},
 		"usages":            {Type: "", List: true, Map: false, Empty: "array"},
@@ -1660,7 +1891,8 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/certificates/v1beta1.ClusterTrustBundleSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1beta1.ClusterTrustBundleSpec": {
-		"signerName": {Type: "", List: false, Map: false, Empty: "string"},
+		"signerName":  {Type: "", List: false, Map: false, Empty: "string"},
+		"trustBundle": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/certificates/v1beta1.PodCertificateRequest": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1671,6 +1903,16 @@ var Types = map[string]map[string]Field{
 	},
 	"api/certificates/v1beta1.PodCertificateRequestSpec": {
 		"maxExpirationSeconds":      {Type: "", List: false, Map: false, Empty: "null"},
+		"nodeName":                  {Type: "", List: false, Map: false, Empty: ""},
+		"nodeUID":                   {Type: "", List: false, Map: false, Empty: ""},
+		"pkixPublicKey":             {Type: "", List: true, Map: false, Empty: ""},
+		"podName":                   {Type: "", List: false, Map: false, Empty: ""},
+		"podUID":                    {Type: "", List: false, Map: false, Empty: ""},
+		"proofOfPossession":         {Type: "", List: true, Map: false, Empty: ""},
+		"serviceAccountName":        {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccountUID":         {Type: "", List: false, Map: false, Empty: ""},
+		"signerName":                {Type: "", List: false, Map: false, Empty: ""},
+		"stubPKCS10Request":         {Type: "", List: true, Map: false, Empty: ""},
 		"unverifiedUserAnnotations": {Type: "", List: false, Map: true, Empty: "object"},
 	},
 	"api/certificates/v1beta1.PodCertificateRequestStatus": {
@@ -1702,7 +1944,9 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/coordination/v1alpha2.LeaseCandidateSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/coordination/v1alpha2.LeaseCandidateSpec": {
+		"binaryVersion":    {Type: "", List: false, Map: false, Empty: ""},
 		"emulationVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"leaseName":        {Type: "", List: false, Map: false, Empty: ""},
 		"pingTime":         {Type: "", List: false, Map: false, Empty: "null"},
 		"renewTime":        {Type: "", List: false, Map: false, Empty: "null"},
 		"strategy":         {Type: "", List: false, Map: false, Empty: "string"},
@@ -1720,7 +1964,9 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/coordination/v1beta1.LeaseCandidateSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/coordination/v1beta1.LeaseCandidateSpec": {
+		"binaryVersion":    {Type: "", List: false, Map: false, Empty: ""},
 		"emulationVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"leaseName":        {Type: "", List: false, Map: false, Empty: ""},
 		"pingTime":         {Type: "", List: false, Map: false, Empty: "null"},
 		"renewTime":        {Type: "", List: false, Map: false, Empty: "null"},
 		"strategy":         {Type: "", List: false, Map: false, Empty: "string"},
@@ -1738,6 +1984,7 @@ var Types = map[string]map[string]Field{
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"partition": {Type: "", List: false, Map: false, Empty: "number"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
+		"volumeID":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Affinity": {
 		"nodeAffinity":    {Type: "api/core/v1.NodeAffinity", List: false, Map: false, Empty: "null"},
@@ -1746,18 +1993,30 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.AppArmorProfile": {
 		"localhostProfile": {Type: "", List: false, Map: false, Empty: "null"},
+		"type":             {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.AttachedVolume": {
+		"devicePath": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.AzureDiskVolumeSource": {
 		"cachingMode": {Type: "", List: false, Map: false, Empty: "null"},
+		"diskName":    {Type: "", List: false, Map: false, Empty: ""},
+		"diskURI":     {Type: "", List: false, Map: false, Empty: ""},
 		"fsType":      {Type: "", List: false, Map: false, Empty: "null"},
 		"kind":        {Type: "", List: false, Map: false, Empty: "null"},
 		"readOnly":    {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.AzureFilePersistentVolumeSource": {
-		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"readOnly":        {Type: "", List: false, Map: false, Empty: "bool"},
+		"secretName":      {Type: "", List: false, Map: false, Empty: ""},
+		"secretNamespace": {Type: "", List: false, Map: false, Empty: ""},
+		"shareName":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.AzureFileVolumeSource": {
-		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"readOnly":   {Type: "", List: false, Map: false, Empty: "bool"},
+		"secretName": {Type: "", List: false, Map: false, Empty: ""},
+		"shareName":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Binding": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1768,14 +2027,17 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.CSIPersistentVolumeSource": {
 		"controllerExpandSecretRef":  {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
 		"controllerPublishSecretRef": {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
+		"driver":                     {Type: "", List: false, Map: false, Empty: ""},
 		"fsType":                     {Type: "", List: false, Map: false, Empty: "string"},
 		"nodeExpandSecretRef":        {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
 		"nodePublishSecretRef":       {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
 		"nodeStageSecretRef":         {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
 		"readOnly":                   {Type: "", List: false, Map: false, Empty: "bool"},
 		"volumeAttributes":           {Type: "", List: false, Map: true, Empty: "object"},
+		"volumeHandle":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.CSIVolumeSource": {
+		"driver":               {Type: "", List: false, Map: false, Empty: ""},
 		"fsType":               {Type: "", List: false, Map: false, Empty: "null"},
 		"nodePublishSecretRef": {Type: "api/core/v1.LocalObjectReference", List: false, Map: false, Empty: "null"},
 		"readOnly":             {Type: "", List: false, Map: false, Empty: "null"},
@@ -1786,6 +2048,7 @@ var Types = map[string]map[string]Field{
 		"drop": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.CephFSPersistentVolumeSource": {
+		"monitors":   {Type: "", List: true, Map: false, Empty: ""},
 		"path":       {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":   {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretFile": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1793,6 +2056,7 @@ var Types = map[string]map[string]Field{
 		"user":       {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.CephFSVolumeSource": {
+		"monitors":   {Type: "", List: true, Map: false, Empty: ""},
 		"path":       {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":   {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretFile": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1803,11 +2067,13 @@ var Types = map[string]map[string]Field{
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef": {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
+		"volumeID":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.CinderVolumeSource": {
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef": {Type: "api/core/v1.LocalObjectReference", List: false, Map: false, Empty: "null"},
+		"volumeID":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ClientIPConfig": {
 		"timeoutSeconds": {Type: "", List: false, Map: false, Empty: "null"},
@@ -1816,12 +2082,15 @@ var Types = map[string]map[string]Field{
 		"labelSelector": {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"name":          {Type: "", List: false, Map: false, Empty: "null"},
 		"optional":      {Type: "", List: false, Map: false, Empty: "null"},
+		"path":          {Type: "", List: false, Map: false, Empty: ""},
 		"signerName":    {Type: "", List: false, Map: false, Empty: "null"},
 		"user":          {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.ComponentCondition": {
 		"error":   {Type: "", List: false, Map: false, Empty: "string"},
 		"message": {Type: "", List: false, Map: false, Empty: "string"},
+		"status":  {Type: "", List: false, Map: false, Empty: ""},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ComponentStatus": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1842,12 +2111,16 @@ var Types = map[string]map[string]Field{
 		"optional": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.ConfigMapKeySelector": {
+		"key":      {Type: "", List: false, Map: false, Empty: ""},
 		"name":     {Type: "", List: false, Map: false, Empty: "string"},
 		"optional": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.ConfigMapNodeConfigSource": {
-		"resourceVersion": {Type: "", List: false, Map: false, Empty: "string"},
-		"uid":             {Type: "", List: false, Map: false, Empty: "string"},
+		"kubeletConfigKey": {Type: "", List: false, Map: false, Empty: ""},
+		"name":             {Type: "", List: false, Map: false, Empty: ""},
+		"namespace":        {Type: "", List: false, Map: false, Empty: ""},
+		"resourceVersion":  {Type: "", List: false, Map: false, Empty: "string"},
+		"uid":              {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.ConfigMapProjection": {
 		"items":    {Type: "api/core/v1.KeyToPath", List: true, Map: false, Empty: "array"},
@@ -1870,9 +2143,10 @@ var Types = map[string]map[string]Field{
 		"imagePullPolicy":          {Type: "", List: false, Map: false, Empty: "string"},
 		"lifecycle":                {Type: "api/core/v1.Lifecycle", List: false, Map: false, Empty: "null"},
 		"livenessProbe":            {Type: "api/core/v1.Probe", List: false, Map: false, Empty: "null"},
+		"name":                     {Type: "", List: false, Map: false, Empty: ""},
 		"ports":                    {Type: "api/core/v1.ContainerPort", List: true, Map: false, Empty: "array"},
 		"readinessProbe":           {Type: "api/core/v1.Probe", List: false, Map: false, Empty: "null"},
-		"resizePolicy":             {Type: "", List: true, Map: false, Empty: "array"},
+		"resizePolicy":             {Type: "api/core/v1.ContainerResizePolicy", List: true, Map: false, Empty: "array"},
 		"resources":                {Type: "api/core/v1.ResourceRequirements", List: false, Map: false, Empty: ""},
 		"restartPolicy":            {Type: "", List: false, Map: false, Empty: "null"},
 		"restartPolicyRules":       {Type: "api/core/v1.ContainerRestartRule", List: true, Map: false, Empty: "array"},
@@ -1883,18 +2157,29 @@ var Types = map[string]map[string]Field{
 		"terminationMessagePath":   {Type: "", List: false, Map: false, Empty: "string"},
 		"terminationMessagePolicy": {Type: "", List: false, Map: false, Empty: "string"},
 		"tty":                      {Type: "", List: false, Map: false, Empty: "bool"},
-		"volumeDevices":            {Type: "", List: true, Map: false, Empty: "array"},
+		"volumeDevices":            {Type: "api/core/v1.VolumeDevice", List: true, Map: false, Empty: "array"},
 		"volumeMounts":             {Type: "api/core/v1.VolumeMount", List: true, Map: false, Empty: "array"},
 		"workingDir":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/core/v1.ContainerExtendedResourceRequest": {
+		"containerName": {Type: "", List: false, Map: false, Empty: ""},
+		"requestName":   {Type: "", List: false, Map: false, Empty: ""},
+		"resourceName":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.ContainerImage": {
+		"names":     {Type: "", List: true, Map: false, Empty: ""},
 		"sizeBytes": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/core/v1.ContainerPort": {
-		"hostIP":   {Type: "", List: false, Map: false, Empty: "string"},
-		"hostPort": {Type: "", List: false, Map: false, Empty: "number"},
-		"name":     {Type: "", List: false, Map: false, Empty: "string"},
-		"protocol": {Type: "", List: false, Map: false, Empty: "string"},
+		"containerPort": {Type: "", List: false, Map: false, Empty: ""},
+		"hostIP":        {Type: "", List: false, Map: false, Empty: "string"},
+		"hostPort":      {Type: "", List: false, Map: false, Empty: "number"},
+		"name":          {Type: "", List: false, Map: false, Empty: "string"},
+		"protocol":      {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/core/v1.ContainerResizePolicy": {
+		"resourceName":  {Type: "", List: false, Map: false, Empty: ""},
+		"restartPolicy": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ContainerRestartRule": {
 		"action":    {Type: "", List: false, Map: false, Empty: "string"},
@@ -1905,15 +2190,21 @@ var Types = map[string]map[string]Field{
 		"values":   {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.ContainerState": {
-		"running":    {Type: "", List: false, Map: false, Empty: "null"},
+		"running":    {Type: "api/core/v1.ContainerStateRunning", List: false, Map: false, Empty: "null"},
 		"terminated": {Type: "api/core/v1.ContainerStateTerminated", List: false, Map: false, Empty: "null"},
 		"waiting":    {Type: "api/core/v1.ContainerStateWaiting", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.ContainerStateRunning": {
+		"startedAt": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.ContainerStateTerminated": {
 		"containerID": {Type: "", List: false, Map: false, Empty: "string"},
+		"exitCode":    {Type: "", List: false, Map: false, Empty: ""},
+		"finishedAt":  {Type: "", List: false, Map: false, Empty: ""},
 		"message":     {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":      {Type: "", List: false, Map: false, Empty: "string"},
 		"signal":      {Type: "", List: false, Map: false, Empty: "number"},
+		"startedAt":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ContainerStateWaiting": {
 		"message": {Type: "", List: false, Map: false, Empty: "string"},
@@ -1923,8 +2214,13 @@ var Types = map[string]map[string]Field{
 		"allocatedResources":       {Type: "", List: false, Map: true, Empty: "object"},
 		"allocatedResourcesStatus": {Type: "api/core/v1.ResourceStatus", List: true, Map: false, Empty: "array"},
 		"containerID":              {Type: "", List: false, Map: false, Empty: "string"},
+		"image":                    {Type: "", List: false, Map: false, Empty: ""},
+		"imageID":                  {Type: "", List: false, Map: false, Empty: ""},
 		"lastState":                {Type: "api/core/v1.ContainerState", List: false, Map: false, Empty: ""},
+		"name":                     {Type: "", List: false, Map: false, Empty: ""},
+		"ready":                    {Type: "", List: false, Map: false, Empty: ""},
 		"resources":                {Type: "api/core/v1.ResourceRequirements", List: false, Map: false, Empty: "null"},
+		"restartCount":             {Type: "", List: false, Map: false, Empty: ""},
 		"started":                  {Type: "", List: false, Map: false, Empty: "null"},
 		"state":                    {Type: "api/core/v1.ContainerState", List: false, Map: false, Empty: ""},
 		"stopSignal":               {Type: "", List: false, Map: false, Empty: "null"},
@@ -1934,12 +2230,16 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.ContainerUser": {
 		"linux": {Type: "api/core/v1.LinuxContainerUser", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.DaemonEndpoint": {
+		"Port": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.DownwardAPIProjection": {
 		"items": {Type: "api/core/v1.DownwardAPIVolumeFile", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.DownwardAPIVolumeFile": {
 		"fieldRef":         {Type: "api/core/v1.ObjectFieldSelector", List: false, Map: false, Empty: "null"},
 		"mode":             {Type: "", List: false, Map: false, Empty: "null"},
+		"path":             {Type: "", List: false, Map: false, Empty: ""},
 		"resourceFieldRef": {Type: "api/core/v1.ResourceFieldSelector", List: false, Map: false, Empty: "null"},
 		"user":             {Type: "", List: false, Map: false, Empty: "null"},
 	},
@@ -1955,12 +2255,14 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.EndpointAddress": {
 		"hostname":  {Type: "", List: false, Map: false, Empty: "string"},
+		"ip":        {Type: "", List: false, Map: false, Empty: ""},
 		"nodeName":  {Type: "", List: false, Map: false, Empty: "null"},
 		"targetRef": {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.EndpointPort": {
 		"appProtocol": {Type: "", List: false, Map: false, Empty: "null"},
 		"name":        {Type: "", List: false, Map: false, Empty: "string"},
+		"port":        {Type: "", List: false, Map: false, Empty: ""},
 		"protocol":    {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.EndpointSubset": {
@@ -1980,6 +2282,7 @@ var Types = map[string]map[string]Field{
 		"secretRef":    {Type: "api/core/v1.SecretEnvSource", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.EnvVar": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 		"valueFrom": {Type: "api/core/v1.EnvVarSource", List: false, Map: false, Empty: "null"},
 	},
@@ -1999,9 +2302,10 @@ var Types = map[string]map[string]Field{
 		"imagePullPolicy":          {Type: "", List: false, Map: false, Empty: "string"},
 		"lifecycle":                {Type: "api/core/v1.Lifecycle", List: false, Map: false, Empty: "null"},
 		"livenessProbe":            {Type: "api/core/v1.Probe", List: false, Map: false, Empty: "null"},
+		"name":                     {Type: "", List: false, Map: false, Empty: ""},
 		"ports":                    {Type: "api/core/v1.ContainerPort", List: true, Map: false, Empty: "array"},
 		"readinessProbe":           {Type: "api/core/v1.Probe", List: false, Map: false, Empty: "null"},
-		"resizePolicy":             {Type: "", List: true, Map: false, Empty: "array"},
+		"resizePolicy":             {Type: "api/core/v1.ContainerResizePolicy", List: true, Map: false, Empty: "array"},
 		"resources":                {Type: "api/core/v1.ResourceRequirements", List: false, Map: false, Empty: ""},
 		"restartPolicy":            {Type: "", List: false, Map: false, Empty: "null"},
 		"restartPolicyRules":       {Type: "api/core/v1.ContainerRestartRule", List: true, Map: false, Empty: "array"},
@@ -2013,7 +2317,7 @@ var Types = map[string]map[string]Field{
 		"terminationMessagePath":   {Type: "", List: false, Map: false, Empty: "string"},
 		"terminationMessagePolicy": {Type: "", List: false, Map: false, Empty: "string"},
 		"tty":                      {Type: "", List: false, Map: false, Empty: "bool"},
-		"volumeDevices":            {Type: "", List: true, Map: false, Empty: "array"},
+		"volumeDevices":            {Type: "api/core/v1.VolumeDevice", List: true, Map: false, Empty: "array"},
 		"volumeMounts":             {Type: "api/core/v1.VolumeMount", List: true, Map: false, Empty: "array"},
 		"workingDir":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -2021,25 +2325,35 @@ var Types = map[string]map[string]Field{
 		"volumeClaimTemplate": {Type: "api/core/v1.PersistentVolumeClaimTemplate", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.Event": {
-		"action":         {Type: "", List: false, Map: false, Empty: "string"},
-		"apiVersion":     {Type: "", List: false, Map: false, Empty: "string"},
-		"count":          {Type: "", List: false, Map: false, Empty: "number"},
-		"involvedObject": {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
-		"kind":           {Type: "", List: false, Map: false, Empty: "string"},
-		"message":        {Type: "", List: false, Map: false, Empty: "string"},
-		"metadata":       {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
-		"reason":         {Type: "", List: false, Map: false, Empty: "string"},
-		"related":        {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
-		"series":         {Type: "api/core/v1.EventSeries", List: false, Map: false, Empty: "null"},
-		"source":         {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
-		"type":           {Type: "", List: false, Map: false, Empty: "string"},
+		"action":             {Type: "", List: false, Map: false, Empty: "string"},
+		"apiVersion":         {Type: "", List: false, Map: false, Empty: "string"},
+		"count":              {Type: "", List: false, Map: false, Empty: "number"},
+		"eventTime":          {Type: "", List: false, Map: false, Empty: ""},
+		"firstTimestamp":     {Type: "", List: false, Map: false, Empty: ""},
+		"involvedObject":     {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
+		"kind":               {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTimestamp":      {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"metadata":           {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"related":            {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
+		"reportingComponent": {Type: "", List: false, Map: false, Empty: ""},
+		"reportingInstance":  {Type: "", List: false, Map: false, Empty: ""},
+		"series":             {Type: "api/core/v1.EventSeries", List: false, Map: false, Empty: "null"},
+		"source":             {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.EventSeries": {
-		"count": {Type: "", List: false, Map: false, Empty: "number"},
+		"count":            {Type: "", List: false, Map: false, Empty: "number"},
+		"lastObservedTime": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.EventSource": {
 		"component": {Type: "", List: false, Map: false, Empty: "string"},
 		"host":      {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/core/v1.EvictionResponder": {
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"priority": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ExecAction": {
 		"command": {Type: "", List: true, Map: false, Empty: "array"},
@@ -2052,15 +2366,20 @@ var Types = map[string]map[string]Field{
 		"wwids":      {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.FileKeySelector": {
-		"optional": {Type: "", List: false, Map: false, Empty: "null"},
+		"key":        {Type: "", List: false, Map: false, Empty: ""},
+		"optional":   {Type: "", List: false, Map: false, Empty: "null"},
+		"path":       {Type: "", List: false, Map: false, Empty: ""},
+		"volumeName": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.FlexPersistentVolumeSource": {
+		"driver":    {Type: "", List: false, Map: false, Empty: ""},
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"options":   {Type: "", List: false, Map: true, Empty: "object"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef": {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.FlexVolumeSource": {
+		"driver":    {Type: "", List: false, Map: false, Empty: ""},
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"options":   {Type: "", List: false, Map: true, Empty: "object"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
@@ -2073,33 +2392,51 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.GCEPersistentDiskVolumeSource": {
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
 		"partition": {Type: "", List: false, Map: false, Empty: "number"},
+		"pdName":    {Type: "", List: false, Map: false, Empty: ""},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 	},
 	"api/core/v1.GRPCAction": {
-		"mode": {Type: "", List: false, Map: false, Empty: "null"},
+		"mode":    {Type: "", List: false, Map: false, Empty: "null"},
+		"port":    {Type: "", List: false, Map: false, Empty: ""},
+		"service": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.GitRepoVolumeSource": {
-		"directory": {Type: "", List: false, Map: false, Empty: "string"},
-		"revision":  {Type: "", List: false, Map: false, Empty: "string"},
+		"directory":  {Type: "", List: false, Map: false, Empty: "string"},
+		"repository": {Type: "", List: false, Map: false, Empty: ""},
+		"revision":   {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.GlusterfsPersistentVolumeSource": {
+		"endpoints":          {Type: "", List: false, Map: false, Empty: ""},
 		"endpointsNamespace": {Type: "", List: false, Map: false, Empty: "null"},
+		"path":               {Type: "", List: false, Map: false, Empty: ""},
 		"readOnly":           {Type: "", List: false, Map: false, Empty: "bool"},
 	},
 	"api/core/v1.GlusterfsVolumeSource": {
-		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"endpoints": {Type: "", List: false, Map: false, Empty: ""},
+		"path":      {Type: "", List: false, Map: false, Empty: ""},
+		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 	},
 	"api/core/v1.HTTPGetAction": {
 		"host":        {Type: "", List: false, Map: false, Empty: "string"},
-		"httpHeaders": {Type: "", List: true, Map: false, Empty: "array"},
+		"httpHeaders": {Type: "api/core/v1.HTTPHeader", List: true, Map: false, Empty: "array"},
 		"path":        {Type: "", List: false, Map: false, Empty: "string"},
+		"port":        {Type: "", List: false, Map: false, Empty: ""},
 		"protocol":    {Type: "", List: false, Map: false, Empty: "null"},
 		"scheme":      {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/core/v1.HTTPHeader": {
+		"name":  {Type: "", List: false, Map: false, Empty: ""},
+		"value": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.HostAlias": {
 		"hostnames": {Type: "", List: true, Map: false, Empty: "array"},
+		"ip":        {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.HostIP": {
+		"ip": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.HostPathVolumeSource": {
+		"path": {Type: "", List: false, Map: false, Empty: ""},
 		"type": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.ISCSIPersistentVolumeSource": {
@@ -2107,20 +2444,26 @@ var Types = map[string]map[string]Field{
 		"chapAuthSession":   {Type: "", List: false, Map: false, Empty: "bool"},
 		"fsType":            {Type: "", List: false, Map: false, Empty: "string"},
 		"initiatorName":     {Type: "", List: false, Map: false, Empty: "null"},
+		"iqn":               {Type: "", List: false, Map: false, Empty: ""},
 		"iscsiInterface":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lun":               {Type: "", List: false, Map: false, Empty: ""},
 		"portals":           {Type: "", List: true, Map: false, Empty: "array"},
 		"readOnly":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef":         {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
+		"targetPortal":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ISCSIVolumeSource": {
 		"chapAuthDiscovery": {Type: "", List: false, Map: false, Empty: "bool"},
 		"chapAuthSession":   {Type: "", List: false, Map: false, Empty: "bool"},
 		"fsType":            {Type: "", List: false, Map: false, Empty: "string"},
 		"initiatorName":     {Type: "", List: false, Map: false, Empty: "null"},
+		"iqn":               {Type: "", List: false, Map: false, Empty: ""},
 		"iscsiInterface":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lun":               {Type: "", List: false, Map: false, Empty: ""},
 		"portals":           {Type: "", List: true, Map: false, Empty: "array"},
 		"readOnly":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef":         {Type: "api/core/v1.LocalObjectReference", List: false, Map: false, Empty: "null"},
+		"targetPortal":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ImageVolumeSource": {
 		"pullPolicy": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2130,7 +2473,9 @@ var Types = map[string]map[string]Field{
 		"imageRef": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.KeyToPath": {
+		"key":  {Type: "", List: false, Map: false, Empty: ""},
 		"mode": {Type: "", List: false, Map: false, Empty: "null"},
+		"path": {Type: "", List: false, Map: false, Empty: ""},
 		"user": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.Lifecycle": {
@@ -2141,7 +2486,7 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.LifecycleHandler": {
 		"exec":      {Type: "api/core/v1.ExecAction", List: false, Map: false, Empty: "null"},
 		"httpGet":   {Type: "api/core/v1.HTTPGetAction", List: false, Map: false, Empty: "null"},
-		"sleep":     {Type: "", List: false, Map: false, Empty: "null"},
+		"sleep":     {Type: "api/core/v1.SleepAction", List: false, Map: false, Empty: "null"},
 		"tcpSocket": {Type: "api/core/v1.TCPSocketAction", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.LimitRange": {
@@ -2156,12 +2501,15 @@ var Types = map[string]map[string]Field{
 		"max":                  {Type: "", List: false, Map: true, Empty: "object"},
 		"maxLimitRequestRatio": {Type: "", List: false, Map: true, Empty: "object"},
 		"min":                  {Type: "", List: false, Map: true, Empty: "object"},
+		"type":                 {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.LimitRangeSpec": {
 		"limits": {Type: "api/core/v1.LimitRangeItem", List: true, Map: false, Empty: ""},
 	},
 	"api/core/v1.LinuxContainerUser": {
+		"gid":                {Type: "", List: false, Map: false, Empty: ""},
 		"supplementalGroups": {Type: "", List: true, Map: false, Empty: "array"},
+		"uid":                {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.LoadBalancerIngress": {
 		"hostname": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2177,12 +2525,16 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.LocalVolumeSource": {
 		"fsType": {Type: "", List: false, Map: false, Empty: "null"},
+		"path":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ModifyVolumeStatus": {
+		"status":                          {Type: "", List: false, Map: false, Empty: ""},
 		"targetVolumeAttributesClassName": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.NFSVolumeSource": {
+		"path":     {Type: "", List: false, Map: false, Empty: ""},
 		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"server":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Namespace": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2192,8 +2544,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/core/v1.NamespaceStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.NamespaceCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.NamespaceSpec": {
 		"finalizers": {Type: "", List: true, Map: false, Empty: "array"},
@@ -2209,22 +2564,36 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/core/v1.NodeSpec", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/core/v1.NodeStatus", List: false, Map: false, Empty: ""},
 	},
+	"api/core/v1.NodeAddress": {
+		"address": {Type: "", List: false, Map: false, Empty: ""},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.NodeAffinity": {
 		"preferredDuringSchedulingIgnoredDuringExecution": {Type: "api/core/v1.PreferredSchedulingTerm", List: true, Map: false, Empty: "array"},
 		"requiredDuringSchedulingIgnoredDuringExecution":  {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.NodeAllocatableMappedResources": {
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"quantity": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.NodeAllocatableOverheadResources": {
+		"name":         {Type: "", List: false, Map: false, Empty: ""},
 		"perContainer": {Type: "", List: false, Map: false, Empty: "null"},
 		"perPod":       {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.NodeAllocatableResourceClaimStatus": {
-		"containers": {Type: "", List: true, Map: false, Empty: "array"},
-		"mapping":    {Type: "", List: true, Map: false, Empty: "array"},
-		"overhead":   {Type: "api/core/v1.NodeAllocatableOverheadResources", List: true, Map: false, Empty: "array"},
+		"containers":        {Type: "", List: true, Map: false, Empty: "array"},
+		"mapping":           {Type: "api/core/v1.NodeAllocatableMappedResources", List: true, Map: false, Empty: "array"},
+		"overhead":          {Type: "api/core/v1.NodeAllocatableOverheadResources", List: true, Map: false, Empty: "array"},
+		"resourceClaimName": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.NodeCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastHeartbeatTime":  {Type: "", List: false, Map: false, Empty: ""},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.NodeConfigSource": {
 		"configMap": {Type: "api/core/v1.ConfigMapNodeConfigSource", List: false, Map: false, Empty: "null"},
@@ -2235,6 +2604,9 @@ var Types = map[string]map[string]Field{
 		"error":         {Type: "", List: false, Map: false, Empty: "string"},
 		"lastKnownGood": {Type: "api/core/v1.NodeConfigSource", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.NodeDaemonEndpoints": {
+		"kubeletEndpoint": {Type: "api/core/v1.DaemonEndpoint", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.NodeFeatures": {
 		"supplementalGroupsPolicy": {Type: "", List: false, Map: false, Empty: "null"},
 	},
@@ -2243,6 +2615,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.NodeRuntimeHandler": {
 		"features": {Type: "api/core/v1.NodeRuntimeHandlerFeatures", List: false, Map: false, Empty: "null"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.NodeRuntimeHandlerFeatures": {
 		"recursiveReadOnlyMounts": {Type: "", List: false, Map: false, Empty: "null"},
@@ -2252,7 +2625,9 @@ var Types = map[string]map[string]Field{
 		"nodeSelectorTerms": {Type: "api/core/v1.NodeSelectorTerm", List: true, Map: false, Empty: ""},
 	},
 	"api/core/v1.NodeSelectorRequirement": {
-		"values": {Type: "", List: true, Map: false, Empty: "array"},
+		"key":      {Type: "", List: false, Map: false, Empty: ""},
+		"operator": {Type: "", List: false, Map: false, Empty: ""},
+		"values":   {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.NodeSelectorTerm": {
 		"matchExpressions": {Type: "api/core/v1.NodeSelectorRequirement", List: true, Map: false, Empty: "array"},
@@ -2269,29 +2644,41 @@ var Types = map[string]map[string]Field{
 		"unschedulable":       {Type: "", List: false, Map: false, Empty: "bool"},
 	},
 	"api/core/v1.NodeStatus": {
-		"addresses":        {Type: "", List: true, Map: false, Empty: "array"},
+		"addresses":        {Type: "api/core/v1.NodeAddress", List: true, Map: false, Empty: "array"},
 		"allocatable":      {Type: "", List: false, Map: true, Empty: "object"},
 		"capacity":         {Type: "", List: false, Map: true, Empty: "object"},
 		"conditions":       {Type: "api/core/v1.NodeCondition", List: true, Map: false, Empty: "array"},
 		"config":           {Type: "api/core/v1.NodeConfigStatus", List: false, Map: false, Empty: "null"},
+		"daemonEndpoints":  {Type: "api/core/v1.NodeDaemonEndpoints", List: false, Map: false, Empty: ""},
 		"declaredFeatures": {Type: "", List: true, Map: false, Empty: "array"},
 		"features":         {Type: "api/core/v1.NodeFeatures", List: false, Map: false, Empty: "null"},
 		"images":           {Type: "api/core/v1.ContainerImage", List: true, Map: false, Empty: "array"},
 		"nodeInfo":         {Type: "api/core/v1.NodeSystemInfo", List: false, Map: false, Empty: ""},
 		"phase":            {Type: "", List: false, Map: false, Empty: "string"},
 		"runtimeHandlers":  {Type: "api/core/v1.NodeRuntimeHandler", List: true, Map: false, Empty: "array"},
-		"volumesAttached":  {Type: "", List: true, Map: false, Empty: "array"},
+		"volumesAttached":  {Type: "api/core/v1.AttachedVolume", List: true, Map: false, Empty: "array"},
 		"volumesInUse":     {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.NodeSwapStatus": {
 		"capacity": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.NodeSystemInfo": {
-		"runningInUserNamespace": {Type: "", List: false, Map: false, Empty: "null"},
-		"swap":                   {Type: "api/core/v1.NodeSwapStatus", List: false, Map: false, Empty: "null"},
+		"architecture":            {Type: "", List: false, Map: false, Empty: ""},
+		"bootID":                  {Type: "", List: false, Map: false, Empty: ""},
+		"containerRuntimeVersion": {Type: "", List: false, Map: false, Empty: ""},
+		"kernelVersion":           {Type: "", List: false, Map: false, Empty: ""},
+		"kubeProxyVersion":        {Type: "", List: false, Map: false, Empty: ""},
+		"kubeletVersion":          {Type: "", List: false, Map: false, Empty: ""},
+		"machineID":               {Type: "", List: false, Map: false, Empty: ""},
+		"operatingSystem":         {Type: "", List: false, Map: false, Empty: ""},
+		"osImage":                 {Type: "", List: false, Map: false, Empty: ""},
+		"runningInUserNamespace":  {Type: "", List: false, Map: false, Empty: "null"},
+		"swap":                    {Type: "api/core/v1.NodeSwapStatus", List: false, Map: false, Empty: "null"},
+		"systemUUID":              {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ObjectFieldSelector": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"fieldPath":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ObjectReference": {
 		"apiVersion":      {Type: "", List: false, Map: false, Empty: "string"},
@@ -2317,12 +2704,16 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/core/v1.PersistentVolumeClaimStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PersistentVolumeClaimCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastProbeTime":      {Type: "", List: false, Map: false, Empty: ""},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PersistentVolumeClaimSpec": {
 		"accessModes":               {Type: "", List: true, Map: false, Empty: "array"},
-		"dataSource":                {Type: "", List: false, Map: false, Empty: "null"},
+		"dataSource":                {Type: "api/core/v1.TypedLocalObjectReference", List: false, Map: false, Empty: "null"},
 		"dataSourceRef":             {Type: "api/core/v1.TypedObjectReference", List: false, Map: false, Empty: "null"},
 		"resources":                 {Type: "api/core/v1.VolumeResourceRequirements", List: false, Map: false, Empty: ""},
 		"selector":                  {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
@@ -2347,7 +2738,8 @@ var Types = map[string]map[string]Field{
 		"spec":     {Type: "api/core/v1.PersistentVolumeClaimSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PersistentVolumeClaimVolumeSource": {
-		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"claimName": {Type: "", List: false, Map: false, Empty: ""},
+		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 	},
 	"api/core/v1.PersistentVolumeSpec": {
 		"accessModes":                   {Type: "", List: true, Map: false, Empty: "array"},
@@ -2390,6 +2782,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.PhotonPersistentDiskVolumeSource": {
 		"fsType": {Type: "", List: false, Map: false, Empty: "string"},
+		"pdID":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Pod": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2408,6 +2801,7 @@ var Types = map[string]map[string]Field{
 		"mismatchLabelKeys": {Type: "", List: true, Map: false, Empty: "array"},
 		"namespaceSelector": {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"namespaces":        {Type: "", List: true, Map: false, Empty: "array"},
+		"topologyKey":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PodAntiAffinity": {
 		"preferredDuringSchedulingIgnoredDuringExecution": {Type: "api/core/v1.WeightedPodAffinityTerm", List: true, Map: false, Empty: "array"},
@@ -2424,9 +2818,13 @@ var Types = map[string]map[string]Field{
 		"userAnnotations":      {Type: "", List: false, Map: true, Empty: "object"},
 	},
 	"api/core/v1.PodCondition": {
+		"lastProbeTime":      {Type: "", List: false, Map: false, Empty: ""},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
 		"message":            {Type: "", List: false, Map: false, Empty: "string"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
 		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PodDNSConfig": {
 		"nameservers": {Type: "", List: true, Map: false, Empty: "array"},
@@ -2437,12 +2835,30 @@ var Types = map[string]map[string]Field{
 		"name":  {Type: "", List: false, Map: false, Empty: "string"},
 		"value": {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.PodExtendedResourceClaimStatus": {
+		"requestMappings":   {Type: "api/core/v1.ContainerExtendedResourceRequest", List: true, Map: false, Empty: ""},
+		"resourceClaimName": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.PodIP": {
+		"ip": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.PodOS": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.PodReadinessGate": {
+		"conditionType": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.PodResourceClaim": {
+		"name":                      {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName":         {Type: "", List: false, Map: false, Empty: "null"},
 		"resourceClaimTemplateName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.PodResourceClaimStatus": {
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/core/v1.PodSchedulingGate": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PodSchedulingGroup": {
 		"podGroupName": {Type: "", List: false, Map: false, Empty: "null"},
@@ -2459,7 +2875,7 @@ var Types = map[string]map[string]Field{
 		"seccompProfile":           {Type: "api/core/v1.SeccompProfile", List: false, Map: false, Empty: "null"},
 		"supplementalGroups":       {Type: "", List: true, Map: false, Empty: "array"},
 		"supplementalGroupsPolicy": {Type: "", List: false, Map: false, Empty: "null"},
-		"sysctls":                  {Type: "", List: true, Map: false, Empty: "array"},
+		"sysctls":                  {Type: "api/core/v1.Sysctl", List: true, Map: false, Empty: "array"},
 		"windowsOptions":           {Type: "api/core/v1.WindowsSecurityContextOptions", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.PodSpec": {
@@ -2471,7 +2887,7 @@ var Types = map[string]map[string]Field{
 		"dnsPolicy":                     {Type: "", List: false, Map: false, Empty: "string"},
 		"enableServiceLinks":            {Type: "", List: false, Map: false, Empty: "null"},
 		"ephemeralContainers":           {Type: "api/core/v1.EphemeralContainer", List: true, Map: false, Empty: "array"},
-		"evictionResponders":            {Type: "", List: true, Map: false, Empty: "array"},
+		"evictionResponders":            {Type: "api/core/v1.EvictionResponder", List: true, Map: false, Empty: "array"},
 		"hostAliases":                   {Type: "api/core/v1.HostAlias", List: true, Map: false, Empty: "array"},
 		"hostIPC":                       {Type: "", List: false, Map: false, Empty: "bool"},
 		"hostNetwork":                   {Type: "", List: false, Map: false, Empty: "bool"},
@@ -2483,18 +2899,18 @@ var Types = map[string]map[string]Field{
 		"initContainers":                {Type: "api/core/v1.Container", List: true, Map: false, Empty: "array"},
 		"nodeName":                      {Type: "", List: false, Map: false, Empty: "string"},
 		"nodeSelector":                  {Type: "", List: false, Map: true, Empty: "object"},
-		"os":                            {Type: "", List: false, Map: false, Empty: "null"},
+		"os":                            {Type: "api/core/v1.PodOS", List: false, Map: false, Empty: "null"},
 		"overhead":                      {Type: "", List: false, Map: true, Empty: "object"},
 		"preemptionPolicy":              {Type: "", List: false, Map: false, Empty: "null"},
 		"priority":                      {Type: "", List: false, Map: false, Empty: "null"},
 		"priorityClassName":             {Type: "", List: false, Map: false, Empty: "string"},
-		"readinessGates":                {Type: "", List: true, Map: false, Empty: "array"},
+		"readinessGates":                {Type: "api/core/v1.PodReadinessGate", List: true, Map: false, Empty: "array"},
 		"resourceClaims":                {Type: "api/core/v1.PodResourceClaim", List: true, Map: false, Empty: "array"},
 		"resources":                     {Type: "api/core/v1.ResourceRequirements", List: false, Map: false, Empty: "null"},
 		"restartPolicy":                 {Type: "", List: false, Map: false, Empty: "string"},
 		"runtimeClassName":              {Type: "", List: false, Map: false, Empty: "null"},
 		"schedulerName":                 {Type: "", List: false, Map: false, Empty: "string"},
-		"schedulingGates":               {Type: "", List: true, Map: false, Empty: "array"},
+		"schedulingGates":               {Type: "api/core/v1.PodSchedulingGate", List: true, Map: false, Empty: "array"},
 		"schedulingGroup":               {Type: "api/core/v1.PodSchedulingGroup", List: false, Map: false, Empty: "null"},
 		"securityContext":               {Type: "api/core/v1.PodSecurityContext", List: false, Map: false, Empty: "null"},
 		"serviceAccount":                {Type: "", List: false, Map: false, Empty: "string"},
@@ -2512,9 +2928,9 @@ var Types = map[string]map[string]Field{
 		"conditions":                           {Type: "api/core/v1.PodCondition", List: true, Map: false, Empty: "array"},
 		"containerStatuses":                    {Type: "api/core/v1.ContainerStatus", List: true, Map: false, Empty: "array"},
 		"ephemeralContainerStatuses":           {Type: "api/core/v1.ContainerStatus", List: true, Map: false, Empty: "array"},
-		"extendedResourceClaimStatus":          {Type: "", List: false, Map: false, Empty: "null"},
+		"extendedResourceClaimStatus":          {Type: "api/core/v1.PodExtendedResourceClaimStatus", List: false, Map: false, Empty: "null"},
 		"hostIP":                               {Type: "", List: false, Map: false, Empty: "string"},
-		"hostIPs":                              {Type: "", List: true, Map: false, Empty: "array"},
+		"hostIPs":                              {Type: "api/core/v1.HostIP", List: true, Map: false, Empty: "array"},
 		"initContainerStatuses":                {Type: "api/core/v1.ContainerStatus", List: true, Map: false, Empty: "array"},
 		"message":                              {Type: "", List: false, Map: false, Empty: "string"},
 		"nodeAllocatableResourceClaimStatuses": {Type: "api/core/v1.NodeAllocatableResourceClaimStatus", List: true, Map: false, Empty: "array"},
@@ -2522,7 +2938,7 @@ var Types = map[string]map[string]Field{
 		"observedGeneration":                   {Type: "", List: false, Map: false, Empty: "number"},
 		"phase":                                {Type: "", List: false, Map: false, Empty: "string"},
 		"podIP":                                {Type: "", List: false, Map: false, Empty: "string"},
-		"podIPs":                               {Type: "", List: true, Map: false, Empty: "array"},
+		"podIPs":                               {Type: "api/core/v1.PodIP", List: true, Map: false, Empty: "array"},
 		"qosClass":                             {Type: "", List: false, Map: false, Empty: "string"},
 		"reason":                               {Type: "", List: false, Map: false, Empty: "string"},
 		"resize":                               {Type: "", List: false, Map: false, Empty: "string"},
@@ -2542,17 +2958,23 @@ var Types = map[string]map[string]Field{
 		"spec":     {Type: "api/core/v1.PodSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PodVolumeHealth": {
-		"healthConditions": {Type: "api/core/v1.VolumeHealthCondition", List: true, Map: false, Empty: "array"},
+		"healthConditions":   {Type: "api/core/v1.VolumeHealthCondition", List: true, Map: false, Empty: "array"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"name":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PortStatus": {
-		"error": {Type: "", List: false, Map: false, Empty: "null"},
+		"error":    {Type: "", List: false, Map: false, Empty: "null"},
+		"port":     {Type: "", List: false, Map: false, Empty: ""},
+		"protocol": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PortworxVolumeSource": {
 		"fsType":   {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"volumeID": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.PreferredSchedulingTerm": {
 		"preference": {Type: "api/core/v1.NodeSelectorTerm", List: false, Map: false, Empty: ""},
+		"weight":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Probe": {
 		"exec":                          {Type: "api/core/v1.ExecAction", List: false, Map: false, Empty: "null"},
@@ -2574,12 +2996,16 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.QuobyteVolumeSource": {
 		"group":    {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly": {Type: "", List: false, Map: false, Empty: "bool"},
+		"registry": {Type: "", List: false, Map: false, Empty: ""},
 		"tenant":   {Type: "", List: false, Map: false, Empty: "string"},
 		"user":     {Type: "", List: false, Map: false, Empty: "string"},
+		"volume":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.RBDPersistentVolumeSource": {
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
+		"image":     {Type: "", List: false, Map: false, Empty: ""},
 		"keyring":   {Type: "", List: false, Map: false, Empty: "string"},
+		"monitors":  {Type: "", List: true, Map: false, Empty: ""},
 		"pool":      {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef": {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: "null"},
@@ -2587,7 +3013,9 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.RBDVolumeSource": {
 		"fsType":    {Type: "", List: false, Map: false, Empty: "string"},
+		"image":     {Type: "", List: false, Map: false, Empty: ""},
 		"keyring":   {Type: "", List: false, Map: false, Empty: "string"},
+		"monitors":  {Type: "", List: true, Map: false, Empty: ""},
 		"pool":      {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":  {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef": {Type: "api/core/v1.LocalObjectReference", List: false, Map: false, Empty: "null"},
@@ -2595,8 +3023,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.RangeAllocation": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"data":       {Type: "", List: true, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"range":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ReplicationController": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2606,8 +3036,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/core/v1.ReplicationControllerStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ReplicationControllerCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ReplicationControllerSpec": {
 		"minReadySeconds": {Type: "", List: false, Map: false, Empty: "number"},
@@ -2621,16 +3054,21 @@ var Types = map[string]map[string]Field{
 		"fullyLabeledReplicas": {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":   {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":        {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":             {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ResourceClaim": {
+		"name":    {Type: "", List: false, Map: false, Empty: ""},
 		"request": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.ResourceFieldSelector": {
 		"containerName": {Type: "", List: false, Map: false, Empty: "string"},
+		"divisor":       {Type: "", List: false, Map: false, Empty: ""},
+		"resource":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ResourceHealth": {
-		"health":  {Type: "", List: false, Map: false, Empty: "string"},
-		"message": {Type: "", List: false, Map: false, Empty: "null"},
+		"health":     {Type: "", List: false, Map: false, Empty: "string"},
+		"message":    {Type: "", List: false, Map: false, Empty: "null"},
+		"resourceID": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ResourceQuota": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2654,6 +3092,7 @@ var Types = map[string]map[string]Field{
 		"requests": {Type: "", List: false, Map: true, Empty: "object"},
 	},
 	"api/core/v1.ResourceStatus": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"resources": {Type: "api/core/v1.ResourceHealth", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.SELinuxOptions": {
@@ -2664,32 +3103,39 @@ var Types = map[string]map[string]Field{
 	},
 	"api/core/v1.ScaleIOPersistentVolumeSource": {
 		"fsType":           {Type: "", List: false, Map: false, Empty: "string"},
+		"gateway":          {Type: "", List: false, Map: false, Empty: ""},
 		"protectionDomain": {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":         {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef":        {Type: "api/core/v1.SecretReference", List: false, Map: false, Empty: ""},
 		"sslEnabled":       {Type: "", List: false, Map: false, Empty: "bool"},
 		"storageMode":      {Type: "", List: false, Map: false, Empty: "string"},
 		"storagePool":      {Type: "", List: false, Map: false, Empty: "string"},
+		"system":           {Type: "", List: false, Map: false, Empty: ""},
 		"volumeName":       {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.ScaleIOVolumeSource": {
 		"fsType":           {Type: "", List: false, Map: false, Empty: "string"},
+		"gateway":          {Type: "", List: false, Map: false, Empty: ""},
 		"protectionDomain": {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":         {Type: "", List: false, Map: false, Empty: "bool"},
 		"secretRef":        {Type: "api/core/v1.LocalObjectReference", List: false, Map: false, Empty: ""},
 		"sslEnabled":       {Type: "", List: false, Map: false, Empty: "bool"},
 		"storageMode":      {Type: "", List: false, Map: false, Empty: "string"},
 		"storagePool":      {Type: "", List: false, Map: false, Empty: "string"},
+		"system":           {Type: "", List: false, Map: false, Empty: ""},
 		"volumeName":       {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.ScopeSelector": {
 		"matchExpressions": {Type: "api/core/v1.ScopedResourceSelectorRequirement", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.ScopedResourceSelectorRequirement": {
-		"values": {Type: "", List: true, Map: false, Empty: "array"},
+		"operator":  {Type: "", List: false, Map: false, Empty: ""},
+		"scopeName": {Type: "", List: false, Map: false, Empty: ""},
+		"values":    {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.SeccompProfile": {
 		"localhostProfile": {Type: "", List: false, Map: false, Empty: "null"},
+		"type":             {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Secret": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -2705,6 +3151,7 @@ var Types = map[string]map[string]Field{
 		"optional": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.SecretKeySelector": {
+		"key":      {Type: "", List: false, Map: false, Empty: ""},
 		"name":     {Type: "", List: false, Map: false, Empty: "string"},
 		"optional": {Type: "", List: false, Map: false, Empty: "null"},
 	},
@@ -2756,13 +3203,16 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.ServiceAccountTokenProjection": {
 		"audience":          {Type: "", List: false, Map: false, Empty: "string"},
 		"expirationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
+		"path":              {Type: "", List: false, Map: false, Empty: ""},
 		"user":              {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.ServicePort": {
 		"appProtocol": {Type: "", List: false, Map: false, Empty: "null"},
 		"name":        {Type: "", List: false, Map: false, Empty: "string"},
 		"nodePort":    {Type: "", List: false, Map: false, Empty: "number"},
+		"port":        {Type: "", List: false, Map: false, Empty: ""},
 		"protocol":    {Type: "", List: false, Map: false, Empty: "string"},
+		"targetPort":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.ServiceSpec": {
 		"allocateLoadBalancerNodePorts": {Type: "", List: false, Map: false, Empty: "null"},
@@ -2793,6 +3243,9 @@ var Types = map[string]map[string]Field{
 	"api/core/v1.SessionAffinityConfig": {
 		"clientIP": {Type: "api/core/v1.ClientIPConfig", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.SleepAction": {
+		"seconds": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.StorageOSPersistentVolumeSource": {
 		"fsType":          {Type: "", List: false, Map: false, Empty: "string"},
 		"readOnly":        {Type: "", List: false, Map: false, Empty: "bool"},
@@ -2807,10 +3260,17 @@ var Types = map[string]map[string]Field{
 		"volumeName":      {Type: "", List: false, Map: false, Empty: "string"},
 		"volumeNamespace": {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/core/v1.Sysctl": {
+		"name":  {Type: "", List: false, Map: false, Empty: ""},
+		"value": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.TCPSocketAction": {
 		"host": {Type: "", List: false, Map: false, Empty: "string"},
+		"port": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.Taint": {
+		"effect":    {Type: "", List: false, Map: false, Empty: ""},
+		"key":       {Type: "", List: false, Map: false, Empty: ""},
 		"timeAdded": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -2821,17 +3281,32 @@ var Types = map[string]map[string]Field{
 		"tolerationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":             {Type: "", List: false, Map: false, Empty: "string"},
 	},
+	"api/core/v1.TopologySelectorLabelRequirement": {
+		"key":    {Type: "", List: false, Map: false, Empty: ""},
+		"values": {Type: "", List: true, Map: false, Empty: ""},
+	},
 	"api/core/v1.TopologySelectorTerm": {
-		"matchLabelExpressions": {Type: "", List: true, Map: false, Empty: "array"},
+		"matchLabelExpressions": {Type: "api/core/v1.TopologySelectorLabelRequirement", List: true, Map: false, Empty: "array"},
 	},
 	"api/core/v1.TopologySpreadConstraint": {
 		"labelSelector":      {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
 		"matchLabelKeys":     {Type: "", List: true, Map: false, Empty: "array"},
+		"maxSkew":            {Type: "", List: false, Map: false, Empty: ""},
 		"minDomains":         {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeAffinityPolicy": {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeTaintsPolicy":   {Type: "", List: false, Map: false, Empty: "null"},
+		"topologyKey":        {Type: "", List: false, Map: false, Empty: ""},
+		"whenUnsatisfiable":  {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/core/v1.TypedLocalObjectReference": {
+		"apiGroup": {Type: "", List: false, Map: false, Empty: ""},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.TypedObjectReference": {
+		"apiGroup":  {Type: "", List: false, Map: false, Empty: ""},
+		"kind":      {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"namespace": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/core/v1.Volume": {
@@ -2854,6 +3329,7 @@ var Types = map[string]map[string]Field{
 		"hostPath":              {Type: "api/core/v1.HostPathVolumeSource", List: false, Map: false, Empty: "null"},
 		"image":                 {Type: "api/core/v1.ImageVolumeSource", List: false, Map: false, Empty: "null"},
 		"iscsi":                 {Type: "api/core/v1.ISCSIVolumeSource", List: false, Map: false, Empty: "null"},
+		"name":                  {Type: "", List: false, Map: false, Empty: ""},
 		"nfs":                   {Type: "api/core/v1.NFSVolumeSource", List: false, Map: false, Empty: "null"},
 		"persistentVolumeClaim": {Type: "api/core/v1.PersistentVolumeClaimVolumeSource", List: false, Map: false, Empty: "null"},
 		"photonPersistentDisk":  {Type: "api/core/v1.PhotonPersistentDiskVolumeSource", List: false, Map: false, Empty: "null"},
@@ -2866,21 +3342,32 @@ var Types = map[string]map[string]Field{
 		"storageos":             {Type: "api/core/v1.StorageOSVolumeSource", List: false, Map: false, Empty: "null"},
 		"vsphereVolume":         {Type: "api/core/v1.VsphereVirtualDiskVolumeSource", List: false, Map: false, Empty: "null"},
 	},
+	"api/core/v1.VolumeDevice": {
+		"devicePath": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/core/v1.VolumeHealthCondition": {
 		"message": {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":  {Type: "", List: false, Map: false, Empty: ""},
+		"status":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.VolumeHealthStatus": {
-		"healthConditions": {Type: "api/core/v1.VolumeHealthCondition", List: true, Map: false, Empty: "array"},
+		"healthConditions":   {Type: "api/core/v1.VolumeHealthCondition", List: true, Map: false, Empty: "array"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.VolumeMount": {
 		"bindMountOptions":  {Type: "", List: true, Map: false, Empty: "array"},
+		"mountPath":         {Type: "", List: false, Map: false, Empty: ""},
 		"mountPropagation":  {Type: "", List: false, Map: false, Empty: "null"},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"readOnly":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"recursiveReadOnly": {Type: "", List: false, Map: false, Empty: "null"},
 		"subPath":           {Type: "", List: false, Map: false, Empty: "string"},
 		"subPathExpr":       {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/core/v1.VolumeMountStatus": {
+		"mountPath":         {Type: "", List: false, Map: false, Empty: ""},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"readOnly":          {Type: "", List: false, Map: false, Empty: "bool"},
 		"recursiveReadOnly": {Type: "", List: false, Map: false, Empty: "null"},
 		"volumeStatus":      {Type: "api/core/v1.VolumeStatus", List: false, Map: false, Empty: "null"},
@@ -2907,9 +3394,11 @@ var Types = map[string]map[string]Field{
 		"fsType":            {Type: "", List: false, Map: false, Empty: "string"},
 		"storagePolicyID":   {Type: "", List: false, Map: false, Empty: "string"},
 		"storagePolicyName": {Type: "", List: false, Map: false, Empty: "string"},
+		"volumePath":        {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.WeightedPodAffinityTerm": {
 		"podAffinityTerm": {Type: "api/core/v1.PodAffinityTerm", List: false, Map: false, Empty: ""},
+		"weight":          {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/core/v1.WindowsSecurityContextOptions": {
 		"gmsaCredentialSpec":     {Type: "", List: false, Map: false, Empty: "null"},
@@ -2918,6 +3407,7 @@ var Types = map[string]map[string]Field{
 		"runAsUserName":          {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/discovery/v1.Endpoint": {
+		"addresses":          {Type: "", List: true, Map: false, Empty: ""},
 		"conditions":         {Type: "api/discovery/v1.EndpointConditions", List: false, Map: false, Empty: ""},
 		"deprecatedTopology": {Type: "", List: false, Map: true, Empty: "object"},
 		"hints":              {Type: "api/discovery/v1.EndpointHints", List: false, Map: false, Empty: "null"},
@@ -2932,8 +3422,8 @@ var Types = map[string]map[string]Field{
 		"terminating": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/discovery/v1.EndpointHints": {
-		"forNodes": {Type: "", List: true, Map: false, Empty: "array"},
-		"forZones": {Type: "", List: true, Map: false, Empty: "array"},
+		"forNodes": {Type: "api/discovery/v1.ForNode", List: true, Map: false, Empty: "array"},
+		"forZones": {Type: "api/discovery/v1.ForZone", List: true, Map: false, Empty: "array"},
 	},
 	"api/discovery/v1.EndpointPort": {
 		"appProtocol": {Type: "", List: false, Map: false, Empty: "null"},
@@ -2942,13 +3432,21 @@ var Types = map[string]map[string]Field{
 		"protocol":    {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/discovery/v1.EndpointSlice": {
-		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
-		"endpoints":  {Type: "api/discovery/v1.Endpoint", List: true, Map: false, Empty: ""},
-		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
-		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
-		"ports":      {Type: "api/discovery/v1.EndpointPort", List: true, Map: false, Empty: ""},
+		"addressType": {Type: "", List: false, Map: false, Empty: ""},
+		"apiVersion":  {Type: "", List: false, Map: false, Empty: "string"},
+		"endpoints":   {Type: "api/discovery/v1.Endpoint", List: true, Map: false, Empty: ""},
+		"kind":        {Type: "", List: false, Map: false, Empty: "string"},
+		"metadata":    {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"ports":       {Type: "api/discovery/v1.EndpointPort", List: true, Map: false, Empty: ""},
+	},
+	"api/discovery/v1.ForNode": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/discovery/v1.ForZone": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/discovery/v1beta1.Endpoint": {
+		"addresses":  {Type: "", List: true, Map: false, Empty: ""},
 		"conditions": {Type: "api/discovery/v1beta1.EndpointConditions", List: false, Map: false, Empty: ""},
 		"hints":      {Type: "api/discovery/v1beta1.EndpointHints", List: false, Map: false, Empty: "null"},
 		"hostname":   {Type: "", List: false, Map: false, Empty: "null"},
@@ -2962,8 +3460,8 @@ var Types = map[string]map[string]Field{
 		"terminating": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/discovery/v1beta1.EndpointHints": {
-		"forNodes": {Type: "", List: true, Map: false, Empty: "array"},
-		"forZones": {Type: "", List: true, Map: false, Empty: "array"},
+		"forNodes": {Type: "api/discovery/v1beta1.ForNode", List: true, Map: false, Empty: "array"},
+		"forZones": {Type: "api/discovery/v1beta1.ForZone", List: true, Map: false, Empty: "array"},
 	},
 	"api/discovery/v1beta1.EndpointPort": {
 		"appProtocol": {Type: "", List: false, Map: false, Empty: "null"},
@@ -2972,43 +3470,64 @@ var Types = map[string]map[string]Field{
 		"protocol":    {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/discovery/v1beta1.EndpointSlice": {
-		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
-		"endpoints":  {Type: "api/discovery/v1beta1.Endpoint", List: true, Map: false, Empty: ""},
-		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
-		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
-		"ports":      {Type: "api/discovery/v1beta1.EndpointPort", List: true, Map: false, Empty: ""},
+		"addressType": {Type: "", List: false, Map: false, Empty: ""},
+		"apiVersion":  {Type: "", List: false, Map: false, Empty: "string"},
+		"endpoints":   {Type: "api/discovery/v1beta1.Endpoint", List: true, Map: false, Empty: ""},
+		"kind":        {Type: "", List: false, Map: false, Empty: "string"},
+		"metadata":    {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"ports":       {Type: "api/discovery/v1beta1.EndpointPort", List: true, Map: false, Empty: ""},
+	},
+	"api/discovery/v1beta1.ForNode": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/discovery/v1beta1.ForZone": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/events/v1.Event": {
-		"action":              {Type: "", List: false, Map: false, Empty: "string"},
-		"apiVersion":          {Type: "", List: false, Map: false, Empty: "string"},
-		"deprecatedCount":     {Type: "", List: false, Map: false, Empty: "number"},
-		"deprecatedSource":    {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
-		"kind":                {Type: "", List: false, Map: false, Empty: "string"},
-		"metadata":            {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
-		"note":                {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":              {Type: "", List: false, Map: false, Empty: "string"},
-		"regarding":           {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
-		"related":             {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
-		"reportingController": {Type: "", List: false, Map: false, Empty: "string"},
-		"reportingInstance":   {Type: "", List: false, Map: false, Empty: "string"},
-		"series":              {Type: "", List: false, Map: false, Empty: "null"},
-		"type":                {Type: "", List: false, Map: false, Empty: "string"},
+		"action":                   {Type: "", List: false, Map: false, Empty: "string"},
+		"apiVersion":               {Type: "", List: false, Map: false, Empty: "string"},
+		"deprecatedCount":          {Type: "", List: false, Map: false, Empty: "number"},
+		"deprecatedFirstTimestamp": {Type: "", List: false, Map: false, Empty: ""},
+		"deprecatedLastTimestamp":  {Type: "", List: false, Map: false, Empty: ""},
+		"deprecatedSource":         {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
+		"eventTime":                {Type: "", List: false, Map: false, Empty: ""},
+		"kind":                     {Type: "", List: false, Map: false, Empty: "string"},
+		"metadata":                 {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"note":                     {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":                   {Type: "", List: false, Map: false, Empty: "string"},
+		"regarding":                {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
+		"related":                  {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
+		"reportingController":      {Type: "", List: false, Map: false, Empty: "string"},
+		"reportingInstance":        {Type: "", List: false, Map: false, Empty: "string"},
+		"series":                   {Type: "api/events/v1.EventSeries", List: false, Map: false, Empty: "null"},
+		"type":                     {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/events/v1.EventSeries": {
+		"count":            {Type: "", List: false, Map: false, Empty: ""},
+		"lastObservedTime": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/events/v1beta1.Event": {
-		"action":              {Type: "", List: false, Map: false, Empty: "string"},
-		"apiVersion":          {Type: "", List: false, Map: false, Empty: "string"},
-		"deprecatedCount":     {Type: "", List: false, Map: false, Empty: "number"},
-		"deprecatedSource":    {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
-		"kind":                {Type: "", List: false, Map: false, Empty: "string"},
-		"metadata":            {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
-		"note":                {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":              {Type: "", List: false, Map: false, Empty: "string"},
-		"regarding":           {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
-		"related":             {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
-		"reportingController": {Type: "", List: false, Map: false, Empty: "string"},
-		"reportingInstance":   {Type: "", List: false, Map: false, Empty: "string"},
-		"series":              {Type: "", List: false, Map: false, Empty: "null"},
-		"type":                {Type: "", List: false, Map: false, Empty: "string"},
+		"action":                   {Type: "", List: false, Map: false, Empty: "string"},
+		"apiVersion":               {Type: "", List: false, Map: false, Empty: "string"},
+		"deprecatedCount":          {Type: "", List: false, Map: false, Empty: "number"},
+		"deprecatedFirstTimestamp": {Type: "", List: false, Map: false, Empty: ""},
+		"deprecatedLastTimestamp":  {Type: "", List: false, Map: false, Empty: ""},
+		"deprecatedSource":         {Type: "api/core/v1.EventSource", List: false, Map: false, Empty: ""},
+		"eventTime":                {Type: "", List: false, Map: false, Empty: ""},
+		"kind":                     {Type: "", List: false, Map: false, Empty: "string"},
+		"metadata":                 {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"note":                     {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":                   {Type: "", List: false, Map: false, Empty: "string"},
+		"regarding":                {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: ""},
+		"related":                  {Type: "api/core/v1.ObjectReference", List: false, Map: false, Empty: "null"},
+		"reportingController":      {Type: "", List: false, Map: false, Empty: "string"},
+		"reportingInstance":        {Type: "", List: false, Map: false, Empty: "string"},
+		"series":                   {Type: "api/events/v1beta1.EventSeries", List: false, Map: false, Empty: "null"},
+		"type":                     {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/events/v1beta1.EventSeries": {
+		"count":            {Type: "", List: false, Map: false, Empty: ""},
+		"lastObservedTime": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.DaemonSet": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3018,8 +3537,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/extensions/v1beta1.DaemonSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.DaemonSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.DaemonSetSpec": {
 		"minReadySeconds":      {Type: "", List: false, Map: false, Empty: "number"},
@@ -3032,7 +3554,11 @@ var Types = map[string]map[string]Field{
 	"api/extensions/v1beta1.DaemonSetStatus": {
 		"collisionCount":         {Type: "", List: false, Map: false, Empty: "null"},
 		"conditions":             {Type: "api/extensions/v1beta1.DaemonSetCondition", List: true, Map: false, Empty: "array"},
+		"currentNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
+		"desiredNumberScheduled": {Type: "", List: false, Map: false, Empty: ""},
 		"numberAvailable":        {Type: "", List: false, Map: false, Empty: "number"},
+		"numberMisscheduled":     {Type: "", List: false, Map: false, Empty: ""},
+		"numberReady":            {Type: "", List: false, Map: false, Empty: ""},
 		"numberUnavailable":      {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":     {Type: "", List: false, Map: false, Empty: "number"},
 		"updatedNumberScheduled": {Type: "", List: false, Map: false, Empty: "number"},
@@ -3049,8 +3575,12 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/extensions/v1beta1.DeploymentStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.DeploymentCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"lastUpdateTime":     {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.DeploymentSpec": {
 		"minReadySeconds":         {Type: "", List: false, Map: false, Empty: "number"},
@@ -3087,6 +3617,7 @@ var Types = map[string]map[string]Field{
 		"paths": {Type: "api/extensions/v1beta1.HTTPIngressPath", List: true, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.IPBlock": {
+		"cidr":   {Type: "", List: false, Map: false, Empty: ""},
 		"except": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/extensions/v1beta1.Ingress": {
@@ -3097,8 +3628,9 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/extensions/v1beta1.IngressStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.IngressBackend": {
-		"resource":    {Type: "", List: false, Map: false, Empty: "null"},
+		"resource":    {Type: "api/core/v1.TypedLocalObjectReference", List: false, Map: false, Empty: "null"},
 		"serviceName": {Type: "", List: false, Map: false, Empty: "string"},
+		"servicePort": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.IngressLoadBalancerIngress": {
 		"hostname": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3109,7 +3641,9 @@ var Types = map[string]map[string]Field{
 		"ingress": {Type: "api/extensions/v1beta1.IngressLoadBalancerIngress", List: true, Map: false, Empty: "array"},
 	},
 	"api/extensions/v1beta1.IngressPortStatus": {
-		"error": {Type: "", List: false, Map: false, Empty: "null"},
+		"error":    {Type: "", List: false, Map: false, Empty: "null"},
+		"port":     {Type: "", List: false, Map: false, Empty: ""},
+		"protocol": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.IngressRule": {
 		"host": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3166,8 +3700,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/extensions/v1beta1.ReplicaSetStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.ReplicaSetCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/extensions/v1beta1.ReplicaSetSpec": {
 		"minReadySeconds": {Type: "", List: false, Map: false, Empty: "number"},
@@ -3181,6 +3718,7 @@ var Types = map[string]map[string]Field{
 		"fullyLabeledReplicas": {Type: "", List: false, Map: false, Empty: "number"},
 		"observedGeneration":   {Type: "", List: false, Map: false, Empty: "number"},
 		"readyReplicas":        {Type: "", List: false, Map: false, Empty: "number"},
+		"replicas":             {Type: "", List: false, Map: false, Empty: ""},
 		"terminatingReplicas":  {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/extensions/v1beta1.RollbackConfig": {
@@ -3205,12 +3743,16 @@ var Types = map[string]map[string]Field{
 		"replicas": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/extensions/v1beta1.ScaleStatus": {
+		"replicas":       {Type: "", List: false, Map: false, Empty: ""},
 		"selector":       {Type: "", List: false, Map: true, Empty: "object"},
 		"targetSelector": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/flowcontrol/v1.ExemptPriorityLevelConfiguration": {
 		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
 		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1.FlowDistinguisherMethod": {
+		"type": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.FlowSchema": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3220,28 +3762,40 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1.FlowSchemaStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.FlowSchemaCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/flowcontrol/v1.FlowSchemaSpec": {
-		"distinguisherMethod": {Type: "", List: false, Map: false, Empty: "null"},
-		"rules":               {Type: "api/flowcontrol/v1.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
+		"distinguisherMethod":        {Type: "api/flowcontrol/v1.FlowDistinguisherMethod", List: false, Map: false, Empty: "null"},
+		"matchingPrecedence":         {Type: "", List: false, Map: false, Empty: ""},
+		"priorityLevelConfiguration": {Type: "api/flowcontrol/v1.PriorityLevelConfigurationReference", List: false, Map: false, Empty: ""},
+		"rules":                      {Type: "api/flowcontrol/v1.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
 	},
 	"api/flowcontrol/v1.FlowSchemaStatus": {
 		"conditions": {Type: "api/flowcontrol/v1.FlowSchemaCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1.GroupSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1.LimitResponse": {
-		"queuing": {Type: "", List: false, Map: false, Empty: "null"},
+		"queuing": {Type: "api/flowcontrol/v1.QueuingConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.LimitedPriorityLevelConfiguration": {
-		"borrowingLimitPercent": {Type: "", List: false, Map: false, Empty: "null"},
-		"lendablePercent":       {Type: "", List: false, Map: false, Empty: "null"},
-		"limitResponse":         {Type: "api/flowcontrol/v1.LimitResponse", List: false, Map: false, Empty: ""},
+		"borrowingLimitPercent":    {Type: "", List: false, Map: false, Empty: "null"},
+		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
+		"limitResponse":            {Type: "api/flowcontrol/v1.LimitResponse", List: false, Map: false, Empty: ""},
+		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1.NonResourcePolicyRule": {
+		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.PolicyRulesWithSubjects": {
-		"nonResourceRules": {Type: "", List: true, Map: false, Empty: "array"},
+		"nonResourceRules": {Type: "api/flowcontrol/v1.NonResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"resourceRules":    {Type: "api/flowcontrol/v1.ResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"subjects":         {Type: "api/flowcontrol/v1.Subject", List: true, Map: false, Empty: ""},
 	},
@@ -3253,29 +3807,54 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1.PriorityLevelConfigurationStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.PriorityLevelConfigurationCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/flowcontrol/v1.PriorityLevelConfigurationReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.PriorityLevelConfigurationSpec": {
 		"exempt":  {Type: "api/flowcontrol/v1.ExemptPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
 		"limited": {Type: "api/flowcontrol/v1.LimitedPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.PriorityLevelConfigurationStatus": {
 		"conditions": {Type: "api/flowcontrol/v1.PriorityLevelConfigurationCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1.QueuingConfiguration": {
+		"handSize":         {Type: "", List: false, Map: false, Empty: ""},
+		"queueLengthLimit": {Type: "", List: false, Map: false, Empty: ""},
+		"queues":           {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1.ResourcePolicyRule": {
+		"apiGroups":    {Type: "", List: true, Map: false, Empty: ""},
 		"clusterScope": {Type: "", List: false, Map: false, Empty: "bool"},
+		"namespaces":   {Type: "", List: true, Map: false, Empty: ""},
+		"resources":    {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":        {Type: "", List: true, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1.ServiceAccountSubject": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1.Subject": {
-		"group":          {Type: "", List: false, Map: false, Empty: "null"},
-		"serviceAccount": {Type: "", List: false, Map: false, Empty: "null"},
-		"user":           {Type: "", List: false, Map: false, Empty: "null"},
+		"group":          {Type: "api/flowcontrol/v1.GroupSubject", List: false, Map: false, Empty: "null"},
+		"kind":           {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccount": {Type: "api/flowcontrol/v1.ServiceAccountSubject", List: false, Map: false, Empty: "null"},
+		"user":           {Type: "api/flowcontrol/v1.UserSubject", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1.UserSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.ExemptPriorityLevelConfiguration": {
 		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
 		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta1.FlowDistinguisherMethod": {
+		"type": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.FlowSchema": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3285,28 +3864,40 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta1.FlowSchemaStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.FlowSchemaCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/flowcontrol/v1beta1.FlowSchemaSpec": {
-		"distinguisherMethod": {Type: "", List: false, Map: false, Empty: "null"},
-		"rules":               {Type: "api/flowcontrol/v1beta1.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
+		"distinguisherMethod":        {Type: "api/flowcontrol/v1beta1.FlowDistinguisherMethod", List: false, Map: false, Empty: "null"},
+		"matchingPrecedence":         {Type: "", List: false, Map: false, Empty: ""},
+		"priorityLevelConfiguration": {Type: "api/flowcontrol/v1beta1.PriorityLevelConfigurationReference", List: false, Map: false, Empty: ""},
+		"rules":                      {Type: "api/flowcontrol/v1beta1.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
 	},
 	"api/flowcontrol/v1beta1.FlowSchemaStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta1.FlowSchemaCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta1.GroupSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta1.LimitResponse": {
-		"queuing": {Type: "", List: false, Map: false, Empty: "null"},
+		"queuing": {Type: "api/flowcontrol/v1beta1.QueuingConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.LimitedPriorityLevelConfiguration": {
-		"borrowingLimitPercent": {Type: "", List: false, Map: false, Empty: "null"},
-		"lendablePercent":       {Type: "", List: false, Map: false, Empty: "null"},
-		"limitResponse":         {Type: "api/flowcontrol/v1beta1.LimitResponse", List: false, Map: false, Empty: ""},
+		"assuredConcurrencyShares": {Type: "", List: false, Map: false, Empty: ""},
+		"borrowingLimitPercent":    {Type: "", List: false, Map: false, Empty: "null"},
+		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
+		"limitResponse":            {Type: "api/flowcontrol/v1beta1.LimitResponse", List: false, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta1.NonResourcePolicyRule": {
+		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.PolicyRulesWithSubjects": {
-		"nonResourceRules": {Type: "", List: true, Map: false, Empty: "array"},
+		"nonResourceRules": {Type: "api/flowcontrol/v1beta1.NonResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"resourceRules":    {Type: "api/flowcontrol/v1beta1.ResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"subjects":         {Type: "api/flowcontrol/v1beta1.Subject", List: true, Map: false, Empty: ""},
 	},
@@ -3318,29 +3909,54 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta1.PriorityLevelConfigurationStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.PriorityLevelConfigurationCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/flowcontrol/v1beta1.PriorityLevelConfigurationReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.PriorityLevelConfigurationSpec": {
 		"exempt":  {Type: "api/flowcontrol/v1beta1.ExemptPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
 		"limited": {Type: "api/flowcontrol/v1beta1.LimitedPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.PriorityLevelConfigurationStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta1.PriorityLevelConfigurationCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta1.QueuingConfiguration": {
+		"handSize":         {Type: "", List: false, Map: false, Empty: ""},
+		"queueLengthLimit": {Type: "", List: false, Map: false, Empty: ""},
+		"queues":           {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta1.ResourcePolicyRule": {
+		"apiGroups":    {Type: "", List: true, Map: false, Empty: ""},
 		"clusterScope": {Type: "", List: false, Map: false, Empty: "bool"},
+		"namespaces":   {Type: "", List: true, Map: false, Empty: ""},
+		"resources":    {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":        {Type: "", List: true, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta1.ServiceAccountSubject": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta1.Subject": {
-		"group":          {Type: "", List: false, Map: false, Empty: "null"},
-		"serviceAccount": {Type: "", List: false, Map: false, Empty: "null"},
-		"user":           {Type: "", List: false, Map: false, Empty: "null"},
+		"group":          {Type: "api/flowcontrol/v1beta1.GroupSubject", List: false, Map: false, Empty: "null"},
+		"kind":           {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccount": {Type: "api/flowcontrol/v1beta1.ServiceAccountSubject", List: false, Map: false, Empty: "null"},
+		"user":           {Type: "api/flowcontrol/v1beta1.UserSubject", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta1.UserSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.ExemptPriorityLevelConfiguration": {
 		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
 		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta2.FlowDistinguisherMethod": {
+		"type": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.FlowSchema": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3350,28 +3966,40 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta2.FlowSchemaStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.FlowSchemaCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/flowcontrol/v1beta2.FlowSchemaSpec": {
-		"distinguisherMethod": {Type: "", List: false, Map: false, Empty: "null"},
-		"rules":               {Type: "api/flowcontrol/v1beta2.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
+		"distinguisherMethod":        {Type: "api/flowcontrol/v1beta2.FlowDistinguisherMethod", List: false, Map: false, Empty: "null"},
+		"matchingPrecedence":         {Type: "", List: false, Map: false, Empty: ""},
+		"priorityLevelConfiguration": {Type: "api/flowcontrol/v1beta2.PriorityLevelConfigurationReference", List: false, Map: false, Empty: ""},
+		"rules":                      {Type: "api/flowcontrol/v1beta2.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
 	},
 	"api/flowcontrol/v1beta2.FlowSchemaStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta2.FlowSchemaCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta2.GroupSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta2.LimitResponse": {
-		"queuing": {Type: "", List: false, Map: false, Empty: "null"},
+		"queuing": {Type: "api/flowcontrol/v1beta2.QueuingConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.LimitedPriorityLevelConfiguration": {
-		"borrowingLimitPercent": {Type: "", List: false, Map: false, Empty: "null"},
-		"lendablePercent":       {Type: "", List: false, Map: false, Empty: "null"},
-		"limitResponse":         {Type: "api/flowcontrol/v1beta2.LimitResponse", List: false, Map: false, Empty: ""},
+		"assuredConcurrencyShares": {Type: "", List: false, Map: false, Empty: ""},
+		"borrowingLimitPercent":    {Type: "", List: false, Map: false, Empty: "null"},
+		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
+		"limitResponse":            {Type: "api/flowcontrol/v1beta2.LimitResponse", List: false, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta2.NonResourcePolicyRule": {
+		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.PolicyRulesWithSubjects": {
-		"nonResourceRules": {Type: "", List: true, Map: false, Empty: "array"},
+		"nonResourceRules": {Type: "api/flowcontrol/v1beta2.NonResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"resourceRules":    {Type: "api/flowcontrol/v1beta2.ResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"subjects":         {Type: "api/flowcontrol/v1beta2.Subject", List: true, Map: false, Empty: ""},
 	},
@@ -3383,29 +4011,54 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta2.PriorityLevelConfigurationStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.PriorityLevelConfigurationCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/flowcontrol/v1beta2.PriorityLevelConfigurationReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.PriorityLevelConfigurationSpec": {
 		"exempt":  {Type: "api/flowcontrol/v1beta2.ExemptPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
 		"limited": {Type: "api/flowcontrol/v1beta2.LimitedPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.PriorityLevelConfigurationStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta2.PriorityLevelConfigurationCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta2.QueuingConfiguration": {
+		"handSize":         {Type: "", List: false, Map: false, Empty: ""},
+		"queueLengthLimit": {Type: "", List: false, Map: false, Empty: ""},
+		"queues":           {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta2.ResourcePolicyRule": {
+		"apiGroups":    {Type: "", List: true, Map: false, Empty: ""},
 		"clusterScope": {Type: "", List: false, Map: false, Empty: "bool"},
+		"namespaces":   {Type: "", List: true, Map: false, Empty: ""},
+		"resources":    {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":        {Type: "", List: true, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta2.ServiceAccountSubject": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta2.Subject": {
-		"group":          {Type: "", List: false, Map: false, Empty: "null"},
-		"serviceAccount": {Type: "", List: false, Map: false, Empty: "null"},
-		"user":           {Type: "", List: false, Map: false, Empty: "null"},
+		"group":          {Type: "api/flowcontrol/v1beta2.GroupSubject", List: false, Map: false, Empty: "null"},
+		"kind":           {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccount": {Type: "api/flowcontrol/v1beta2.ServiceAccountSubject", List: false, Map: false, Empty: "null"},
+		"user":           {Type: "api/flowcontrol/v1beta2.UserSubject", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta2.UserSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.ExemptPriorityLevelConfiguration": {
 		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
 		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta3.FlowDistinguisherMethod": {
+		"type": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.FlowSchema": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3415,28 +4068,40 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta3.FlowSchemaStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.FlowSchemaCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/flowcontrol/v1beta3.FlowSchemaSpec": {
-		"distinguisherMethod": {Type: "", List: false, Map: false, Empty: "null"},
-		"rules":               {Type: "api/flowcontrol/v1beta3.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
+		"distinguisherMethod":        {Type: "api/flowcontrol/v1beta3.FlowDistinguisherMethod", List: false, Map: false, Empty: "null"},
+		"matchingPrecedence":         {Type: "", List: false, Map: false, Empty: ""},
+		"priorityLevelConfiguration": {Type: "api/flowcontrol/v1beta3.PriorityLevelConfigurationReference", List: false, Map: false, Empty: ""},
+		"rules":                      {Type: "api/flowcontrol/v1beta3.PolicyRulesWithSubjects", List: true, Map: false, Empty: "array"},
 	},
 	"api/flowcontrol/v1beta3.FlowSchemaStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta3.FlowSchemaCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta3.GroupSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta3.LimitResponse": {
-		"queuing": {Type: "", List: false, Map: false, Empty: "null"},
+		"queuing": {Type: "api/flowcontrol/v1beta3.QueuingConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.LimitedPriorityLevelConfiguration": {
-		"borrowingLimitPercent": {Type: "", List: false, Map: false, Empty: "null"},
-		"lendablePercent":       {Type: "", List: false, Map: false, Empty: "null"},
-		"limitResponse":         {Type: "api/flowcontrol/v1beta3.LimitResponse", List: false, Map: false, Empty: ""},
+		"borrowingLimitPercent":    {Type: "", List: false, Map: false, Empty: "null"},
+		"lendablePercent":          {Type: "", List: false, Map: false, Empty: "null"},
+		"limitResponse":            {Type: "api/flowcontrol/v1beta3.LimitResponse", List: false, Map: false, Empty: ""},
+		"nominalConcurrencyShares": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta3.NonResourcePolicyRule": {
+		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.PolicyRulesWithSubjects": {
-		"nonResourceRules": {Type: "", List: true, Map: false, Empty: "array"},
+		"nonResourceRules": {Type: "api/flowcontrol/v1beta3.NonResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"resourceRules":    {Type: "api/flowcontrol/v1beta3.ResourcePolicyRule", List: true, Map: false, Empty: "array"},
 		"subjects":         {Type: "api/flowcontrol/v1beta3.Subject", List: true, Map: false, Empty: ""},
 	},
@@ -3448,25 +4113,47 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/flowcontrol/v1beta3.PriorityLevelConfigurationStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.PriorityLevelConfigurationCondition": {
-		"message": {Type: "", List: false, Map: false, Empty: "string"},
-		"reason":  {Type: "", List: false, Map: false, Empty: "string"},
-		"status":  {Type: "", List: false, Map: false, Empty: "string"},
-		"type":    {Type: "", List: false, Map: false, Empty: "string"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: "string"},
+		"status":             {Type: "", List: false, Map: false, Empty: "string"},
+		"type":               {Type: "", List: false, Map: false, Empty: "string"},
+	},
+	"api/flowcontrol/v1beta3.PriorityLevelConfigurationReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.PriorityLevelConfigurationSpec": {
 		"exempt":  {Type: "api/flowcontrol/v1beta3.ExemptPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
 		"limited": {Type: "api/flowcontrol/v1beta3.LimitedPriorityLevelConfiguration", List: false, Map: false, Empty: "null"},
+		"type":    {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.PriorityLevelConfigurationStatus": {
 		"conditions": {Type: "api/flowcontrol/v1beta3.PriorityLevelConfigurationCondition", List: true, Map: false, Empty: "array"},
 	},
+	"api/flowcontrol/v1beta3.QueuingConfiguration": {
+		"handSize":         {Type: "", List: false, Map: false, Empty: ""},
+		"queueLengthLimit": {Type: "", List: false, Map: false, Empty: ""},
+		"queues":           {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/flowcontrol/v1beta3.ResourcePolicyRule": {
+		"apiGroups":    {Type: "", List: true, Map: false, Empty: ""},
 		"clusterScope": {Type: "", List: false, Map: false, Empty: "bool"},
+		"namespaces":   {Type: "", List: true, Map: false, Empty: ""},
+		"resources":    {Type: "", List: true, Map: false, Empty: ""},
+		"verbs":        {Type: "", List: true, Map: false, Empty: ""},
+	},
+	"api/flowcontrol/v1beta3.ServiceAccountSubject": {
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
+		"namespace": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/flowcontrol/v1beta3.Subject": {
-		"group":          {Type: "", List: false, Map: false, Empty: "null"},
-		"serviceAccount": {Type: "", List: false, Map: false, Empty: "null"},
-		"user":           {Type: "", List: false, Map: false, Empty: "null"},
+		"group":          {Type: "api/flowcontrol/v1beta3.GroupSubject", List: false, Map: false, Empty: "null"},
+		"kind":           {Type: "", List: false, Map: false, Empty: ""},
+		"serviceAccount": {Type: "api/flowcontrol/v1beta3.ServiceAccountSubject", List: false, Map: false, Empty: "null"},
+		"user":           {Type: "api/flowcontrol/v1beta3.UserSubject", List: false, Map: false, Empty: "null"},
+	},
+	"api/flowcontrol/v1beta3.UserSubject": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/imagepolicy/v1alpha1.ImageReview": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3484,6 +4171,7 @@ var Types = map[string]map[string]Field{
 		"namespace":   {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/imagepolicy/v1alpha1.ImageReviewStatus": {
+		"allowed":          {Type: "", List: false, Map: false, Empty: ""},
 		"auditAnnotations": {Type: "", List: false, Map: true, Empty: "object"},
 		"reason":           {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -3494,6 +4182,10 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/lifecycle/v1alpha1.EvictionSpec", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/lifecycle/v1alpha1.EvictionStatus", List: false, Map: false, Empty: ""},
 	},
+	"api/lifecycle/v1alpha1.EvictionPodReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+		"uid":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/lifecycle/v1alpha1.EvictionRequest": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -3501,15 +4193,21 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/lifecycle/v1alpha1.EvictionRequestSpec", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/lifecycle/v1alpha1.EvictionRequestStatus", List: false, Map: false, Empty: ""},
 	},
+	"api/lifecycle/v1alpha1.EvictionRequestPodReference": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
+		"uid":  {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/lifecycle/v1alpha1.EvictionRequestSpec": {
-		"target": {Type: "api/lifecycle/v1alpha1.EvictionRequestTarget", List: false, Map: false, Empty: ""},
+		"intent":    {Type: "", List: false, Map: false, Empty: ""},
+		"requester": {Type: "", List: false, Map: false, Empty: ""},
+		"target":    {Type: "api/lifecycle/v1alpha1.EvictionRequestTarget", List: false, Map: false, Empty: ""},
 	},
 	"api/lifecycle/v1alpha1.EvictionRequestStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/lifecycle/v1alpha1.EvictionRequestTarget": {
-		"pod": {Type: "", List: false, Map: false, Empty: "null"},
+		"pod": {Type: "api/lifecycle/v1alpha1.EvictionRequestPodReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/lifecycle/v1alpha1.EvictionSpec": {
 		"target": {Type: "api/lifecycle/v1alpha1.EvictionTarget", List: false, Map: false, Empty: ""},
@@ -3517,23 +4215,34 @@ var Types = map[string]map[string]Field{
 	"api/lifecycle/v1alpha1.EvictionStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "null"},
-		"requesters":         {Type: "", List: true, Map: false, Empty: "array"},
+		"requesters":         {Type: "api/lifecycle/v1alpha1.Requester", List: true, Map: false, Empty: "array"},
 		"responders":         {Type: "api/lifecycle/v1alpha1.ResponderStatus", List: true, Map: false, Empty: "array"},
-		"targetResponders":   {Type: "", List: true, Map: false, Empty: "array"},
+		"targetResponders":   {Type: "api/lifecycle/v1alpha1.TargetResponder", List: true, Map: false, Empty: "array"},
 	},
 	"api/lifecycle/v1alpha1.EvictionTarget": {
-		"pod": {Type: "", List: false, Map: false, Empty: "null"},
+		"pod": {Type: "api/lifecycle/v1alpha1.EvictionPodReference", List: false, Map: false, Empty: "null"},
+	},
+	"api/lifecycle/v1alpha1.Requester": {
+		"intent": {Type: "", List: false, Map: false, Empty: ""},
+		"name":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/lifecycle/v1alpha1.ResponderStatus": {
 		"completionTime":         {Type: "", List: false, Map: false, Empty: "null"},
 		"expectedCompletionTime": {Type: "", List: false, Map: false, Empty: "null"},
 		"heartbeatTime":          {Type: "", List: false, Map: false, Empty: "null"},
 		"message":                {Type: "", List: false, Map: false, Empty: "null"},
+		"name":                   {Type: "", List: false, Map: false, Empty: ""},
 		"startTime":              {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/lifecycle/v1alpha1.TargetResponder": {
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"priority": {Type: "", List: false, Map: false, Empty: ""},
+		"state":    {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/networking/v1.HTTPIngressPath": {
-		"backend": {Type: "api/networking/v1.IngressBackend", List: false, Map: false, Empty: ""},
-		"path":    {Type: "", List: false, Map: false, Empty: "string"},
+		"backend":  {Type: "api/networking/v1.IngressBackend", List: false, Map: false, Empty: ""},
+		"path":     {Type: "", List: false, Map: false, Empty: "string"},
+		"pathType": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1.HTTPIngressRuleValue": {
 		"paths": {Type: "api/networking/v1.HTTPIngressPath", List: true, Map: false, Empty: ""},
@@ -3548,6 +4257,7 @@ var Types = map[string]map[string]Field{
 		"parentRef": {Type: "api/networking/v1.ParentReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/networking/v1.IPBlock": {
+		"cidr":   {Type: "", List: false, Map: false, Empty: ""},
 		"except": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/networking/v1.Ingress": {
@@ -3558,7 +4268,7 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/networking/v1.IngressStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1.IngressBackend": {
-		"resource": {Type: "", List: false, Map: false, Empty: "null"},
+		"resource": {Type: "api/core/v1.TypedLocalObjectReference", List: false, Map: false, Empty: "null"},
 		"service":  {Type: "api/networking/v1.IngressServiceBackend", List: false, Map: false, Empty: "null"},
 	},
 	"api/networking/v1.IngressClass": {
@@ -3569,7 +4279,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/networking/v1.IngressClassParametersReference": {
 		"apiGroup":  {Type: "", List: false, Map: false, Empty: "null"},
+		"kind":      {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"namespace": {Type: "", List: false, Map: false, Empty: "null"},
+		"scope":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1.IngressClassSpec": {
 		"controller": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3584,13 +4297,16 @@ var Types = map[string]map[string]Field{
 		"ingress": {Type: "api/networking/v1.IngressLoadBalancerIngress", List: true, Map: false, Empty: "array"},
 	},
 	"api/networking/v1.IngressPortStatus": {
-		"error": {Type: "", List: false, Map: false, Empty: "null"},
+		"error":    {Type: "", List: false, Map: false, Empty: "null"},
+		"port":     {Type: "", List: false, Map: false, Empty: ""},
+		"protocol": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1.IngressRule": {
 		"host": {Type: "", List: false, Map: false, Empty: "string"},
 		"http": {Type: "api/networking/v1.HTTPIngressRuleValue", List: false, Map: false, Empty: "null"},
 	},
 	"api/networking/v1.IngressServiceBackend": {
+		"name": {Type: "", List: false, Map: false, Empty: ""},
 		"port": {Type: "api/networking/v1.ServiceBackendPort", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1.IngressSpec": {
@@ -3684,8 +4400,9 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/networking/v1beta1.IngressStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1beta1.IngressBackend": {
-		"resource":    {Type: "", List: false, Map: false, Empty: "null"},
+		"resource":    {Type: "api/core/v1.TypedLocalObjectReference", List: false, Map: false, Empty: "null"},
 		"serviceName": {Type: "", List: false, Map: false, Empty: "string"},
+		"servicePort": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1beta1.IngressClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3695,7 +4412,10 @@ var Types = map[string]map[string]Field{
 	},
 	"api/networking/v1beta1.IngressClassParametersReference": {
 		"apiGroup":  {Type: "", List: false, Map: false, Empty: "null"},
+		"kind":      {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"namespace": {Type: "", List: false, Map: false, Empty: "null"},
+		"scope":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1beta1.IngressClassSpec": {
 		"controller": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3710,7 +4430,9 @@ var Types = map[string]map[string]Field{
 		"ingress": {Type: "api/networking/v1beta1.IngressLoadBalancerIngress", List: true, Map: false, Empty: "array"},
 	},
 	"api/networking/v1beta1.IngressPortStatus": {
-		"error": {Type: "", List: false, Map: false, Empty: "null"},
+		"error":    {Type: "", List: false, Map: false, Empty: "null"},
+		"port":     {Type: "", List: false, Map: false, Empty: ""},
+		"protocol": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/networking/v1beta1.IngressRule": {
 		"host": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3753,6 +4475,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/node/v1.RuntimeClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"handler":    {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"overhead":   {Type: "api/node/v1.Overhead", List: false, Map: false, Empty: "null"},
@@ -3772,8 +4495,9 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/node/v1alpha1.RuntimeClassSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/node/v1alpha1.RuntimeClassSpec": {
-		"overhead":   {Type: "api/node/v1alpha1.Overhead", List: false, Map: false, Empty: "null"},
-		"scheduling": {Type: "api/node/v1alpha1.Scheduling", List: false, Map: false, Empty: "null"},
+		"overhead":       {Type: "api/node/v1alpha1.Overhead", List: false, Map: false, Empty: "null"},
+		"runtimeHandler": {Type: "", List: false, Map: false, Empty: ""},
+		"scheduling":     {Type: "api/node/v1alpha1.Scheduling", List: false, Map: false, Empty: "null"},
 	},
 	"api/node/v1alpha1.Scheduling": {
 		"nodeSelector": {Type: "", List: false, Map: true, Empty: "object"},
@@ -3784,6 +4508,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/node/v1beta1.RuntimeClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"handler":    {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"overhead":   {Type: "api/node/v1beta1.Overhead", List: false, Map: false, Empty: "null"},
@@ -3814,7 +4539,11 @@ var Types = map[string]map[string]Field{
 	},
 	"api/policy/v1.PodDisruptionBudgetStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
+		"currentHealthy":     {Type: "", List: false, Map: false, Empty: ""},
+		"desiredHealthy":     {Type: "", List: false, Map: false, Empty: ""},
 		"disruptedPods":      {Type: "", List: false, Map: true, Empty: "object"},
+		"disruptionsAllowed": {Type: "", List: false, Map: false, Empty: ""},
+		"expectedPods":       {Type: "", List: false, Map: false, Empty: ""},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/policy/v1beta1.Eviction": {
@@ -3838,7 +4567,11 @@ var Types = map[string]map[string]Field{
 	},
 	"api/policy/v1beta1.PodDisruptionBudgetStatus": {
 		"conditions":         {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
+		"currentHealthy":     {Type: "", List: false, Map: false, Empty: ""},
+		"desiredHealthy":     {Type: "", List: false, Map: false, Empty: ""},
 		"disruptedPods":      {Type: "", List: false, Map: true, Empty: "object"},
+		"disruptionsAllowed": {Type: "", List: false, Map: false, Empty: ""},
+		"expectedPods":       {Type: "", List: false, Map: false, Empty: ""},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
 	},
 	"api/rbac/v1.AggregationRule": {
@@ -3855,6 +4588,7 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1.Subject", List: true, Map: false, Empty: "array"},
 	},
 	"api/rbac/v1.PolicyRule": {
@@ -3862,6 +4596,7 @@ var Types = map[string]map[string]Field{
 		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: "array"},
 		"resourceNames":   {Type: "", List: true, Map: false, Empty: "array"},
 		"resources":       {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/rbac/v1.Role": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3873,10 +4608,18 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1.Subject", List: true, Map: false, Empty: "array"},
+	},
+	"api/rbac/v1.RoleRef": {
+		"apiGroup": {Type: "", List: false, Map: false, Empty: ""},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/rbac/v1.Subject": {
 		"apiGroup":  {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":      {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"namespace": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/rbac/v1alpha1.AggregationRule": {
@@ -3893,6 +4636,7 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1alpha1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1alpha1.Subject", List: true, Map: false, Empty: "array"},
 	},
 	"api/rbac/v1alpha1.PolicyRule": {
@@ -3900,6 +4644,7 @@ var Types = map[string]map[string]Field{
 		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: "array"},
 		"resourceNames":   {Type: "", List: true, Map: false, Empty: "array"},
 		"resources":       {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/rbac/v1alpha1.Role": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3911,10 +4656,18 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1alpha1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1alpha1.Subject", List: true, Map: false, Empty: "array"},
+	},
+	"api/rbac/v1alpha1.RoleRef": {
+		"apiGroup": {Type: "", List: false, Map: false, Empty: ""},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/rbac/v1alpha1.Subject": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":       {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 		"namespace":  {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/rbac/v1beta1.AggregationRule": {
@@ -3931,6 +4684,7 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1beta1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1beta1.Subject", List: true, Map: false, Empty: "array"},
 	},
 	"api/rbac/v1beta1.PolicyRule": {
@@ -3938,6 +4692,7 @@ var Types = map[string]map[string]Field{
 		"nonResourceURLs": {Type: "", List: true, Map: false, Empty: "array"},
 		"resourceNames":   {Type: "", List: true, Map: false, Empty: "array"},
 		"resources":       {Type: "", List: true, Map: false, Empty: "array"},
+		"verbs":           {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/rbac/v1beta1.Role": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -3949,16 +4704,27 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"roleRef":    {Type: "api/rbac/v1beta1.RoleRef", List: false, Map: false, Empty: ""},
 		"subjects":   {Type: "api/rbac/v1beta1.Subject", List: true, Map: false, Empty: "array"},
+	},
+	"api/rbac/v1beta1.RoleRef": {
+		"apiGroup": {Type: "", List: false, Map: false, Empty: ""},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/rbac/v1beta1.Subject": {
 		"apiGroup":  {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":      {Type: "", List: false, Map: false, Empty: ""},
+		"name":      {Type: "", List: false, Map: false, Empty: ""},
 		"namespace": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"api/resource/v1.AllocatedDeviceStatus": {
 		"conditions":  {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: ""},
 		"data":        {Type: "", List: false, Map: false, Empty: "null"},
+		"device":      {Type: "", List: false, Map: false, Empty: ""},
+		"driver":      {Type: "", List: false, Map: false, Empty: ""},
 		"networkData": {Type: "api/resource/v1.NetworkDeviceData", List: false, Map: false, Empty: "null"},
+		"pool":        {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":     {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1.AllocationResult": {
@@ -3966,7 +4732,11 @@ var Types = map[string]map[string]Field{
 		"devices":             {Type: "api/resource/v1.DeviceAllocationResult", List: false, Map: false, Empty: ""},
 		"nodeSelector":        {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 	},
+	"api/resource/v1.CELDeviceSelector": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1.CapacityRequestPolicy": {
+		"default":     {Type: "", List: false, Map: false, Empty: ""},
 		"validRange":  {Type: "api/resource/v1.CapacityRequestPolicyRange", List: false, Map: false, Empty: "null"},
 		"validValues": {Type: "", List: true, Map: false, Empty: "array"},
 	},
@@ -3978,8 +4748,12 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1.CapacityRequirements": {
 		"requests": {Type: "", List: false, Map: true, Empty: "object"},
 	},
+	"api/resource/v1.Counter": {
+		"value": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1.CounterSet": {
-		"counters": {Type: "", List: false, Map: true, Empty: "object"},
+		"counters": {Type: "api/resource/v1.Counter", List: false, Map: true, Empty: "object"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.Device": {
 		"allNodes":                 {Type: "", List: false, Map: false, Empty: "null"},
@@ -3990,14 +4764,16 @@ var Types = map[string]map[string]Field{
 		"bindsToNode":              {Type: "", List: false, Map: false, Empty: "null"},
 		"capacity":                 {Type: "api/resource/v1.DeviceCapacity", List: false, Map: true, Empty: "object"},
 		"consumesCounters":         {Type: "api/resource/v1.DeviceCounterConsumption", List: true, Map: false, Empty: "array"},
+		"name":                     {Type: "", List: false, Map: false, Empty: ""},
 		"nodeAllocatableResources": {Type: "api/resource/v1.NodeAllocatableResource", List: false, Map: true, Empty: "object"},
 		"nodeName":                 {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeSelector":             {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"taints":                   {Type: "api/resource/v1.DeviceTaint", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1.DeviceAllocationConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
+		"source":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceAllocationResult": {
 		"config":  {Type: "api/resource/v1.DeviceAllocationConfiguration", List: true, Map: false, Empty: "array"},
@@ -4015,6 +4791,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1.DeviceCapacity": {
 		"requestPolicy": {Type: "api/resource/v1.CapacityRequestPolicy", List: false, Map: false, Empty: "null"},
+		"value":         {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceClaim": {
 		"config":      {Type: "api/resource/v1.DeviceClaimConfiguration", List: true, Map: false, Empty: "array"},
@@ -4022,7 +4799,7 @@ var Types = map[string]map[string]Field{
 		"requests":    {Type: "api/resource/v1.DeviceRequest", List: true, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceClaimConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1.DeviceClass": {
@@ -4032,7 +4809,7 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/resource/v1.DeviceClassSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceClassConfiguration": {
-		"opaque": {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque": {Type: "api/resource/v1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1.DeviceClassSpec": {
 		"config":               {Type: "api/resource/v1.DeviceClassConfiguration", List: true, Map: false, Empty: "array"},
@@ -4046,33 +4823,47 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1.DeviceCounterConsumption": {
 		"compatibilityGroups": {Type: "", List: true, Map: false, Empty: "array"},
-		"counters":            {Type: "", List: false, Map: true, Empty: "object"},
+		"counterSet":          {Type: "", List: false, Map: false, Empty: ""},
+		"counters":            {Type: "api/resource/v1.Counter", List: false, Map: true, Empty: "object"},
+	},
+	"api/resource/v1.DeviceDerivedAttribute": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceRequest": {
 		"exactly":        {Type: "api/resource/v1.ExactDeviceRequest", List: false, Map: false, Empty: "null"},
 		"firstAvailable": {Type: "api/resource/v1.DeviceSubRequest", List: true, Map: false, Empty: "array"},
+		"name":           {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.DeviceRequestAllocationResult": {
 		"adminAccess":              {Type: "", List: false, Map: false, Empty: "null"},
 		"bindingConditions":        {Type: "", List: true, Map: false, Empty: "array"},
 		"bindingFailureConditions": {Type: "", List: true, Map: false, Empty: "array"},
 		"consumedCapacity":         {Type: "", List: false, Map: true, Empty: "object"},
+		"device":                   {Type: "", List: false, Map: false, Empty: ""},
+		"driver":                   {Type: "", List: false, Map: false, Empty: ""},
+		"pool":                     {Type: "", List: false, Map: false, Empty: ""},
+		"request":                  {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":                  {Type: "", List: false, Map: false, Empty: "null"},
 		"skipNodeOperations":       {Type: "", List: true, Map: false, Empty: "array"},
 		"tolerations":              {Type: "api/resource/v1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1.DeviceSelector": {
-		"cel": {Type: "", List: false, Map: false, Empty: "null"},
+		"cel": {Type: "api/resource/v1.CELDeviceSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1.DeviceSubRequest": {
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1.DeviceTaint": {
+		"effect":    {Type: "", List: false, Map: false, Empty: ""},
+		"key":       {Type: "", List: false, Map: false, Empty: ""},
 		"timeAdded": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -4107,7 +4898,8 @@ var Types = map[string]map[string]Field{
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
@@ -4129,6 +4921,10 @@ var Types = map[string]map[string]Field{
 		"mapping":  {Type: "api/resource/v1.NodeAllocatableMapping", List: false, Map: false, Empty: "null"},
 		"overhead": {Type: "api/resource/v1.NodeAllocatableOverhead", List: false, Map: false, Empty: "null"},
 	},
+	"api/resource/v1.OpaqueDeviceConfiguration": {
+		"driver":     {Type: "", List: false, Map: false, Empty: ""},
+		"parameters": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1.ResourceClaim": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4138,6 +4934,9 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1.ResourceClaimConsumerReference": {
 		"apiGroup": {Type: "", List: false, Map: false, Empty: "string"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"resource": {Type: "", List: false, Map: false, Empty: ""},
+		"uid":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1.ResourceClaimSpec": {
 		"devices": {Type: "api/resource/v1.DeviceClaim", List: false, Map: false, Empty: ""},
@@ -4157,6 +4956,11 @@ var Types = map[string]map[string]Field{
 		"metadata": {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"spec":     {Type: "api/resource/v1.ResourceClaimSpec", List: false, Map: false, Empty: ""},
 	},
+	"api/resource/v1.ResourcePool": {
+		"generation":         {Type: "", List: false, Map: false, Empty: ""},
+		"name":               {Type: "", List: false, Map: false, Empty: ""},
+		"resourceSliceCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1.ResourceSlice": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4166,14 +4970,18 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1.ResourceSliceSpec": {
 		"allNodes":               {Type: "", List: false, Map: false, Empty: "null"},
 		"devices":                {Type: "api/resource/v1.Device", List: true, Map: false, Empty: "array"},
+		"driver":                 {Type: "", List: false, Map: false, Empty: ""},
 		"nodeName":               {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeSelector":           {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"partitionTypeAttribute": {Type: "", List: false, Map: false, Empty: "null"},
 		"perDeviceNodeSelection": {Type: "", List: false, Map: false, Empty: "null"},
+		"pool":                   {Type: "api/resource/v1.ResourcePool", List: false, Map: false, Empty: ""},
 		"sharedCounters":         {Type: "api/resource/v1.CounterSet", List: true, Map: false, Empty: "array"},
 		"skipNodeOperations":     {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1alpha3.DeviceTaint": {
+		"effect":    {Type: "", List: false, Map: false, Empty: ""},
+		"key":       {Type: "", List: false, Map: false, Empty: ""},
 		"timeAdded": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -4206,6 +5014,7 @@ var Types = map[string]map[string]Field{
 		"allocatedDevices":   {Type: "", List: false, Map: false, Empty: "null"},
 		"availableDevices":   {Type: "", List: false, Map: false, Empty: "null"},
 		"driver":             {Type: "", List: false, Map: false, Empty: "string"},
+		"generation":         {Type: "", List: false, Map: false, Empty: ""},
 		"nodeName":           {Type: "", List: false, Map: false, Empty: "null"},
 		"partitionSummary":   {Type: "api/resource/v1alpha3.PartitionTypeStatus", List: true, Map: false, Empty: "array"},
 		"poolName":           {Type: "", List: false, Map: false, Empty: "string"},
@@ -4224,6 +5033,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1alpha3.ResourcePoolStatusRequestSpec": {
 		"defaultPartitionTypeAttribute": {Type: "", List: false, Map: false, Empty: "null"},
+		"driver":                        {Type: "", List: false, Map: false, Empty: ""},
 		"limit":                         {Type: "", List: false, Map: false, Empty: "null"},
 		"poolName":                      {Type: "", List: false, Map: false, Empty: "null"},
 	},
@@ -4246,7 +5056,10 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1beta1.AllocatedDeviceStatus": {
 		"conditions":  {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: ""},
 		"data":        {Type: "", List: false, Map: false, Empty: "null"},
+		"device":      {Type: "", List: false, Map: false, Empty: ""},
+		"driver":      {Type: "", List: false, Map: false, Empty: ""},
 		"networkData": {Type: "api/resource/v1beta1.NetworkDeviceData", List: false, Map: false, Empty: "null"},
+		"pool":        {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":     {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta1.AllocationResult": {
@@ -4268,7 +5081,11 @@ var Types = map[string]map[string]Field{
 		"nodeSelector":             {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"taints":                   {Type: "api/resource/v1beta1.DeviceTaint", List: true, Map: false, Empty: "array"},
 	},
+	"api/resource/v1beta1.CELDeviceSelector": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta1.CapacityRequestPolicy": {
+		"default":     {Type: "", List: false, Map: false, Empty: ""},
 		"validRange":  {Type: "api/resource/v1beta1.CapacityRequestPolicyRange", List: false, Map: false, Empty: "null"},
 		"validValues": {Type: "", List: true, Map: false, Empty: "array"},
 	},
@@ -4280,15 +5097,21 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1beta1.CapacityRequirements": {
 		"requests": {Type: "", List: false, Map: true, Empty: "object"},
 	},
+	"api/resource/v1beta1.Counter": {
+		"value": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta1.CounterSet": {
-		"counters": {Type: "", List: false, Map: true, Empty: "object"},
+		"counters": {Type: "api/resource/v1beta1.Counter", List: false, Map: true, Empty: "object"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.Device": {
 		"basic": {Type: "api/resource/v1beta1.BasicDevice", List: false, Map: false, Empty: "null"},
+		"name":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceAllocationConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1beta1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
+		"source":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceAllocationResult": {
 		"config":  {Type: "api/resource/v1beta1.DeviceAllocationConfiguration", List: true, Map: false, Empty: "array"},
@@ -4306,6 +5129,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta1.DeviceCapacity": {
 		"requestPolicy": {Type: "api/resource/v1beta1.CapacityRequestPolicy", List: false, Map: false, Empty: "null"},
+		"value":         {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceClaim": {
 		"config":      {Type: "api/resource/v1beta1.DeviceClaimConfiguration", List: true, Map: false, Empty: "array"},
@@ -4313,7 +5137,7 @@ var Types = map[string]map[string]Field{
 		"requests":    {Type: "api/resource/v1beta1.DeviceRequest", List: true, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceClaimConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1beta1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta1.DeviceClass": {
@@ -4323,7 +5147,7 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/resource/v1beta1.DeviceClassSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceClassConfiguration": {
-		"opaque": {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque": {Type: "api/resource/v1beta1.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta1.DeviceClassSpec": {
 		"config":               {Type: "api/resource/v1beta1.DeviceClassConfiguration", List: true, Map: false, Empty: "array"},
@@ -4337,15 +5161,22 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta1.DeviceCounterConsumption": {
 		"compatibilityGroups": {Type: "", List: true, Map: false, Empty: "array"},
-		"counters":            {Type: "", List: false, Map: true, Empty: "object"},
+		"counterSet":          {Type: "", List: false, Map: false, Empty: ""},
+		"counters":            {Type: "api/resource/v1beta1.Counter", List: false, Map: true, Empty: "object"},
+	},
+	"api/resource/v1beta1.DeviceDerivedAttribute": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.DeviceRequest": {
 		"adminAccess":       {Type: "", List: false, Map: false, Empty: "null"},
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1beta1.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1beta1.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
 		"firstAvailable":    {Type: "api/resource/v1beta1.DeviceSubRequest", List: true, Map: false, Empty: "array"},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1beta1.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1beta1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
@@ -4354,22 +5185,30 @@ var Types = map[string]map[string]Field{
 		"bindingConditions":        {Type: "", List: true, Map: false, Empty: "array"},
 		"bindingFailureConditions": {Type: "", List: true, Map: false, Empty: "array"},
 		"consumedCapacity":         {Type: "", List: false, Map: true, Empty: "object"},
+		"device":                   {Type: "", List: false, Map: false, Empty: ""},
+		"driver":                   {Type: "", List: false, Map: false, Empty: ""},
+		"pool":                     {Type: "", List: false, Map: false, Empty: ""},
+		"request":                  {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":                  {Type: "", List: false, Map: false, Empty: "null"},
 		"skipNodeOperations":       {Type: "", List: true, Map: false, Empty: "array"},
 		"tolerations":              {Type: "api/resource/v1beta1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta1.DeviceSelector": {
-		"cel": {Type: "", List: false, Map: false, Empty: "null"},
+		"cel": {Type: "api/resource/v1beta1.CELDeviceSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta1.DeviceSubRequest": {
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1beta1.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1beta1.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1beta1.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1beta1.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta1.DeviceTaint": {
+		"effect":    {Type: "", List: false, Map: false, Empty: ""},
+		"key":       {Type: "", List: false, Map: false, Empty: ""},
 		"timeAdded": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -4398,6 +5237,10 @@ var Types = map[string]map[string]Field{
 		"mapping":  {Type: "api/resource/v1beta1.NodeAllocatableMapping", List: false, Map: false, Empty: "null"},
 		"overhead": {Type: "api/resource/v1beta1.NodeAllocatableOverhead", List: false, Map: false, Empty: "null"},
 	},
+	"api/resource/v1beta1.OpaqueDeviceConfiguration": {
+		"driver":     {Type: "", List: false, Map: false, Empty: ""},
+		"parameters": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta1.ResourceClaim": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4407,6 +5250,9 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta1.ResourceClaimConsumerReference": {
 		"apiGroup": {Type: "", List: false, Map: false, Empty: "string"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"resource": {Type: "", List: false, Map: false, Empty: ""},
+		"uid":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta1.ResourceClaimSpec": {
 		"devices": {Type: "api/resource/v1beta1.DeviceClaim", List: false, Map: false, Empty: ""},
@@ -4426,6 +5272,11 @@ var Types = map[string]map[string]Field{
 		"metadata": {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"spec":     {Type: "api/resource/v1beta1.ResourceClaimSpec", List: false, Map: false, Empty: ""},
 	},
+	"api/resource/v1beta1.ResourcePool": {
+		"generation":         {Type: "", List: false, Map: false, Empty: ""},
+		"name":               {Type: "", List: false, Map: false, Empty: ""},
+		"resourceSliceCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta1.ResourceSlice": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4435,17 +5286,22 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1beta1.ResourceSliceSpec": {
 		"allNodes":               {Type: "", List: false, Map: false, Empty: "bool"},
 		"devices":                {Type: "api/resource/v1beta1.Device", List: true, Map: false, Empty: "array"},
+		"driver":                 {Type: "", List: false, Map: false, Empty: ""},
 		"nodeName":               {Type: "", List: false, Map: false, Empty: "string"},
 		"nodeSelector":           {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"partitionTypeAttribute": {Type: "", List: false, Map: false, Empty: "null"},
 		"perDeviceNodeSelection": {Type: "", List: false, Map: false, Empty: "null"},
+		"pool":                   {Type: "api/resource/v1beta1.ResourcePool", List: false, Map: false, Empty: ""},
 		"sharedCounters":         {Type: "api/resource/v1beta1.CounterSet", List: true, Map: false, Empty: "array"},
 		"skipNodeOperations":     {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta2.AllocatedDeviceStatus": {
 		"conditions":  {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: ""},
 		"data":        {Type: "", List: false, Map: false, Empty: "null"},
+		"device":      {Type: "", List: false, Map: false, Empty: ""},
+		"driver":      {Type: "", List: false, Map: false, Empty: ""},
 		"networkData": {Type: "api/resource/v1beta2.NetworkDeviceData", List: false, Map: false, Empty: "null"},
+		"pool":        {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":     {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta2.AllocationResult": {
@@ -4453,7 +5309,11 @@ var Types = map[string]map[string]Field{
 		"devices":             {Type: "api/resource/v1beta2.DeviceAllocationResult", List: false, Map: false, Empty: ""},
 		"nodeSelector":        {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 	},
+	"api/resource/v1beta2.CELDeviceSelector": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta2.CapacityRequestPolicy": {
+		"default":     {Type: "", List: false, Map: false, Empty: ""},
 		"validRange":  {Type: "api/resource/v1beta2.CapacityRequestPolicyRange", List: false, Map: false, Empty: "null"},
 		"validValues": {Type: "", List: true, Map: false, Empty: "array"},
 	},
@@ -4465,8 +5325,12 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1beta2.CapacityRequirements": {
 		"requests": {Type: "", List: false, Map: true, Empty: "object"},
 	},
+	"api/resource/v1beta2.Counter": {
+		"value": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta2.CounterSet": {
-		"counters": {Type: "", List: false, Map: true, Empty: "object"},
+		"counters": {Type: "api/resource/v1beta2.Counter", List: false, Map: true, Empty: "object"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.Device": {
 		"allNodes":                 {Type: "", List: false, Map: false, Empty: "null"},
@@ -4477,14 +5341,16 @@ var Types = map[string]map[string]Field{
 		"bindsToNode":              {Type: "", List: false, Map: false, Empty: "null"},
 		"capacity":                 {Type: "api/resource/v1beta2.DeviceCapacity", List: false, Map: true, Empty: "object"},
 		"consumesCounters":         {Type: "api/resource/v1beta2.DeviceCounterConsumption", List: true, Map: false, Empty: "array"},
+		"name":                     {Type: "", List: false, Map: false, Empty: ""},
 		"nodeAllocatableResources": {Type: "api/resource/v1beta2.NodeAllocatableResource", List: false, Map: true, Empty: "object"},
 		"nodeName":                 {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeSelector":             {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"taints":                   {Type: "api/resource/v1beta2.DeviceTaint", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta2.DeviceAllocationConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1beta2.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
+		"source":   {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceAllocationResult": {
 		"config":  {Type: "api/resource/v1beta2.DeviceAllocationConfiguration", List: true, Map: false, Empty: "array"},
@@ -4502,6 +5368,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta2.DeviceCapacity": {
 		"requestPolicy": {Type: "api/resource/v1beta2.CapacityRequestPolicy", List: false, Map: false, Empty: "null"},
+		"value":         {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceClaim": {
 		"config":      {Type: "api/resource/v1beta2.DeviceClaimConfiguration", List: true, Map: false, Empty: "array"},
@@ -4509,7 +5376,7 @@ var Types = map[string]map[string]Field{
 		"requests":    {Type: "api/resource/v1beta2.DeviceRequest", List: true, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceClaimConfiguration": {
-		"opaque":   {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque":   {Type: "api/resource/v1beta2.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 		"requests": {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta2.DeviceClass": {
@@ -4519,7 +5386,7 @@ var Types = map[string]map[string]Field{
 		"spec":       {Type: "api/resource/v1beta2.DeviceClassSpec", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceClassConfiguration": {
-		"opaque": {Type: "", List: false, Map: false, Empty: "null"},
+		"opaque": {Type: "api/resource/v1beta2.OpaqueDeviceConfiguration", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta2.DeviceClassSpec": {
 		"config":               {Type: "api/resource/v1beta2.DeviceClassConfiguration", List: true, Map: false, Empty: "array"},
@@ -4533,33 +5400,47 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta2.DeviceCounterConsumption": {
 		"compatibilityGroups": {Type: "", List: true, Map: false, Empty: "array"},
-		"counters":            {Type: "", List: false, Map: true, Empty: "object"},
+		"counterSet":          {Type: "", List: false, Map: false, Empty: ""},
+		"counters":            {Type: "api/resource/v1beta2.Counter", List: false, Map: true, Empty: "object"},
+	},
+	"api/resource/v1beta2.DeviceDerivedAttribute": {
+		"expression": {Type: "", List: false, Map: false, Empty: ""},
+		"name":       {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceRequest": {
 		"exactly":        {Type: "api/resource/v1beta2.ExactDeviceRequest", List: false, Map: false, Empty: "null"},
 		"firstAvailable": {Type: "api/resource/v1beta2.DeviceSubRequest", List: true, Map: false, Empty: "array"},
+		"name":           {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.DeviceRequestAllocationResult": {
 		"adminAccess":              {Type: "", List: false, Map: false, Empty: "null"},
 		"bindingConditions":        {Type: "", List: true, Map: false, Empty: "array"},
 		"bindingFailureConditions": {Type: "", List: true, Map: false, Empty: "array"},
 		"consumedCapacity":         {Type: "", List: false, Map: true, Empty: "object"},
+		"device":                   {Type: "", List: false, Map: false, Empty: ""},
+		"driver":                   {Type: "", List: false, Map: false, Empty: ""},
+		"pool":                     {Type: "", List: false, Map: false, Empty: ""},
+		"request":                  {Type: "", List: false, Map: false, Empty: ""},
 		"shareID":                  {Type: "", List: false, Map: false, Empty: "null"},
 		"skipNodeOperations":       {Type: "", List: true, Map: false, Empty: "array"},
 		"tolerations":              {Type: "api/resource/v1beta2.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta2.DeviceSelector": {
-		"cel": {Type: "", List: false, Map: false, Empty: "null"},
+		"cel": {Type: "api/resource/v1beta2.CELDeviceSelector", List: false, Map: false, Empty: "null"},
 	},
 	"api/resource/v1beta2.DeviceSubRequest": {
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1beta2.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1beta2.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1beta2.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1beta2.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
 	"api/resource/v1beta2.DeviceTaint": {
+		"effect":    {Type: "", List: false, Map: false, Empty: ""},
+		"key":       {Type: "", List: false, Map: false, Empty: ""},
 		"timeAdded": {Type: "", List: false, Map: false, Empty: "null"},
 		"value":     {Type: "", List: false, Map: false, Empty: "string"},
 	},
@@ -4594,7 +5475,8 @@ var Types = map[string]map[string]Field{
 		"allocationMode":    {Type: "", List: false, Map: false, Empty: "string"},
 		"capacity":          {Type: "api/resource/v1beta2.CapacityRequirements", List: false, Map: false, Empty: "null"},
 		"count":             {Type: "", List: false, Map: false, Empty: "number"},
-		"derivedAttributes": {Type: "", List: true, Map: false, Empty: "array"},
+		"derivedAttributes": {Type: "api/resource/v1beta2.DeviceDerivedAttribute", List: true, Map: false, Empty: "array"},
+		"deviceClassName":   {Type: "", List: false, Map: false, Empty: ""},
 		"selectors":         {Type: "api/resource/v1beta2.DeviceSelector", List: true, Map: false, Empty: "array"},
 		"tolerations":       {Type: "api/resource/v1beta2.DeviceToleration", List: true, Map: false, Empty: "array"},
 	},
@@ -4616,6 +5498,10 @@ var Types = map[string]map[string]Field{
 		"mapping":  {Type: "api/resource/v1beta2.NodeAllocatableMapping", List: false, Map: false, Empty: "null"},
 		"overhead": {Type: "api/resource/v1beta2.NodeAllocatableOverhead", List: false, Map: false, Empty: "null"},
 	},
+	"api/resource/v1beta2.OpaqueDeviceConfiguration": {
+		"driver":     {Type: "", List: false, Map: false, Empty: ""},
+		"parameters": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta2.ResourceClaim": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4625,6 +5511,9 @@ var Types = map[string]map[string]Field{
 	},
 	"api/resource/v1beta2.ResourceClaimConsumerReference": {
 		"apiGroup": {Type: "", List: false, Map: false, Empty: "string"},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
+		"resource": {Type: "", List: false, Map: false, Empty: ""},
+		"uid":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/resource/v1beta2.ResourceClaimSpec": {
 		"devices": {Type: "api/resource/v1beta2.DeviceClaim", List: false, Map: false, Empty: ""},
@@ -4644,6 +5533,11 @@ var Types = map[string]map[string]Field{
 		"metadata": {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"spec":     {Type: "api/resource/v1beta2.ResourceClaimSpec", List: false, Map: false, Empty: ""},
 	},
+	"api/resource/v1beta2.ResourcePool": {
+		"generation":         {Type: "", List: false, Map: false, Empty: ""},
+		"name":               {Type: "", List: false, Map: false, Empty: ""},
+		"resourceSliceCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/resource/v1beta2.ResourceSlice": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4653,10 +5547,12 @@ var Types = map[string]map[string]Field{
 	"api/resource/v1beta2.ResourceSliceSpec": {
 		"allNodes":               {Type: "", List: false, Map: false, Empty: "null"},
 		"devices":                {Type: "api/resource/v1beta2.Device", List: true, Map: false, Empty: "array"},
+		"driver":                 {Type: "", List: false, Map: false, Empty: ""},
 		"nodeName":               {Type: "", List: false, Map: false, Empty: "null"},
 		"nodeSelector":           {Type: "api/core/v1.NodeSelector", List: false, Map: false, Empty: "null"},
 		"partitionTypeAttribute": {Type: "", List: false, Map: false, Empty: "null"},
 		"perDeviceNodeSelection": {Type: "", List: false, Map: false, Empty: "null"},
+		"pool":                   {Type: "api/resource/v1beta2.ResourcePool", List: false, Map: false, Empty: ""},
 		"sharedCounters":         {Type: "api/resource/v1beta2.CounterSet", List: true, Map: false, Empty: "array"},
 		"skipNodeOperations":     {Type: "", List: true, Map: false, Empty: "array"},
 	},
@@ -4667,10 +5563,14 @@ var Types = map[string]map[string]Field{
 		"kind":             {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":         {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"preemptionPolicy": {Type: "", List: false, Map: false, Empty: "null"},
+		"value":            {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.CompositeDisruptionMode": {
 		"all":    {Type: "", List: false, Map: false, Empty: "null"},
 		"single": {Type: "", List: false, Map: false, Empty: "null"},
+	},
+	"api/scheduling/v1alpha3.CompositeGangSchedulingPolicy": {
+		"minGroupCount": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.CompositePodGroup": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -4680,11 +5580,11 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/scheduling/v1alpha3.CompositePodGroupStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.CompositePodGroupSchedulingConstraints": {
-		"topology": {Type: "", List: true, Map: false, Empty: "array"},
+		"topology": {Type: "api/scheduling/v1alpha3.TopologyConstraint", List: true, Map: false, Empty: "array"},
 	},
 	"api/scheduling/v1alpha3.CompositePodGroupSchedulingPolicy": {
 		"basic": {Type: "", List: false, Map: false, Empty: "null"},
-		"gang":  {Type: "", List: false, Map: false, Empty: "null"},
+		"gang":  {Type: "api/scheduling/v1alpha3.CompositeGangSchedulingPolicy", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.CompositePodGroupSpec": {
 		"disruptionMode":              {Type: "api/scheduling/v1alpha3.CompositeDisruptionMode", List: false, Map: false, Empty: "null"},
@@ -4694,6 +5594,7 @@ var Types = map[string]map[string]Field{
 		"priorityClassName":           {Type: "", List: false, Map: false, Empty: "string"},
 		"schedulingConstraints":       {Type: "api/scheduling/v1alpha3.CompositePodGroupSchedulingConstraints", List: false, Map: false, Empty: "null"},
 		"schedulingPolicy":            {Type: "api/scheduling/v1alpha3.CompositePodGroupSchedulingPolicy", List: false, Map: false, Empty: ""},
+		"workloadRef":                 {Type: "api/scheduling/v1alpha3.WorkloadReference", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.CompositePodGroupStatus": {
 		"conditions": {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -4701,6 +5602,7 @@ var Types = map[string]map[string]Field{
 	"api/scheduling/v1alpha3.CompositePodGroupTemplate": {
 		"compositePodGroupTemplates": {Type: "api/scheduling/v1alpha3.CompositePodGroupTemplate", List: true, Map: false, Empty: "array"},
 		"disruptionMode":             {Type: "api/scheduling/v1alpha3.CompositeDisruptionMode", List: false, Map: false, Empty: "null"},
+		"name":                       {Type: "", List: false, Map: false, Empty: ""},
 		"podGroupTemplates":          {Type: "api/scheduling/v1alpha3.PodGroupTemplate", List: true, Map: false, Empty: "array"},
 		"preemptionPolicy":           {Type: "", List: false, Map: false, Empty: "null"},
 		"priority":                   {Type: "", List: false, Map: false, Empty: "null"},
@@ -4712,6 +5614,9 @@ var Types = map[string]map[string]Field{
 		"all":    {Type: "", List: false, Map: false, Empty: "null"},
 		"single": {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/scheduling/v1alpha3.GangSchedulingPolicy": {
+		"minCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/scheduling/v1alpha3.PodGroup": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4720,18 +5625,20 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/scheduling/v1alpha3.PodGroupStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.PodGroupResourceClaim": {
+		"name":                      {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName":         {Type: "", List: false, Map: false, Empty: "null"},
 		"resourceClaimTemplateName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.PodGroupResourceClaimStatus": {
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.PodGroupSchedulingConstraints": {
-		"topology": {Type: "", List: true, Map: false, Empty: "array"},
+		"topology": {Type: "api/scheduling/v1alpha3.TopologyConstraint", List: true, Map: false, Empty: "array"},
 	},
 	"api/scheduling/v1alpha3.PodGroupSchedulingPolicy": {
 		"basic": {Type: "", List: false, Map: false, Empty: "null"},
-		"gang":  {Type: "", List: false, Map: false, Empty: "null"},
+		"gang":  {Type: "api/scheduling/v1alpha3.GangSchedulingPolicy", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.PodGroupSpec": {
 		"disruptionMode":              {Type: "api/scheduling/v1alpha3.DisruptionMode", List: false, Map: false, Empty: "null"},
@@ -4742,7 +5649,7 @@ var Types = map[string]map[string]Field{
 		"resourceClaims":              {Type: "api/scheduling/v1alpha3.PodGroupResourceClaim", List: true, Map: false, Empty: "array"},
 		"schedulingConstraints":       {Type: "api/scheduling/v1alpha3.PodGroupSchedulingConstraints", List: false, Map: false, Empty: "null"},
 		"schedulingPolicy":            {Type: "api/scheduling/v1alpha3.PodGroupSchedulingPolicy", List: false, Map: false, Empty: ""},
-		"workloadRef":                 {Type: "", List: false, Map: false, Empty: "null"},
+		"workloadRef":                 {Type: "api/scheduling/v1alpha3.WorkloadReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.PodGroupStatus": {
 		"conditions":            {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -4750,6 +5657,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/scheduling/v1alpha3.PodGroupTemplate": {
 		"disruptionMode":        {Type: "api/scheduling/v1alpha3.DisruptionMode", List: false, Map: false, Empty: "null"},
+		"name":                  {Type: "", List: false, Map: false, Empty: ""},
 		"preemptionPolicy":      {Type: "", List: false, Map: false, Empty: "null"},
 		"priority":              {Type: "", List: false, Map: false, Empty: "null"},
 		"priorityClassName":     {Type: "", List: false, Map: false, Empty: "string"},
@@ -4757,8 +5665,13 @@ var Types = map[string]map[string]Field{
 		"schedulingConstraints": {Type: "api/scheduling/v1alpha3.PodGroupSchedulingConstraints", List: false, Map: false, Empty: ""},
 		"schedulingPolicy":      {Type: "api/scheduling/v1alpha3.PodGroupSchedulingPolicy", List: false, Map: false, Empty: ""},
 	},
+	"api/scheduling/v1alpha3.TopologyConstraint": {
+		"key": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/scheduling/v1alpha3.TypedLocalObjectReference": {
 		"apiGroup": {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.Workload": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -4774,15 +5687,20 @@ var Types = map[string]map[string]Field{
 		"minCount": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.WorkloadPodGroupResourceClaim": {
+		"name":                      {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName":         {Type: "", List: false, Map: false, Empty: "null"},
 		"resourceClaimTemplateName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1alpha3.WorkloadPodGroupSchedulingConstraints": {
-		"topology": {Type: "", List: true, Map: false, Empty: "array"},
+		"topology": {Type: "api/scheduling/v1alpha3.TopologyConstraint", List: true, Map: false, Empty: "array"},
 	},
 	"api/scheduling/v1alpha3.WorkloadPodGroupSchedulingPolicy": {
 		"basic": {Type: "", List: false, Map: false, Empty: "null"},
 		"gang":  {Type: "api/scheduling/v1alpha3.WorkloadPodGroupGangSchedulingPolicy", List: false, Map: false, Empty: "null"},
+	},
+	"api/scheduling/v1alpha3.WorkloadReference": {
+		"templateName": {Type: "", List: false, Map: false, Empty: ""},
+		"workloadName": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1alpha3.WorkloadSpec": {
 		"compositePodGroupTemplates": {Type: "api/scheduling/v1alpha3.CompositePodGroupTemplate", List: true, Map: false, Empty: "array"},
@@ -4793,16 +5711,20 @@ var Types = map[string]map[string]Field{
 		"all":    {Type: "", List: false, Map: false, Empty: "null"},
 		"single": {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/scheduling/v1beta1.CompositeGangSchedulingPolicy": {
+		"minGroupCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/scheduling/v1beta1.CompositePodGroupSchedulingConstraints": {
-		"topology": {Type: "", List: true, Map: false, Empty: "array"},
+		"topology": {Type: "api/scheduling/v1beta1.TopologyConstraint", List: true, Map: false, Empty: "array"},
 	},
 	"api/scheduling/v1beta1.CompositePodGroupSchedulingPolicy": {
 		"basic": {Type: "", List: false, Map: false, Empty: "null"},
-		"gang":  {Type: "", List: false, Map: false, Empty: "null"},
+		"gang":  {Type: "api/scheduling/v1beta1.CompositeGangSchedulingPolicy", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1beta1.CompositePodGroupTemplate": {
 		"compositePodGroupTemplates": {Type: "api/scheduling/v1beta1.CompositePodGroupTemplate", List: true, Map: false, Empty: "array"},
 		"disruptionMode":             {Type: "api/scheduling/v1beta1.CompositeDisruptionMode", List: false, Map: false, Empty: "null"},
+		"name":                       {Type: "", List: false, Map: false, Empty: ""},
 		"podGroupTemplates":          {Type: "api/scheduling/v1beta1.PodGroupTemplate", List: true, Map: false, Empty: "array"},
 		"preemptionPolicy":           {Type: "", List: false, Map: false, Empty: "null"},
 		"priority":                   {Type: "", List: false, Map: false, Empty: "null"},
@@ -4814,6 +5736,9 @@ var Types = map[string]map[string]Field{
 		"all":    {Type: "", List: false, Map: false, Empty: "null"},
 		"single": {Type: "", List: false, Map: false, Empty: "null"},
 	},
+	"api/scheduling/v1beta1.GangSchedulingPolicy": {
+		"minCount": {Type: "", List: false, Map: false, Empty: ""},
+	},
 	"api/scheduling/v1beta1.PodGroup": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
@@ -4822,18 +5747,20 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/scheduling/v1beta1.PodGroupStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1beta1.PodGroupResourceClaim": {
+		"name":                      {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName":         {Type: "", List: false, Map: false, Empty: "null"},
 		"resourceClaimTemplateName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1beta1.PodGroupResourceClaimStatus": {
+		"name":              {Type: "", List: false, Map: false, Empty: ""},
 		"resourceClaimName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1beta1.PodGroupSchedulingConstraints": {
-		"topology": {Type: "", List: true, Map: false, Empty: "array"},
+		"topology": {Type: "api/scheduling/v1beta1.TopologyConstraint", List: true, Map: false, Empty: "array"},
 	},
 	"api/scheduling/v1beta1.PodGroupSchedulingPolicy": {
 		"basic": {Type: "", List: false, Map: false, Empty: "null"},
-		"gang":  {Type: "", List: false, Map: false, Empty: "null"},
+		"gang":  {Type: "api/scheduling/v1beta1.GangSchedulingPolicy", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1beta1.PodGroupSpec": {
 		"disruptionMode":              {Type: "api/scheduling/v1beta1.DisruptionMode", List: false, Map: false, Empty: "null"},
@@ -4844,7 +5771,7 @@ var Types = map[string]map[string]Field{
 		"resourceClaims":              {Type: "api/scheduling/v1beta1.PodGroupResourceClaim", List: true, Map: false, Empty: "array"},
 		"schedulingConstraints":       {Type: "api/scheduling/v1beta1.PodGroupSchedulingConstraints", List: false, Map: false, Empty: "null"},
 		"schedulingPolicy":            {Type: "api/scheduling/v1beta1.PodGroupSchedulingPolicy", List: false, Map: false, Empty: ""},
-		"workloadRef":                 {Type: "", List: false, Map: false, Empty: "null"},
+		"workloadRef":                 {Type: "api/scheduling/v1beta1.WorkloadReference", List: false, Map: false, Empty: "null"},
 	},
 	"api/scheduling/v1beta1.PodGroupStatus": {
 		"conditions":            {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -4852,6 +5779,7 @@ var Types = map[string]map[string]Field{
 	},
 	"api/scheduling/v1beta1.PodGroupTemplate": {
 		"disruptionMode":        {Type: "api/scheduling/v1beta1.DisruptionMode", List: false, Map: false, Empty: "null"},
+		"name":                  {Type: "", List: false, Map: false, Empty: ""},
 		"preemptionPolicy":      {Type: "", List: false, Map: false, Empty: "null"},
 		"priority":              {Type: "", List: false, Map: false, Empty: "null"},
 		"priorityClassName":     {Type: "", List: false, Map: false, Empty: "string"},
@@ -4866,15 +5794,25 @@ var Types = map[string]map[string]Field{
 		"kind":             {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":         {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"preemptionPolicy": {Type: "", List: false, Map: false, Empty: "null"},
+		"value":            {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"api/scheduling/v1beta1.TopologyConstraint": {
+		"key": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1beta1.TypedLocalObjectReference": {
 		"apiGroup": {Type: "", List: false, Map: false, Empty: "string"},
+		"kind":     {Type: "", List: false, Map: false, Empty: ""},
+		"name":     {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1beta1.Workload": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"spec":       {Type: "api/scheduling/v1beta1.WorkloadSpec", List: false, Map: false, Empty: ""},
+	},
+	"api/scheduling/v1beta1.WorkloadReference": {
+		"templateName": {Type: "", List: false, Map: false, Empty: ""},
+		"workloadName": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/scheduling/v1beta1.WorkloadSpec": {
 		"compositePodGroupTemplates": {Type: "api/scheduling/v1beta1.CompositePodGroupTemplate", List: true, Map: false, Empty: "array"},
@@ -4908,7 +5846,10 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/storage/v1.CSINodeStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1.CSINodeDriver": {
-		"allocatable": {Type: "api/storage/v1.VolumeNodeResources", List: false, Map: false, Empty: "null"},
+		"allocatable":  {Type: "api/storage/v1.VolumeNodeResources", List: false, Map: false, Empty: "null"},
+		"name":         {Type: "", List: false, Map: false, Empty: ""},
+		"nodeID":       {Type: "", List: false, Map: false, Empty: ""},
+		"topologyKeys": {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/storage/v1.CSINodeSpec": {
 		"drivers": {Type: "api/storage/v1.CSINodeDriver", List: true, Map: false, Empty: ""},
@@ -4923,6 +5864,7 @@ var Types = map[string]map[string]Field{
 		"maximumVolumeSize": {Type: "", List: false, Map: false, Empty: "null"},
 		"metadata":          {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"nodeTopology":      {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"storageClassName":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1.StorageClass": {
 		"allowVolumeExpansion": {Type: "", List: false, Map: false, Empty: "null"},
@@ -4932,18 +5874,24 @@ var Types = map[string]map[string]Field{
 		"metadata":             {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"mountOptions":         {Type: "", List: true, Map: false, Empty: "array"},
 		"parameters":           {Type: "", List: false, Map: true, Empty: "object"},
+		"provisioner":          {Type: "", List: false, Map: false, Empty: ""},
 		"reclaimPolicy":        {Type: "", List: false, Map: false, Empty: "null"},
 		"volumeBindingMode":    {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1.StorageHealth": {
 		"healthConditions": {Type: "api/storage/v1.StorageHealthCondition", List: true, Map: false, Empty: "array"},
+		"name":             {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1.StorageHealthCondition": {
-		"accessMode": {Type: "", List: false, Map: false, Empty: "null"},
-		"message":    {Type: "", List: false, Map: false, Empty: "string"},
-		"volumeMode": {Type: "", List: false, Map: false, Empty: "null"},
+		"accessMode":         {Type: "", List: false, Map: false, Empty: "null"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: ""},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"volumeMode":         {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1.TokenRequest": {
+		"audience":          {Type: "", List: false, Map: false, Empty: ""},
 		"expirationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1.VolumeAttachment": {
@@ -4958,15 +5906,19 @@ var Types = map[string]map[string]Field{
 		"persistentVolumeName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1.VolumeAttachmentSpec": {
-		"source": {Type: "api/storage/v1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
+		"attacher": {Type: "", List: false, Map: false, Empty: ""},
+		"nodeName": {Type: "", List: false, Map: false, Empty: ""},
+		"source":   {Type: "api/storage/v1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1.VolumeAttachmentStatus": {
 		"attachError":        {Type: "api/storage/v1.VolumeError", List: false, Map: false, Empty: "null"},
+		"attached":           {Type: "", List: false, Map: false, Empty: ""},
 		"attachmentMetadata": {Type: "", List: false, Map: true, Empty: "object"},
 		"detachError":        {Type: "api/storage/v1.VolumeError", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1.VolumeAttributesClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"driverName": {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"parameters": {Type: "", List: false, Map: true, Empty: "object"},
@@ -4974,6 +5926,7 @@ var Types = map[string]map[string]Field{
 	"api/storage/v1.VolumeError": {
 		"errorCode": {Type: "", List: false, Map: false, Empty: "null"},
 		"message":   {Type: "", List: false, Map: false, Empty: "string"},
+		"time":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1.VolumeNodeResources": {
 		"count": {Type: "", List: false, Map: false, Empty: "null"},
@@ -4985,6 +5938,7 @@ var Types = map[string]map[string]Field{
 		"maximumVolumeSize": {Type: "", List: false, Map: false, Empty: "null"},
 		"metadata":          {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"nodeTopology":      {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"storageClassName":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1alpha1.VolumeAttachment": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -4998,15 +5952,19 @@ var Types = map[string]map[string]Field{
 		"persistentVolumeName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1alpha1.VolumeAttachmentSpec": {
-		"source": {Type: "api/storage/v1alpha1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
+		"attacher": {Type: "", List: false, Map: false, Empty: ""},
+		"nodeName": {Type: "", List: false, Map: false, Empty: ""},
+		"source":   {Type: "api/storage/v1alpha1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1alpha1.VolumeAttachmentStatus": {
 		"attachError":        {Type: "api/storage/v1alpha1.VolumeError", List: false, Map: false, Empty: "null"},
+		"attached":           {Type: "", List: false, Map: false, Empty: ""},
 		"attachmentMetadata": {Type: "", List: false, Map: true, Empty: "object"},
 		"detachError":        {Type: "api/storage/v1alpha1.VolumeError", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1alpha1.VolumeAttributesClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"driverName": {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"parameters": {Type: "", List: false, Map: true, Empty: "object"},
@@ -5014,6 +5972,7 @@ var Types = map[string]map[string]Field{
 	"api/storage/v1alpha1.VolumeError": {
 		"errorCode": {Type: "", List: false, Map: false, Empty: "null"},
 		"message":   {Type: "", List: false, Map: false, Empty: "string"},
+		"time":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.CSIDriver": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
@@ -5042,7 +6001,10 @@ var Types = map[string]map[string]Field{
 		"status":     {Type: "api/storage/v1beta1.CSINodeStatus", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.CSINodeDriver": {
-		"allocatable": {Type: "api/storage/v1beta1.VolumeNodeResources", List: false, Map: false, Empty: "null"},
+		"allocatable":  {Type: "api/storage/v1beta1.VolumeNodeResources", List: false, Map: false, Empty: "null"},
+		"name":         {Type: "", List: false, Map: false, Empty: ""},
+		"nodeID":       {Type: "", List: false, Map: false, Empty: ""},
+		"topologyKeys": {Type: "", List: true, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.CSINodeSpec": {
 		"drivers": {Type: "api/storage/v1beta1.CSINodeDriver", List: true, Map: false, Empty: ""},
@@ -5057,6 +6019,7 @@ var Types = map[string]map[string]Field{
 		"maximumVolumeSize": {Type: "", List: false, Map: false, Empty: "null"},
 		"metadata":          {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"nodeTopology":      {Type: "apimachinery/pkg/apis/meta/v1.LabelSelector", List: false, Map: false, Empty: "null"},
+		"storageClassName":  {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.StorageClass": {
 		"allowVolumeExpansion": {Type: "", List: false, Map: false, Empty: "null"},
@@ -5066,18 +6029,24 @@ var Types = map[string]map[string]Field{
 		"metadata":             {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"mountOptions":         {Type: "", List: true, Map: false, Empty: "array"},
 		"parameters":           {Type: "", List: false, Map: true, Empty: "object"},
+		"provisioner":          {Type: "", List: false, Map: false, Empty: ""},
 		"reclaimPolicy":        {Type: "", List: false, Map: false, Empty: "null"},
 		"volumeBindingMode":    {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1beta1.StorageHealth": {
 		"healthConditions": {Type: "api/storage/v1beta1.StorageHealthCondition", List: true, Map: false, Empty: "array"},
+		"name":             {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.StorageHealthCondition": {
-		"accessMode": {Type: "", List: false, Map: false, Empty: "null"},
-		"message":    {Type: "", List: false, Map: false, Empty: "string"},
-		"volumeMode": {Type: "", List: false, Map: false, Empty: "null"},
+		"accessMode":         {Type: "", List: false, Map: false, Empty: "null"},
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: "string"},
+		"reason":             {Type: "", List: false, Map: false, Empty: ""},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"volumeMode":         {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1beta1.TokenRequest": {
+		"audience":          {Type: "", List: false, Map: false, Empty: ""},
 		"expirationSeconds": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1beta1.VolumeAttachment": {
@@ -5092,15 +6061,19 @@ var Types = map[string]map[string]Field{
 		"persistentVolumeName": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1beta1.VolumeAttachmentSpec": {
-		"source": {Type: "api/storage/v1beta1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
+		"attacher": {Type: "", List: false, Map: false, Empty: ""},
+		"nodeName": {Type: "", List: false, Map: false, Empty: ""},
+		"source":   {Type: "api/storage/v1beta1.VolumeAttachmentSource", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.VolumeAttachmentStatus": {
 		"attachError":        {Type: "api/storage/v1beta1.VolumeError", List: false, Map: false, Empty: "null"},
+		"attached":           {Type: "", List: false, Map: false, Empty: ""},
 		"attachmentMetadata": {Type: "", List: false, Map: true, Empty: "object"},
 		"detachError":        {Type: "api/storage/v1beta1.VolumeError", List: false, Map: false, Empty: "null"},
 	},
 	"api/storage/v1beta1.VolumeAttributesClass": {
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
+		"driverName": {Type: "", List: false, Map: false, Empty: ""},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
 		"parameters": {Type: "", List: false, Map: true, Empty: "object"},
@@ -5108,6 +6081,7 @@ var Types = map[string]map[string]Field{
 	"api/storage/v1beta1.VolumeError": {
 		"errorCode": {Type: "", List: false, Map: false, Empty: "null"},
 		"message":   {Type: "", List: false, Map: false, Empty: "string"},
+		"time":      {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"api/storage/v1beta1.VolumeNodeResources": {
 		"count": {Type: "", List: false, Map: false, Empty: "null"},
@@ -5116,7 +6090,11 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"spec":       {Type: "api/storagemigration/v1.StorageVersionMigrationSpec", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/storagemigration/v1.StorageVersionMigrationStatus", List: false, Map: false, Empty: ""},
+	},
+	"api/storagemigration/v1.StorageVersionMigrationSpec": {
+		"resource": {Type: "apimachinery/pkg/apis/meta/v1.GroupResource", List: false, Map: false, Empty: ""},
 	},
 	"api/storagemigration/v1.StorageVersionMigrationStatus": {
 		"conditions":      {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
@@ -5126,14 +6104,23 @@ var Types = map[string]map[string]Field{
 		"apiVersion": {Type: "", List: false, Map: false, Empty: "string"},
 		"kind":       {Type: "", List: false, Map: false, Empty: "string"},
 		"metadata":   {Type: "apimachinery/pkg/apis/meta/v1.ObjectMeta", List: false, Map: false, Empty: ""},
+		"spec":       {Type: "api/storagemigration/v1beta1.StorageVersionMigrationSpec", List: false, Map: false, Empty: ""},
 		"status":     {Type: "api/storagemigration/v1beta1.StorageVersionMigrationStatus", List: false, Map: false, Empty: ""},
+	},
+	"api/storagemigration/v1beta1.StorageVersionMigrationSpec": {
+		"resource": {Type: "apimachinery/pkg/apis/meta/v1.GroupResource", List: false, Map: false, Empty: ""},
 	},
 	"api/storagemigration/v1beta1.StorageVersionMigrationStatus": {
 		"conditions":      {Type: "apimachinery/pkg/apis/meta/v1.Condition", List: true, Map: false, Empty: "array"},
 		"resourceVersion": {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"apimachinery/pkg/apis/meta/v1.Condition": {
+		"lastTransitionTime": {Type: "", List: false, Map: false, Empty: ""},
+		"message":            {Type: "", List: false, Map: false, Empty: ""},
 		"observedGeneration": {Type: "", List: false, Map: false, Empty: "number"},
+		"reason":             {Type: "", List: false, Map: false, Empty: ""},
+		"status":             {Type: "", List: false, Map: false, Empty: ""},
+		"type":               {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"apimachinery/pkg/apis/meta/v1.DeleteOptions": {
 		"apiVersion":         {Type: "", List: false, Map: false, Empty: "string"},
@@ -5146,14 +6133,27 @@ var Types = map[string]map[string]Field{
 		"propagationPolicy": {Type: "", List: false, Map: false, Empty: "null"},
 	},
 	"apimachinery/pkg/apis/meta/v1.FieldSelectorRequirement": {
-		"values": {Type: "", List: true, Map: false, Empty: "array"},
+		"key":      {Type: "", List: false, Map: false, Empty: ""},
+		"operator": {Type: "", List: false, Map: false, Empty: ""},
+		"values":   {Type: "", List: true, Map: false, Empty: "array"},
+	},
+	"apimachinery/pkg/apis/meta/v1.GroupResource": {
+		"group":    {Type: "", List: false, Map: false, Empty: ""},
+		"resource": {Type: "", List: false, Map: false, Empty: ""},
+	},
+	"apimachinery/pkg/apis/meta/v1.GroupVersionKind": {
+		"group":   {Type: "", List: false, Map: false, Empty: ""},
+		"kind":    {Type: "", List: false, Map: false, Empty: ""},
+		"version": {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"apimachinery/pkg/apis/meta/v1.LabelSelector": {
 		"matchExpressions": {Type: "apimachinery/pkg/apis/meta/v1.LabelSelectorRequirement", List: true, Map: false, Empty: "array"},
 		"matchLabels":      {Type: "", List: false, Map: true, Empty: "object"},
 	},
 	"apimachinery/pkg/apis/meta/v1.LabelSelectorRequirement": {
-		"values": {Type: "", List: true, Map: false, Empty: "array"},
+		"key":      {Type: "", List: false, Map: false, Empty: ""},
+		"operator": {Type: "", List: false, Map: false, Empty: ""},
+		"values":   {Type: "", List: true, Map: false, Empty: "array"},
 	},
 	"apimachinery/pkg/apis/meta/v1.ManagedFieldsEntry": {
 		"apiVersion":  {Type: "", List: false, Map: false, Empty: "string"},
@@ -5182,8 +6182,12 @@ var Types = map[string]map[string]Field{
 		"uid":                        {Type: "", List: false, Map: false, Empty: "string"},
 	},
 	"apimachinery/pkg/apis/meta/v1.OwnerReference": {
+		"apiVersion":         {Type: "", List: false, Map: false, Empty: ""},
 		"blockOwnerDeletion": {Type: "", List: false, Map: false, Empty: "null"},
 		"controller":         {Type: "", List: false, Map: false, Empty: "null"},
+		"kind":               {Type: "", List: false, Map: false, Empty: ""},
+		"name":               {Type: "", List: false, Map: false, Empty: ""},
+		"uid":                {Type: "", List: false, Map: false, Empty: ""},
 	},
 	"apimachinery/pkg/apis/meta/v1.Preconditions": {
 		"resourceVersion": {Type: "", List: false, Map: false, Empty: "null"},

@@ -1824,7 +1824,6 @@ func TestWriteYAML_NoIgnoreRulesByDefault(t *testing.T) {
 		"reinvocationPolicy:",
 		"timeoutSeconds:",
 		"scope:",
-		"status:",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Fatalf("expected output to contain %q, got:\n%s", expected, content)
@@ -1874,7 +1873,6 @@ func TestWriteYAML_CommonIgnoreConfigApplied(t *testing.T) {
 		"reinvocationPolicy:",
 		"timeoutSeconds:",
 		"scope:",
-		"status:",
 	} {
 		if strings.Contains(content, unwanted) {
 			t.Fatalf("expected output to not contain %q, got:\n%s", unwanted, content)
@@ -2073,9 +2071,6 @@ func webhookObject() map[string]any {
 				},
 				"timeoutSeconds": int64(10),
 			},
-		},
-		testStatusField: map[string]any{
-			"observedGeneration": int64(2),
 		},
 	}
 }

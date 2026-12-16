@@ -239,7 +239,7 @@ func (p podLabelRemovals) removes(obj map[string]any, path, key, value string) b
 
 	removed := false
 
-	err := p.o.normalize(probe, nil)
+	_, err := p.o.normalize(probe, nil)
 	if err == nil {
 		podMetadata, _ = podselector.At(probe, path)["metadata"].(map[string]any)
 		podLabels, _ := podMetadata["labels"].(map[string]any)

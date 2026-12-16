@@ -133,6 +133,15 @@ type Options struct {
 	// in the selector, and a typo makes the selector silently match nothing.
 	StrictPodSelectors bool
 
+	// StrictUnknownFields makes a field that the type of a resource does
+	// not have an error (ErrUnknownField) instead of a warning: the
+	// api-server drops it, so a typo has no effect. Known are the fields of
+	// the built-in kinds, metadata of every kind, and the fields of custom
+	// resources whose CRD is known (in the input or via WithCRDs). Either
+	// way the field is removed, like the api-server does; keepFields keeps
+	// it, and a field that a removeFields rule removes is no error.
+	StrictUnknownFields bool
+
 	// Warn receives warnings about the input, for example a reference to a
 	// namespace that the namespace options cannot move. Nil discards them.
 	Warn func(msg string)
@@ -205,14 +214,21 @@ func (o *Options) Normalize(obj map[string]any) error {
 		return err
 	}
 
-	return o.normalize(obj, nil)
+	unknown, err := o.normalize(obj, nil)
+	if err != nil {
+		return err
+	}
+
+	return o.reportUnknownFields(unknown)
 }
 
-// normalize is Normalize; t records every step for Explain (nil: no tracing).
-func (o *Options) normalize(obj map[string]any, t *tracer) error {
+// normalize is Normalize; t records every step for Explain (nil: no
+// tracing). It returns the messages about the removed unknown fields, see
+// StrictUnknownFields.
+func (o *Options) normalize(obj map[string]any, t *tracer) ([]string, error) {
 	metadata, ok := obj[fieldMetadata].(map[string]any)
 	if !ok {
-		return fmt.Errorf("metadata not found in object")
+		return nil, fmt.Errorf("metadata not found in object")
 	}
 
 	if !o.KeepManagedFields {
@@ -233,7 +249,7 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 	}
 
 	o.applyQuantityRules(obj, t)
-	o.pruneLikeAPIServer(obj, t)
+	unknown := o.pruneLikeAPIServer(obj, t)
 	o.applyRemoveRules(obj, t)
 
 	o.applySetMetadataRules(obj, metadata, t)
@@ -246,18 +262,22 @@ func (o *Options) normalize(obj map[string]any, t *tracer) error {
 
 	t.step(obj, "empty labels/annotations are removed", func() { pruneEmptyMetadataMaps(obj) })
 
-	return nil
+	return unknown, nil
 }
 
 // pruneLikeAPIServer removes what the api-server drops when it stores and
-// reads back an object: the empty fields of built-in kinds and CRDs, and in
-// custom resources the fields unknown to the CRD schema. keepFields
-// protects fields like it does from removeFields.
-func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) {
+// reads back an object: the empty fields of built-in kinds and CRDs, and
+// the unknown fields of built-in kinds, of metadata and of custom resources
+// whose CRD is known. keepFields protects fields like it does from
+// removeFields. It returns the messages about the unknown fields, see
+// unknownFieldMessages.
+func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) []string {
 	var kept []keptValue
 	if o.Config != nil {
 		kept = o.Config.keptValues(obj, identityFromObject(obj))
 	}
+
+	var unknown unknownFields
 
 	prune := func(reason string, fn func(map[string]any)) {
 		t.step(obj, reason, func() {
@@ -266,30 +286,41 @@ func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) {
 		})
 	}
 
-	prune("empty fields of built-in kinds are removed, like the api-server does (selector: {}, ...)", pruneEmptyBuiltinFields)
+	prune("unknown and empty fields of built-in kinds and of metadata are removed, like the api-server does (selector: {}, ...)", func(obj map[string]any) {
+		pruneBuiltinFields(obj, &unknown)
+	})
 
 	if isCRD(&unstructured.Unstructured{Object: obj}) {
 		prune("empty fields of the CRD are removed, like the api-server does (properties: {}, description: \"\", ...)", pruneEmptyCRDFields)
 	}
 
 	crdSchema := o.crdSchemaOf(obj)
-	if crdSchema == nil {
-		return
+	if crdSchema != nil {
+		prune("fields unknown to the CRD schema and null in non-nullable fields are removed, like the api-server does", func(obj map[string]any) {
+			pruneResource(obj, crdSchema, &unknown)
+		})
 	}
 
-	prune("fields unknown to the CRD schema and null in non-nullable fields are removed, like the api-server does", func(obj map[string]any) {
-		pruneResource(obj, crdSchema)
-	})
+	return o.unknownFieldMessages(obj, unknown)
 }
 
-func (o *Options) applyRemoveRules(obj map[string]any, t *tracer) {
+// removeField is a field of a removeFields rule.
+type removeField struct {
+	origin string
+	field  removeFieldPath
+}
+
+// removeFieldsOf returns the fields of the removeFields rules that match
+// obj, in order.
+func (o *Options) removeFieldsOf(obj map[string]any) []removeField {
 	if o.Config == nil || len(o.Config.removeRules) == 0 {
-		return
+		return nil
 	}
 
 	identity := identityFromObject(obj)
-	apiVersion, _ := obj["apiVersion"].(string)
-	kept := o.Config.keptValues(obj, identity)
+	apiVersion, _ := obj[fieldAPIVersion].(string)
+
+	var fields []removeField
 
 	for _, rule := range o.Config.removeRules {
 		if !rule.matches(identity) || rule.Version != "" && !strings.HasSuffix(apiVersion, "/"+rule.Version) {
@@ -301,11 +332,26 @@ func (o *Options) applyRemoveRules(obj map[string]any, t *tracer) {
 				continue
 			}
 
-			t.step(obj, rule.Origin+": "+field.raw, func() {
-				deleteField(obj, field)
-				restoreKept(obj, kept)
-			})
+			fields = append(fields, removeField{origin: rule.Origin, field: field})
 		}
+	}
+
+	return fields
+}
+
+func (o *Options) applyRemoveRules(obj map[string]any, t *tracer) {
+	fields := o.removeFieldsOf(obj)
+	if len(fields) == 0 {
+		return
+	}
+
+	kept := o.Config.keptValues(obj, identityFromObject(obj))
+
+	for _, f := range fields {
+		t.step(obj, f.origin+": "+f.field.raw, func() {
+			deleteField(obj, f.field)
+			restoreKept(obj, kept)
+		})
 	}
 }
 

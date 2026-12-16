@@ -104,20 +104,26 @@ keepFields:                    # never removed by removeFields or pruning
   `omitempty` in `k8s.io/api` when it is empty (`""`, `false`, `0`, `{}`,
   `[]`) or, for a pointer field, `null`. kubenorm removes them, too
   (`selector: {}` of a Service, `matchLabels: {}`, `value: ""` of an env
-  var, ...), from a table generated from the Go types of `k8s.io/api`.
-  Fields that the table does not know (a newer api-server) are kept, and so
-  is a value of the wrong type (`value: 0` in a string field): the
-  api-server rejects it. This is no config rule and works with
+  var, ...), from a table generated from the Go types of `k8s.io/api`. A
+  value of the wrong type (`value: 0` in a string field) is kept: the
+  api-server rejects it. Fields that the table does not know are unknown
+  fields, see below. This is no config rule and works with
   `--no-common-config`.
+- Unknown fields: the api-server drops a field that the type of the
+  resource does not have, so kubenorm removes it and fails (with
+  `--allow-unknown-fields` it warns), see
+  [unknown fields](norm.md). Known are the fields of the built-in kinds,
+  `metadata` of every kind, and the fields of custom resources whose CRD is
+  known. `keepFields` keeps an unknown field, and an unknown field that a
+  `removeFields` rule removes is no error.
 - Pruning by CRD schemas: if the CRD of a custom resource is part of the
   input or given with `--crds`, kubenorm prunes the resource like the
   api-server does (its structural pruning): fields the schema (of the
   resource's API version) does not know are removed, unless
   `x-kubernetes-preserve-unknown-fields` or `additionalProperties` allows
   them, and `null` in fields that are not `nullable` is removed (or becomes
-  the `default`, if there is one). A typo in a field name of a custom
-  resource therefore disappears from the output, exactly as it does in the
-  cluster. CRDs with `preserveUnknownFields: true` (legacy) and
+  the `default`, if there is one). A removed unknown field is an error
+  (see above). CRDs with `preserveUnknownFields: true` (legacy) and
   `apiextensions.k8s.io/v1beta1` CRDs are not pruned by, like in the
   cluster.
 - `setMetadata` sets labels and annotations in `metadata` of the matching

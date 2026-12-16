@@ -5,34 +5,72 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// pruneEmptyBuiltinFields removes the fields of a built-in object that the
-// api-server drops because they are empty ("", false, 0, {}, [] or null),
-// for example selector: {} of a Service or matchLabels: {}. The table is
-// generated from the types of k8s.io/api; fields it does not know (a newer
-// api-server) are kept.
-func pruneEmptyBuiltinFields(obj map[string]any) {
+// objectMetaType is the type of metadata in builtinfields.Types.
+const objectMetaType = "apimachinery/pkg/apis/meta/v1.ObjectMeta"
+
+// unknownField is a field that the api-server drops because its type has
+// no such field: a typo, or a field of a newer api-server.
+type unknownField struct {
+	path  []any // map keys and list indexes
+	value any
+}
+
+// unknownFields collects the unknown fields that the pruning removes.
+type unknownFields []unknownField
+
+func (u *unknownFields) add(path []any, key string, value any) {
+	*u = append(*u, unknownField{path: appendPath(path, key), value: value})
+}
+
+// appendPath returns path with elem appended, without sharing the backing
+// array of path.
+func appendPath(path []any, elem any) []any {
+	out := make([]any, len(path), len(path)+1)
+	copy(out, path)
+
+	return append(out, elem)
+}
+
+// pruneBuiltinFields removes the fields of a built-in object that the
+// api-server drops: the empty ones ("", false, 0, {}, [] or null, for
+// example selector: {} of a Service or matchLabels: {}) and the unknown
+// ones, which it records in unknown. The table is generated from the types
+// of k8s.io/api. Of other kinds, only metadata is known: the api-server
+// stores it as ObjectMeta for every kind.
+func pruneBuiltinFields(obj map[string]any, unknown *unknownFields) {
+	typ, ok := builtinTypeOf(obj)
+	if ok {
+		pruneTyped(obj, typ, nil, unknown)
+
+		return
+	}
+
+	pruneTypedValue(obj[fieldMetadata], objectMetaType, []any{fieldMetadata}, unknown)
+}
+
+func builtinTypeOf(obj map[string]any) (string, bool) {
 	apiVersion, _ := obj[fieldAPIVersion].(string)
 	kind, _ := obj[fieldKind].(string)
 
 	gv, err := schema.ParseGroupVersion(apiVersion)
 	if err != nil {
-		return
+		return "", false
 	}
 
 	typ, ok := builtinfields.Kinds[gv.WithKind(kind)]
-	if !ok {
-		return
-	}
 
-	pruneEmptyTyped(obj, typ)
+	return typ, ok
 }
 
-func pruneEmptyTyped(obj map[string]any, typ string) {
+func pruneTyped(obj map[string]any, typ string, path []any, unknown *unknownFields) {
 	fields := builtinfields.Types[typ]
 
 	for key, value := range obj {
 		f, ok := fields[key]
 		if !ok {
+			unknown.add(path, key, value)
+			delete(obj, key)
+
 			continue
 		}
 
@@ -46,29 +84,31 @@ func pruneEmptyTyped(obj map[string]any, typ string) {
 			continue
 		}
 
+		fieldPath := appendPath(path, key)
+
 		switch {
 		case f.List:
 			list, _ := value.([]any)
-			for _, item := range list {
-				pruneEmptyTypedValue(item, f.Type)
+			for i, item := range list {
+				pruneTypedValue(item, f.Type, appendPath(fieldPath, i), unknown)
 			}
 		case f.Map:
-			for _, item := range asMap(value) {
-				pruneEmptyTypedValue(item, f.Type)
+			for k, item := range asMap(value) {
+				pruneTypedValue(item, f.Type, appendPath(fieldPath, k), unknown)
 			}
 		default:
-			pruneEmptyTypedValue(value, f.Type)
+			pruneTypedValue(value, f.Type, fieldPath, unknown)
 		}
 	}
 }
 
-func pruneEmptyTypedValue(value any, typ string) {
+func pruneTypedValue(value any, typ string, path []any, unknown *unknownFields) {
 	m := asMap(value)
 	if m == nil {
 		return
 	}
 
-	pruneEmptyTyped(m, typ)
+	pruneTyped(m, typ, path, unknown)
 }
 
 // isEmptyJSON reports whether v is the empty value of the JSON type

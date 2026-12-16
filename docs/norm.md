@@ -58,6 +58,29 @@ that controllers add (`pod-template-hash`, `job-name`, ...), and empty
 selectors. In the Go package it is a warning, unless
 `Options.StrictPodSelectors` is set.
 
+A field that the type of a resource does not have is an error, too. The
+api-server drops it (or rejects the object, with kubectl's strict field
+validation), so a typo like `replcas: 2` has no effect, and Argo CD shows
+a diff that never goes away:
+
+```text
+Error: unknown fields, the api-server drops them:
+  Deployment web/web from deploy.yaml: unknown field spec.template.spec.containers[0].imagePullPolicyy
+```
+
+Known are all fields of the built-in kinds (generated from `k8s.io/api`),
+`metadata` of every kind, and the fields of custom resources whose CRD is
+part of the input or given with `--crds`, by the CRD schema
+(`x-kubernetes-preserve-unknown-fields` and `additionalProperties` allow
+other fields, and a custom resource without known CRD is not checked
+beyond `metadata`). The field is removed from the output either way, as in
+the cluster. A field that `keepFields` keeps or a `removeFields` rule
+removes is no error: use a `removeFields` rule for the typo of a chart you
+cannot change. If the cluster is newer than kubenorm or than the CRD of
+`--crds`, so that it knows the field, use `--allow-unknown-fields`: then it
+is a warning on stderr. In the Go package it is a warning, unless
+`Options.StrictUnknownFields` is set.
+
 ```terminal
 # helm output -> normalized tree, one file per resource
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -

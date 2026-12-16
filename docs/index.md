@@ -91,8 +91,9 @@ Next: put the commands into a `render.sh` and check in CI that
   fields of built-in kinds (`selector: {}`, `matchLabels: {}`, `value: ""`,
   ...; the table is generated from `k8s.io/api`), empty fields of CRD
   schemas (`properties: {}`, `description: ""`, ...) and, if the CRD is
-  known, fields of custom resources the schema does not know and `null` in
-  non-nullable fields
+  known, `null` in non-nullable fields of custom resources
+- fails on fields that the type of a resource does not have (`replcas: 2`):
+  the api-server drops them, see `--allow-unknown-fields`
 - removes tool noise (`helm.sh/chart` labels, tracking labels and
   annotations of kapp, Argo CD, Flux and Fleet/Wrangler,
   `last-applied-configuration`, restart timestamps, leader election, sync bookkeeping, ...)

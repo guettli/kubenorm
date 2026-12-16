@@ -69,7 +69,7 @@ spec:
     spec:
       overhead: {}
       hostNetwork: false
-      # No field of PodSpec: unknown fields (a newer api-server) are kept.
+      # No field of PodSpec: the api-server drops unknown fields.
       ingressClassName: ""
       containers:
       - name: c
@@ -140,7 +140,6 @@ spec:
         securityContext:
           capabilities: {}
           privileged: false
-      ingressClassName: ""
 ---
 apiVersion: autoscaling/v1
 kind: HorizontalPodAutoscaler
