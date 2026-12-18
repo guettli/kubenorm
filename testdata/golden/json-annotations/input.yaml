@@ -1,0 +1,30 @@
+# kubectl apply writes last-applied-configuration with a newline at the
+# end. The common config removes it; --no-common-config keeps it. JSON
+# objects and arrays in annotations lose the trailing whitespace and are
+# written on one line, also when long and with spaces. Pretty-printed JSON
+# and text keep their newline.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app
+  namespace: default
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","data":{"host":"example.com"},"kind":"ConfigMap","metadata":{"annotations":{},"name":"app","namespace":"default"}}
+    example.com/spaces: |
+      {"command": ["sh", "-c", "echo it's a long command line that yaml.v2 would fold after about eighty columns"]}
+    example.com/list: |
+      ["a","b"]
+    example.com/pretty: |
+      {
+        "a": 1
+      }
+    example.com/text: |
+      line
+    example.com/not-json: |
+      {not json}
+data:
+  script: |
+    {"stays":"a block"}
+  config.json: '{"a long": "JSON value", "that is": "not folded", "although": "it has spaces", "x": [1, 2]}'
+  text: 'a long text with spaces that yaml.v2 folds after about eighty columns, as before'

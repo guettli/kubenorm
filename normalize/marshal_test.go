@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
@@ -52,5 +53,63 @@ func TestMarshalYAMLLikeKubectl(t *testing.T) {
 
 	if string(got) != string(want) {
 		t.Errorf("got:\n%s\nwant (sigs.k8s.io/yaml):\n%s", got, want)
+	}
+}
+
+func TestMarshalYAMLJSONOnOneLine(t *testing.T) {
+	t.Parallel()
+
+	long := `{"command": ["sh", "-c", "echo it's a long command line that yaml.v2 would fold after about eighty columns"]}`
+	obj := map[string]any{
+		"a":    long,
+		"list": []any{long, map[string]any{"b": long}},
+		"text": "a long text with spaces that yaml.v2 folds after about eighty columns, as it did before",
+	}
+
+	out, err := marshalYAML(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	quoted := `'` + strings.ReplaceAll(long, `'`, `''`) + `'`
+	want := "a: " + quoted + "\nlist:\n- " + quoted + "\n- b: " + quoted + "\n" +
+		"text: a long text with spaces that yaml.v2 folds after about eighty columns, as it\n  did before\n"
+
+	if string(out) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+
+	var back map[string]any
+
+	err = yaml.Unmarshal(out, &back)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if back["a"] != long {
+		t.Errorf("value changed: %q", back["a"])
+	}
+}
+
+func TestSingleQuotedOneLine(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range []string{
+		`{"a":1}`,               // no space: yaml.v2 does not fold it
+		"{\"a\": 1}\n",          // line break
+		"{\"a\": 1,\r\"b\": 2}", // line break
+		"not json at all",       // text
+		`{not json}`,            // invalid JSON
+		`"a b"`,                 // JSON, but not an object or array
+	} {
+		_, ok := singleQuotedOneLine(s)
+		if ok {
+			t.Errorf("%q: want no one-line scalar", s)
+		}
+	}
+
+	got, ok := singleQuotedOneLine(`["it's", "x"]`)
+	if !ok || string(got) != `'["it''s", "x"]'` {
+		t.Errorf("got %q, %v", got, ok)
 	}
 }

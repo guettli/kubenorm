@@ -1,9 +1,14 @@
 package normalize
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"unicode"
 
 	yamlv2 "go.yaml.in/yaml/v2"
@@ -18,6 +23,11 @@ import (
 // output changes from run to run. Here the keys are sorted stably with the
 // same comparison, starting from the byte order of encoding/json. Where
 // yaml.v2 is deterministic, the result is identical.
+//
+// JSON objects and arrays without a line break, like
+// kubectl.kubernetes.io/last-applied-configuration, are written on one line
+// in single quotes. yaml.v2 would fold them at spaces after about 80
+// columns, so one small change would reflow every following line.
 func marshalYAML(obj any) ([]byte, error) {
 	data, err := json.Marshal(obj)
 	if err != nil {
@@ -33,12 +43,107 @@ func marshalYAML(obj any) ([]byte, error) {
 
 	sortMapSlices(doc)
 
+	lines := oneLineStrings{}
+
+	err = lines.replace(doc)
+	if err != nil {
+		return nil, err
+	}
+
 	out, err := yamlv2.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling YAML: %w", err)
 	}
 
-	return out, nil
+	return lines.restore(out), nil
+}
+
+// oneLineStrings replaces the values that must stay on one line with
+// placeholders, which yaml.v2 writes as plain scalars, and puts the values
+// back as single-quoted scalars after marshaling.
+type oneLineStrings struct {
+	prefix string
+	quoted [][]byte
+}
+
+func (o *oneLineStrings) replace(v any) error {
+	switch typed := v.(type) {
+	case yamlv2.MapSlice:
+		for i := range typed {
+			value, err := o.value(typed[i].Value)
+			if err != nil {
+				return err
+			}
+
+			typed[i].Value = value
+		}
+	case []any:
+		for i := range typed {
+			value, err := o.value(typed[i])
+			if err != nil {
+				return err
+			}
+
+			typed[i] = value
+		}
+	}
+
+	return nil
+}
+
+func (o *oneLineStrings) value(v any) (any, error) {
+	s, ok := v.(string)
+	if !ok {
+		return v, o.replace(v)
+	}
+
+	quoted, ok := singleQuotedOneLine(s)
+	if !ok {
+		return v, nil
+	}
+
+	if o.prefix == "" {
+		nonce := make([]byte, 8)
+
+		_, err := rand.Read(nonce)
+		if err != nil {
+			return nil, fmt.Errorf("creating placeholder: %w", err)
+		}
+
+		o.prefix = "kubenormoneline" + hex.EncodeToString(nonce) + "x"
+	}
+
+	o.quoted = append(o.quoted, quoted)
+
+	return o.prefix + strconv.Itoa(len(o.quoted)-1) + "x", nil
+}
+
+func (o *oneLineStrings) restore(out []byte) []byte {
+	for i, quoted := range o.quoted {
+		out = bytes.Replace(out, []byte(o.prefix+strconv.Itoa(i)+"x"), quoted, 1)
+	}
+
+	return out
+}
+
+// singleQuotedOneLine returns s as a single-quoted YAML scalar if s is a
+// JSON object or array without a line break that yaml.v2 could fold (it
+// contains a space). The scalar is used only if it reads back as s.
+func singleQuotedOneLine(s string) ([]byte, bool) {
+	if !strings.Contains(s, " ") || strings.ContainsAny(s, "\r\n") || !isJSONObjectOrArray(s) {
+		return nil, false
+	}
+
+	quoted := []byte("'" + strings.ReplaceAll(s, "'", "''") + "'")
+
+	var back string
+
+	err := yamlv2.Unmarshal(quoted, &back)
+	if err != nil || back != s {
+		return nil, false
+	}
+
+	return quoted, true
 }
 
 func sortMapSlices(v any) {
