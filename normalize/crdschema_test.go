@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -186,4 +187,85 @@ func indent(s string) string {
 	}
 
 	return out.String()
+}
+
+// A null schema in properties or allOf is the empty schema {} for the
+// api-server (the values are not pointers). Removed as null, it would
+// leave properties: {}, which the next run drops (found by
+// FuzzIdempotent).
+func TestPruneEmptyCRDFieldsNullSchema(t *testing.T) {
+	t.Parallel()
+
+	got := processCRDSpec(t, `
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: a}
+spec:
+  versions:
+  - schema:
+      openAPIV3Schema:
+        properties: {x: null}
+        allOf: [null]
+        items: [null]
+`)
+
+	want := `versions:
+- schema:
+    openAPIV3Schema:
+      allOf:
+      - {}
+      items:
+      - {}
+      properties:
+        x: {}
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Normalizing twice with the common config changes nothing for null
+// schemas: null-fields-apiextensions must not leave an empty properties or
+// dependencies behind (found by FuzzIdempotent).
+func TestPruneEmptyCRDFieldsNullIdempotent(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := &Options{Config: cfg}
+
+	for _, schema := range []string{
+		"properties: {x: null}",
+		"patternProperties: {x: null}",
+		"definitions: {x: null}",
+		"oneOf: [null]",
+		"anyOf: [null]",
+		"dependencies: {a: null}",
+		"dependencies: {a: null, b: [c]}",
+		"properties: {x: {properties: {y: null}}}",
+	} {
+		in := `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: a}
+spec:
+  versions:
+  - schema:
+      openAPIV3Schema: {` + schema + `}
+`
+
+		first, ok := normRender(opts, []byte(in))
+		if !ok || len(first) != 1 {
+			t.Fatalf("%s: normalizing failed", schema)
+		}
+
+		for path, content := range first {
+			second, ok := normRender(opts, content)
+			if !ok || !bytes.Equal(second[path], content) {
+				t.Errorf("%s: not idempotent:\nfirst:\n%s\nsecond:\n%s", schema, content, second[path])
+			}
+		}
+	}
 }

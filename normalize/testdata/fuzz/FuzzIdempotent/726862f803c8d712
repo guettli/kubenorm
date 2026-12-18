@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("apiVersion: apiextensions.k8s.io/\nkind: CustomResourceDefinition\nmetadata:\n name: A\nspec:\n  versions:\n  - schema:\n     openAPIV3Schema: \n      properties:\n       0:")

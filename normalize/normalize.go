@@ -296,7 +296,7 @@ func (o *Options) pruneLikeAPIServer(obj map[string]any, t *tracer) []string {
 	})
 
 	if isCRD(&unstructured.Unstructured{Object: obj}) {
-		prune("empty fields of the CRD are removed, like the api-server does (properties: {}, description: \"\", ...)", pruneEmptyCRDFields)
+		prune("empty fields of the CRD are removed and null schemas become {}, like the api-server does (properties: {}, description: \"\", ...)", pruneEmptyCRDFields)
 	}
 
 	crdSchema := o.crdSchemaOf(obj)

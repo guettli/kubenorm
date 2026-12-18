@@ -114,8 +114,8 @@ keepFields:                    # never removed by removeFields or pruning
   `--allow-unknown-fields` it warns and keeps it), see
   [kubenorm norm](norm.md). Known are the fields of the built-in kinds and
   of custom resources whose CRD is known. `keepFields` keeps an unknown
-  field, and an unknown field that a `removeFields` rule removes is no
-  error.
+  field, and an unknown field that a `removeFields` rule removes or
+  leaves empty (`{a: null}`) is no error.
 - Pruning by CRD schemas: if the CRD of a custom resource is part of the
   input or given with `--crds`, kubenorm prunes the resource like the
   api-server does (its structural pruning): fields the schema (of the
