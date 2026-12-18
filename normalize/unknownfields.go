@@ -16,8 +16,9 @@ var ErrUnknownField = errors.New("unknown fields, the api-server drops them")
 // from obj: not kept by keepFields, not removed by a removeFields rule
 // anyway (a known typo of a chart one cannot change), and not empty (null,
 // {} or [] has no effect; a Go client writes creationTimestamp: null into
-// the pod template of a custom resource). Without StrictUnknownFields,
-// these fields are put back: the api-server may be newer than kubenorm or
+// the pod template of a custom resource), and not empty after the
+// removeFields rules ({a: null} becomes {}, which the next run would
+// drop). Without StrictUnknownFields, these fields are put back: the api-server may be newer than kubenorm or
 // the CRD and know them, and removing them would hide a real difference.
 func (o *Options) unknownFieldMessages(obj map[string]any, unknown unknownFields) []string {
 	if len(unknown) == 0 {
@@ -43,9 +44,9 @@ func (o *Options) unknownFieldMessages(obj map[string]any, unknown unknownFields
 	return msgs
 }
 
-// removedByRules reports, per unknown field, whether a removeFields rule
-// removes it: the rules are applied to a copy of obj with the unknown
-// fields put back.
+// removedByRules reports, per unknown field, whether the removeFields
+// rules remove it or leave it empty: the rules are applied to a copy of obj
+// with the unknown fields put back.
 func (o *Options) removedByRules(obj map[string]any, unknown unknownFields) []bool {
 	removed := make([]bool, len(unknown))
 
@@ -64,7 +65,8 @@ func (o *Options) removedByRules(obj map[string]any, unknown unknownFields) []bo
 	}
 
 	for i, u := range unknown {
-		removed[i] = !hasPath(withUnknown, u.path)
+		value, ok := valueAt(withUnknown, u.path)
+		removed[i] = !ok || isEmpty(value)
 	}
 
 	return removed
@@ -73,6 +75,13 @@ func (o *Options) removedByRules(obj map[string]any, unknown unknownFields) []bo
 // hasPath reports whether obj has a value at path (map keys and list
 // indexes).
 func hasPath(obj any, path []any) bool {
+	_, ok := valueAt(obj, path)
+
+	return ok
+}
+
+// valueAt returns the value at path in obj.
+func valueAt(obj any, path []any) (any, bool) {
 	current := obj
 
 	for _, elem := range path {
@@ -80,24 +89,24 @@ func hasPath(obj any, path []any) bool {
 		case string:
 			m, ok := current.(map[string]any)
 			if !ok {
-				return false
+				return nil, false
 			}
 
 			current, ok = m[key]
 			if !ok {
-				return false
+				return nil, false
 			}
 		case int:
 			l, ok := current.([]any)
 			if !ok || key >= len(l) {
-				return false
+				return nil, false
 			}
 
 			current = l[key]
 		}
 	}
 
-	return true
+	return current, true
 }
 
 // formatPath formats path like spec.containers[0].name; a key with a dot

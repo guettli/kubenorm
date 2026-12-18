@@ -78,17 +78,26 @@ func pruneEmptySchemaFields(schema map[string]any) {
 		pruneEmpty(asMap(r), emptyValidationRuleFields)
 	}
 
+	// The values of these maps and lists are JSONSchemaProps, not pointers:
+	// the api-server stores null as the empty schema {}. Removing null
+	// instead (rule null-fields-apiextensions) would leave properties: {},
+	// which the next run drops.
 	for _, key := range []string{"properties", "patternProperties", "definitions"} {
-		for _, sub := range asMap(schema[key]) {
+		m := asMap(schema[key])
+		for name, sub := range m {
+			if sub == nil {
+				m[name] = map[string]any{}
+
+				continue
+			}
+
 			pruneEmptySchemaFields(asMap(sub))
 		}
 	}
 
 	for _, key := range []string{"allOf", "oneOf", "anyOf"} {
 		list, _ := schema[key].([]any)
-		for _, sub := range list {
-			pruneEmptySchemaFields(asMap(sub))
-		}
+		pruneEmptySchemaList(list)
 	}
 
 	// items is a schema or a list of schemas, additionalProperties a schema
@@ -101,13 +110,40 @@ func pruneEmptySchemaFields(schema map[string]any) {
 	case map[string]any:
 		pruneEmptySchemaFields(items)
 	case []any:
-		for _, sub := range items {
-			pruneEmptySchemaFields(asMap(sub))
-		}
+		pruneEmptySchemaList(items)
 	}
 
-	for _, dep := range asMap(schema["dependencies"]) {
-		pruneEmptySchemaFields(asMap(dep))
+	// The values of dependencies are JSONSchemaPropsOrStringArray, which
+	// keeps null. Rule null-fields-apiextensions removes it; here, so that
+	// an emptied dependencies goes too and the next run changes nothing.
+	if deps := asMap(schema["dependencies"]); deps != nil {
+		for name, dep := range deps {
+			if dep == nil {
+				delete(deps, name)
+
+				continue
+			}
+
+			pruneEmptySchemaFields(asMap(dep))
+		}
+
+		if len(deps) == 0 {
+			delete(schema, "dependencies")
+		}
+	}
+}
+
+// pruneEmptySchemaList prunes a list of schemas; null becomes {}, see
+// pruneEmptySchemaFields.
+func pruneEmptySchemaList(list []any) {
+	for i, sub := range list {
+		if sub == nil {
+			list[i] = map[string]any{}
+
+			continue
+		}
+
+		pruneEmptySchemaFields(asMap(sub))
 	}
 }
 

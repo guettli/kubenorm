@@ -79,7 +79,8 @@ of CRDs and APIServices, and API versions that `k8s.io/api` no longer has.
 The common config removes `status`, so it is not checked either.
 
 The field is removed from the output, as in the cluster. An unknown field
-that is empty (`null`, `{}`, `[]`, `""`) is removed without error: it has
+that is empty (`null`, `{}`, `[]`, `""`), or empty after the
+`removeFields` rules (`{a: null}`), is removed without error: it has
 no effect, and Go clients write `creationTimestamp: null` into the pod
 templates of custom resources. A field that `keepFields` keeps or a
 `removeFields` rule removes is no error: use a `removeFields` rule for the

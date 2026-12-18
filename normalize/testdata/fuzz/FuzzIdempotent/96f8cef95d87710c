@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: 00A\n  000000: 00\n0000000000000000000:\nspec:\n  00000000: 0\n  00000000000000000001: 00\n  template:00000000:\n   0000000000000:")

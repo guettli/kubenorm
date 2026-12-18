@@ -277,3 +277,46 @@ func TestFormatPath(t *testing.T) {
 		}
 	}
 }
+
+// An unknown field that the removeFields rules leave empty ({a: null}
+// becomes {}) is removed without warning, like an empty one: kept, the
+// next run would drop the {} (found by FuzzIdempotent).
+func TestUnknownFields_EmptyAfterRules(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var warnings []string
+
+	opts := &Options{Config: cfg, Warn: func(msg string) { warnings = append(warnings, msg) }}
+
+	kept, err := processUnknown(t, opts, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: d, namespace: ns}
+spec:
+  nulls: {a: null}
+  nested: {a: {b: null}}
+  selector: {matchLabels: {app: d}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec := asMap(kept[0].Unstructured().Object["spec"])
+	if _, ok := spec["nulls"]; ok {
+		t.Errorf("spec.nulls = %v, want removed", spec["nulls"])
+	}
+
+	// {a: {}} is not empty: kept, and the next run keeps it too.
+	if got := asMap(spec["nested"]); len(got) != 1 {
+		t.Errorf("spec.nested = %v, want {a: {}}", spec["nested"])
+	}
+
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "unknown field spec.nested") {
+		t.Errorf("warnings = %q, want one for spec.nested", warnings)
+	}
+}
