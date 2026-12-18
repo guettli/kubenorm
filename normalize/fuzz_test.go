@@ -6,6 +6,21 @@ import (
 )
 
 var fuzzSeeds = []string{
+	`apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: json
+  annotations:
+    example.com/a: |
+      {"a": [1, "x y"], "b": "it's a long value with spaces that would be folded by yaml.v2"}
+    example.com/b: "[]\r\n \t"
+    example.com/c: |
+      {
+        "a": 1
+      }
+data:
+  d: '[{"k": "v w"}]'
+`,
 	`apiVersion: apps/v1
 kind: Deployment
 metadata:

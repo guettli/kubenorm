@@ -197,8 +197,9 @@ func identityOf(item *unstructured.Unstructured, isNamespaced bool) objectIdenti
 // canonicalizes quantityFields, removes what the api-server drops (empty
 // fields of built-in kinds and CRDs; in custom resources whose CRD is known
 // via WithCRDs, fields unknown to the schema), applies the removeFields and
-// setMetadata rules, sets SetLabels, SetAnnotations and RenderedBy and
-// prunes empty labels/annotations.
+// setMetadata rules, sets SetLabels, SetAnnotations and RenderedBy, removes
+// the trailing whitespace of JSON annotation values and prunes empty
+// labels/annotations.
 //
 // Unlike Process, it handles a single object and skips everything that needs
 // the other resources or decides about keeping one: no namespace options
@@ -259,6 +260,10 @@ func (o *Options) normalize(obj map[string]any, t *tracer) ([]string, error) {
 	if o.RenderedBy != "" {
 		setMetadataMap(obj, metadata, "annotations", "--rendered-by", map[string]string{RenderedByAnnotation: o.RenderedBy}, t)
 	}
+
+	t.step(obj, "trailing whitespace of JSON annotation values is removed (one line instead of a block scalar)", func() {
+		trimJSONAnnotations(obj)
+	})
 
 	t.step(obj, "empty labels/annotations are removed", func() { pruneEmptyMetadataMaps(obj) })
 

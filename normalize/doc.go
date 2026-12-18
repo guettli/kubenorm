@@ -53,7 +53,10 @@
 //   - crdrules.go, crdprune.go: rules from CRDs (quantities, defaults) and
 //     the pruning of custom resources by their schema.
 //   - secrets.go: redacting Secrets or converting data to stringData.
-//   - marshal.go: YAML output with the key order of kubectl.
+//   - marshal.go: YAML output with the key order of kubectl, JSON strings
+//     on one line.
+//   - jsonannotations.go: annotation values that are JSON, without
+//     trailing whitespace.
 //   - explain.go: the trace behind Explain.
 //   - parallel.go: the worker pool used by ReadPaths and Process.
 package normalize

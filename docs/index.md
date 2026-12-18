@@ -99,6 +99,11 @@ Next: put the commands into a `render.sh` and check in CI that
   `last-applied-configuration`, restart timestamps, leader election, sync bookkeeping, ...)
 - drops noise resources (Pods, Events, Leases, ControllerRevisions, cert-manager
   CertificateRequests, ...)
+- writes strings that are a JSON object or array on one line, never
+  folded. In `metadata.annotations` (not in pod templates) the trailing
+  newline of such JSON is removed (`kubectl apply` writes one to
+  `last-applied-configuration`), so it is `'{"a":1}'` instead of a block
+  scalar `|`. Pretty-printed JSON keeps its block.
 - sorts keys and writes every resource to its own stable path
 
 While it reads the input, `kubenorm norm` can also change it, for the
