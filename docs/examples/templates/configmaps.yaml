@@ -1,0 +1,16 @@
+{% for team in values.teams %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ team.name }}-settings
+  namespace: {{ team.name }}
+data:
+  cluster: {{ env("CLUSTER") }}
+{% if team.debug %}
+  logLevel: debug
+{% else %}
+  logLevel: info
+{% endif %}
+{% include "_owner.tpl" %}
+{% endfor %}

@@ -175,6 +175,103 @@ CLUSTER=prod kubenorm norm --envsubst subst/common >/dev/null
 The output depends on the environment, so render in CI with the same
 variables. Don't put secrets in variables: they end up in `zz_rendered/`.
 
+## Templates (`--template`)
+
+<!-- Jekyll would read the template syntax as Liquid. -->
+{% raw %}
+`--envsubst` only replaces variables. For conditions and loops,
+`--template` renders files and directories with
+[pongo2](https://github.com/flosch/pongo2) (Django template syntax) before
+they are read. `--template-values` gives the template a YAML mapping as
+`values`, `env("NAME")` reads an environment variable.
+`templates/configmaps.yaml`:
+
+<!-- gendocs: file templates/configmaps.yaml -->
+```yaml
+{% for team in values.teams %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ team.name }}-settings
+  namespace: {{ team.name }}
+data:
+  cluster: {{ env("CLUSTER") }}
+{% if team.debug %}
+  logLevel: debug
+{% else %}
+  logLevel: info
+{% endif %}
+{% include "_owner.tpl" %}
+{% endfor %}
+```
+
+`templates/_owner.tpl`, included above:
+
+<!-- gendocs: file templates/_owner.tpl -->
+```text
+  owner: {{ team.owner|lower }}
+```
+
+`values-prod.yaml`:
+
+<!-- gendocs: file values-prod.yaml -->
+```yaml
+teams:
+- name: web
+  owner: Alice
+  debug: true
+- name: shop
+  owner: Bob
+```
+
+<!-- gendocs: session CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml -->
+```text
+$ CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+---
+apiVersion: v1
+data:
+  cluster: prod
+  logLevel: info
+  owner: bob
+kind: ConfigMap
+metadata:
+  name: shop-settings
+  namespace: shop
+---
+apiVersion: v1
+data:
+  cluster: prod
+  logLevel: debug
+  owner: alice
+kind: ConfigMap
+metadata:
+  name: web-settings
+  namespace: web
+```
+
+The rules:
+
+- `env("NAME")` fails if `NAME` is not set, like `--envsubst`. An unknown
+  key of `values` renders as an empty string, as in Django; use
+  `{{ values.x|default:"..." }}` where that is intended.
+- Autoescaping (for HTML) is off: `<` and `&` stay as they are. Values are
+  inserted as they are, not quoted; numbers stay integers, `true` renders as
+  `True` (still a boolean in YAML).
+- `{% include "NAME" %}` and `{% import %}` resolve `NAME` relative to the
+  template. Directories are read recursively (`*.yaml`, `*.yml`), so give
+  included files another extension, like `.tpl`.
+- A later `--template-values` file replaces the top-level keys of an
+  earlier one, so `--template-values common.yaml --template-values prod.yaml`
+  overrides the defaults per cluster. Duplicate keys are an error.
+- kubenorm reports the errors of all templates with file, line and column,
+  and writes nothing. A file must not be read both as an argument, via
+  `--envsubst` and via `--template`. `--template` can't be combined with
+  `--check`.
+
+{% endraw %}
+
 ## Patches (`--patches`)
 
 Some changes can't be made with the values of a chart: a sidecar, a limit

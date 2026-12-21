@@ -368,6 +368,16 @@ writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
 followed by a valid name and }. Values are inserted as they are, not quoted.
 A file must not be read both as an argument and via --envsubst.
 
+--template reads files and directories like the arguments, but renders
+each file as a pongo2 template (Django syntax: {{ ... }}, {% if %},
+{% for %}, {% include %}) first. {{ values.KEY }} is KEY of the YAML
+mappings of --template-values (a top-level key of a later file replaces an
+earlier one), {{ env("NAME") }} the environment variable NAME; env() fails
+if NAME is not set, but an unknown key of values renders as "". Autoescaping
+is off. {% include %} resolves names relative to the template; give included
+files another extension than .yaml/.yml. A file must not be read both as an
+argument and via --template.
+
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
 patch names its target with apiVersion, kind, metadata.name and
@@ -383,6 +393,7 @@ Examples:
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
   CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
+  kubenorm norm plain/ --template tpl/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/`
 
 func buildNormCmd() *cobra.Command {
@@ -395,6 +406,8 @@ func buildNormCmd() *cobra.Command {
 		comment     string
 		verbose     bool
 		envsubst    []string
+		templates   []string
+		tplValues   []string
 		patches     []string
 	)
 
@@ -403,7 +416,7 @@ func buildNormCmd() *cobra.Command {
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(envsubst) > 0 {
+			if len(envsubst) > 0 || len(templates) > 0 {
 				return nil
 			}
 
@@ -418,14 +431,14 @@ func buildNormCmd() *cobra.Command {
 			}
 
 			if check {
-				return runCheckOnly(cmd, &flags, normInputs{args: args, envsubst: envsubst, patches: patches})
+				return runCheckOnly(cmd, &flags, normInputs{args: args, envsubst: envsubst, templates: templates, templateValues: tplValues, patches: patches})
 			}
 
 			if cmd.Flags().Changed("remove-out-dir") {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, normInputs{args: args, envsubst: envsubst, patches: patches}, outDir, mode, comment, verbose)
+			return runNorm(cmd, &flags, normInputs{args: args, envsubst: envsubst, templates: templates, templateValues: tplValues, patches: patches}, outDir, mode, comment, verbose)
 		},
 	}
 
@@ -439,6 +452,8 @@ func buildNormCmd() *cobra.Command {
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
 	cmd.Flags().StringArrayVar(&envsubst, "envsubst", nil, "Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)")
+	cmd.Flags().StringArrayVar(&templates, "template", nil, "Also read this file or directory, but render it as a pongo2 (Django syntax) template first, with {{ values.KEY }} of --template-values and {{ env(\"NAME\") }} (repeatable)")
+	cmd.Flags().StringArrayVar(&tplValues, "template-values", nil, "YAML file with a mapping, available as \"values\" in --template files; a top-level key of a later file replaces an earlier one (repeatable)")
 	registerPatchesFlag(cmd, &patches)
 
 	return cmd
@@ -448,6 +463,10 @@ func buildNormCmd() *cobra.Command {
 func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
 	if len(in.envsubst) > 0 {
 		return errors.New("--check and --envsubst are mutually exclusive")
+	}
+
+	if len(in.templates) > 0 || len(in.templateValues) > 0 {
+		return errors.New("--check and --template are mutually exclusive")
 	}
 
 	if len(in.patches) > 0 {
@@ -463,9 +482,11 @@ func registerPatchesFlag(cmd *cobra.Command, patches *[]string) {
 
 // normInputs are the paths norm reads.
 type normInputs struct {
-	args     []string // inputs: files, directories, "-"
-	envsubst []string
-	patches  []string
+	args           []string // inputs: files, directories, "-"
+	envsubst       []string
+	templates      []string
+	templateValues []string
+	patches        []string
 }
 
 // withPatches returns opts with the patches of in.patches.
@@ -474,7 +495,7 @@ func withPatches(opts *normalize.Options, in normInputs) (*normalize.Options, er
 		return opts, nil
 	}
 
-	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
+	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst, in.templates), func(p string) bool { return p == normalize.StdinPath })
 
 	patches, err := normalize.ReadPatches(in.patches, other, os.LookupEnv)
 	if err != nil {
@@ -518,21 +539,51 @@ func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 	}
 }
 
-// readNormInputs reads the inputs and the --envsubst paths, see
-// normalize.ReadPathsEnvsubst.
-func readNormInputs(cmd *cobra.Command, inputs, envsubst []string) ([]normalize.Resource, error) {
-	if len(envsubst) == 0 {
-		return readInputs(cmd, inputs...)
+// readNormInputs reads the inputs, the --envsubst paths (see
+// normalize.ReadPathsEnvsubst) and the --template paths (see
+// normalize.ReadTemplates). The templates are rendered before stdin is
+// read, so an error comes at once and not after a slow "helm template" in
+// front of kubenorm; their resources come last.
+func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, error) {
+	if len(in.templateValues) > 0 && len(in.templates) == 0 {
+		return nil, errors.New("--template-values needs --template")
 	}
 
-	resources, err := normalize.ReadPathsEnvsubst(inputs, envsubst, os.LookupEnv, cmd.InOrStdin())
+	var templated []normalize.Resource
+
+	if len(in.templates) > 0 {
+		values, err := normalize.ReadTemplateValues(in.templateValues)
+		if err != nil {
+			return nil, err
+		}
+
+		other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
+
+		templated, err = normalize.ReadTemplates(in.templates, other, normalize.TemplateContext{Values: values, LookupEnv: os.LookupEnv})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	resources, err := readArgsEnvsubst(cmd, in)
 	if err != nil {
 		return nil, err
 	}
 
+	resources = append(resources, templated...)
+
 	noteSOPS(cmd, resources)
 
 	return resources, nil
+}
+
+// readArgsEnvsubst reads the inputs and the --envsubst paths.
+func readArgsEnvsubst(cmd *cobra.Command, in normInputs) ([]normalize.Resource, error) {
+	if len(in.envsubst) == 0 {
+		return normalize.ReadPaths(in.args, cmd.InOrStdin())
+	}
+
+	return normalize.ReadPathsEnvsubst(in.args, in.envsubst, os.LookupEnv, cmd.InOrStdin())
 }
 
 func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string, mode outDirMode, comment string, verbose bool) error {
@@ -548,7 +599,7 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string,
 		return err
 	}
 
-	resources, err := readNormInputs(cmd, in.args, in.envsubst)
+	resources, err := readNormInputs(cmd, in)
 	if err != nil {
 		return err
 	}
@@ -1098,6 +1149,11 @@ func referenceDoc(root *cobra.Command) ([]byte, error) {
 	// Front matter for the GitHub Pages theme (docs/_config.yml).
 	b.WriteString("---\ntitle: CLI reference\nnav_order: 7\n---\n\n# CLI reference\n\n")
 	b.WriteString("The output of `kubenorm COMMAND --help`, generated by `go run . gendocs`.\n")
+	// Jekyll reads {{ and {% as Liquid, also inside code blocks, and the
+	// help of --template shows template syntax.
+	b.WriteString("{% raw %}\n")
+
+	start := b.Len()
 
 	var walk func(c *cobra.Command)
 
@@ -1122,10 +1178,11 @@ func referenceDoc(root *cobra.Command) ([]byte, error) {
 	root.InitDefaultCompletionCmd()
 	walk(root)
 
-	// Jekyll would read these as Liquid, also inside code blocks.
-	if bytes.Contains(b.Bytes(), []byte("{{")) || bytes.Contains(b.Bytes(), []byte("{%")) {
-		return nil, errors.New("the help texts contain {{ or {%, which Jekyll reads as Liquid")
+	if bytes.Contains(b.Bytes()[start:], []byte("endraw")) {
+		return nil, errors.New("the help texts contain endraw, which ends the Liquid raw block")
 	}
+
+	b.WriteString("{% endraw %}\n")
 
 	return b.Bytes(), nil
 }
