@@ -20,7 +20,9 @@ hooks = [
   { id = "check-merge-conflict" },
   {
     id = "check-yaml",
-    args = ["--allow-multiple-documents"]
+    args = ["--allow-multiple-documents"],
+    # pongo2 templates (--template), YAML only after rendering.
+    exclude = "^docs/examples/templates/"
   }
 ]
 

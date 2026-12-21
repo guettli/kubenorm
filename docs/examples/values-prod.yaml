@@ -1,0 +1,6 @@
+teams:
+- name: web
+  owner: Alice
+  debug: true
+- name: shop
+  owner: Bob

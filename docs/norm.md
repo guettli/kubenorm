@@ -175,6 +175,125 @@ CLUSTER=prod kubenorm norm --envsubst subst/common >/dev/null
 The output depends on the environment, so render in CI with the same
 variables. Don't put secrets in variables: they end up in `zz_rendered/`.
 
+## Templates (`--template`)
+
+<!-- Jekyll would read the template syntax as Liquid. -->
+{% raw %}
+`--envsubst` only replaces variables. For conditions and loops,
+`--template` renders files and directories with
+[pongo2](https://github.com/flosch/pongo2) (Django template syntax) before
+they are read. `--template-values` gives the template a YAML mapping as
+`values`, `env("NAME")` reads an environment variable.
+`templates/configmaps.yaml`:
+
+<!-- gendocs: file templates/configmaps.yaml -->
+```yaml
+{% for team in values.teams %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ team.name }}-settings
+  namespace: {{ team.name }}
+data:
+  cluster: {{ env("CLUSTER") }}
+{% if team.debug %}
+  logLevel: debug
+{% else %}
+  logLevel: info
+{% endif %}
+{% include "_owner.tpl" %}
+{% endfor %}
+```
+
+`templates/_owner.tpl`, included above:
+
+<!-- gendocs: file templates/_owner.tpl -->
+```text
+  owner: {{ team.owner|lower }}
+```
+
+`values-prod.yaml`:
+
+<!-- gendocs: file values-prod.yaml -->
+```yaml
+teams:
+- name: web
+  owner: Alice
+  debug: true
+- name: shop
+  owner: Bob
+```
+
+<!-- gendocs: session CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml -->
+```text
+$ CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+---
+apiVersion: v1
+data:
+  cluster: prod
+  logLevel: info
+  owner: bob
+kind: ConfigMap
+metadata:
+  name: shop-settings
+  namespace: shop
+---
+apiVersion: v1
+data:
+  cluster: prod
+  logLevel: debug
+  owner: alice
+kind: ConfigMap
+metadata:
+  name: web-settings
+  namespace: web
+```
+
+The rules:
+
+- `env("NAME")` fails if `NAME` is not set, like `--envsubst`.
+- **A typo is not an error**: an unknown variable or key renders as an
+  empty string, as in Django, so `{{ vaules.x }}` and `{{ values.nope }}`
+  both give `""`. pongo2 has no strict mode. Review the rendered output (it
+  is committed, see [RMP](rmp.md)); use `{{ values.x|default:"..." }}`
+  where an empty value is intended.
+- Values render like YAML: `1.0` and `0.1` as written, `true`/`false`,
+  dates as written, lists and mappings as JSON (which is YAML too), for
+  example `args: {{ values.args }}`. Values are inserted as they are, not
+  quoted. Numbers and booleans keep their type in `{% if %}`.
+- Autoescaping (for HTML) is off, in included templates too: `<` and `&`
+  stay as they are.
+- A line with only a tag leaves an empty line. That matters in a block
+  scalar (`key: |`); start the tag with `{%-` there, which removes the
+  whitespace before it, the line break included:
+
+  ```yaml
+  conf: |
+    a=1
+    {%- if values.debug %}
+    debug=true
+    {%- endif %}
+  ```
+
+- `{% include %}`, `{% extends %}` and `{% import %}` resolve names relative
+  to the including file. Only files below the template path (the
+  directory given to `--template`, or the directory of the file) can be
+  read; `{% ssi %}` is not available. Directories are read recursively
+  (`*.yaml`, `*.yml`), so give included files another extension, like
+  `.tpl`.
+- A later `--template-values` file replaces the top-level keys of an
+  earlier one, so `--template-values common.yaml --template-values prod.yaml`
+  overrides the defaults per cluster. A values file has one YAML document
+  with a mapping; duplicate keys are an error.
+- kubenorm reports the errors of all templates with file, line and column,
+  and writes nothing. A file must not be read both as an argument, via
+  `--envsubst`, `--template`, `--template-values` or `--patches`.
+  `--template` can't be combined with `--check`.
+
+{% endraw %}
+
 ## Patches (`--patches`)
 
 Some changes can't be made with the values of a chart: a sidecar, a limit
