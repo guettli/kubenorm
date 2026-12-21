@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,12 +26,12 @@ func TestReadTemplates(t *testing.T) {
 
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "cm.yaml"), templateCM)
-	// Not *.yaml: read only via include.
-	writeTestFile(t, filepath.Join(dir, "_extra.tpl"), "  extra: {{ app.name|upper }}\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "apps: [{name: a, replicas: 2}]\n")
+	// Not *.yaml: read only via include. Not escaped in an include either.
+	writeTestFile(t, filepath.Join(dir, "_extra.tpl"), "  extra: {{ app.name|upper }}\n  esc: \"{{ values.esc }}\"\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "apps: [{name: a, replicas: 2}]\nesc: '<&>'\n")
 	writeTestFile(t, filepath.Join(dir, "values2.yaml"), "apps: [{name: b, replicas: 3}, {name: c, replicas: 1}]\n")
 
-	values, err := ReadTemplateValues([]string{filepath.Join(dir, "values.yaml"), filepath.Join(dir, "values2.yaml")})
+	values, err := ReadTemplateValues([]string{filepath.Join(dir, "values.yaml"), filepath.Join(dir, "values2.yaml")}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +51,142 @@ func TestReadTemplates(t *testing.T) {
 	}
 
 	data, _ := resources[0].Object["data"].(map[string]any)
-	// No autoescaping; numbers of the values render as integers.
-	if data["html"] != "<b>&</b>" || data["replicas"] != "3" || data["extra"] != "B" {
+	if data["html"] != "<b>&</b>" || data["esc"] != "<&>" || data["replicas"] != "3" || data["extra"] != "B" {
 		t.Fatalf("got %v", data)
+	}
+}
+
+// renderString renders one template file with values (YAML) and returns
+// the output.
+func renderString(t *testing.T, files map[string]string, valuesYAML string) (string, error) {
+	t.Helper()
+
+	dir := t.TempDir()
+	for name, content := range files {
+		err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o750)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		writeTestFile(t, filepath.Join(dir, name), content)
+	}
+
+	writeTestFile(t, filepath.Join(dir, "values"), valuesYAML)
+
+	values, err := ReadTemplateValues([]string{filepath.Join(dir, "values")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := filepath.Join(dir, "tpl")
+
+	out, err := renderTemplateFile(filepath.Join(root, "main.yaml"), root, TemplateContext{Values: values})
+	if err != nil {
+		return "", err
+	}
+
+	return string(out), nil
+}
+
+func TestRenderTemplate_Values(t *testing.T) {
+	t.Parallel()
+
+	got, err := renderString(t, map[string]string{
+		"tpl/main.yaml": "{{ values.i }} {{ values.i + 1 }} {{ values.f }} {{ values.g }} {{ values.d }} {{ values.b }} {{ values.l }} {{ values.m }} {{ values.s }}\n" +
+			"{% if values.b %}yes{% endif %} {% if values.f > 0.5 %}big{% endif %} {% for x in values.l %}[{{ x }}]{% endfor %}\n",
+	}, "i: 2\nf: 1.0\ng: 0.1\nd: 2024-01-01\nb: true\nl: [a, 1]\nm: {k: v}\ns: 'x'\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `2 3 1.0 0.1 2024-01-01 true ["a",1] {"k":"v"} x
+yes big [a][1]
+`
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderTemplate_WhitespaceControl(t *testing.T) {
+	t.Parallel()
+
+	got, err := renderString(t, map[string]string{
+		"tpl/main.yaml": "conf: |\n  a=1\n  {%- if true %}\n  b=2\n  {%- endif %}\n  c=3\n",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "conf: |\n  a=1\n  b=2\n  c=3\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRenderTemplate_ExtendsImportNested(t *testing.T) {
+	t.Parallel()
+
+	got, err := renderString(t, map[string]string{
+		"tpl/main.yaml":          "{% extends \"base/base.tpl\" %}{% block body %}b: {% import \"base/macros.tpl\" q %}{{ q(\"x\") }}{% endblock %}",
+		"tpl/base/base.tpl":      "a: 1\n{% block body %}{% endblock %}\n{% include \"inner.tpl\" %}",
+		"tpl/base/inner.tpl":     "c: 3\n",
+		"tpl/base/macros.tpl":    "{% macro q(s) export %}'{{ s }}'{% endmacro %}",
+		"tpl/base/unused.ignore": "",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "a: 1\nb: 'x'\nc: 3\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRenderTemplate_Rejects(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"outside root": {
+			files: map[string]string{"tpl/main.yaml": "{% include \"../secret\" %}", "secret": "x"},
+			want:  []string{"main.yaml:1:", "is outside of the template directory"},
+		},
+		"absolute": {
+			files: map[string]string{"tpl/main.yaml": "{% include \"/etc/hostname\" %}"},
+			want:  []string{"main.yaml:1:", "is outside of the template directory"},
+		},
+		"ssi": {
+			files: map[string]string{"tpl/main.yaml": "{% ssi \"/etc/hostname\" %}"},
+			want:  []string{"main.yaml:1:", "ssi"},
+		},
+		"missing include": {
+			files: map[string]string{"tpl/main.yaml": "a: 1\n{% include \"nope.tpl\" %}"},
+			want:  []string{"tpl/main.yaml:2:", "unable to resolve template"},
+		},
+		"error two includes deep": {
+			files: map[string]string{
+				"tpl/main.yaml":     "{% include \"sub/outer.tpl\" %}",
+				"tpl/sub/outer.tpl": "x\n{% include \"inner.tpl\" %}",
+				"tpl/sub/inner.tpl": "\n\n{{ 1 + }}",
+			},
+			want: []string{"tpl/sub/inner.tpl:3:"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := renderString(t, tc.files, "")
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("missing %q in: %v", w, err)
+				}
+			}
+		})
 	}
 }
 
@@ -93,6 +227,11 @@ func TestReadTemplates_Overlap(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "read both as an input and as a template") {
 		t.Fatalf("got %v", err)
 	}
+
+	_, err = ReadTemplates([]string{StdinPath}, nil, TemplateContext{})
+	if err == nil || !strings.Contains(err.Error(), "stdin") {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestReadTemplateValues(t *testing.T) {
@@ -101,11 +240,26 @@ func TestReadTemplateValues(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "dup.yaml"), "a: 1\na: 2\n")
 	writeTestFile(t, filepath.Join(dir, "list.yaml"), "- a\n")
+	writeTestFile(t, filepath.Join(dir, "multi.yaml"), "a: 1\n---\nb: 2\n")
+	writeTestFile(t, filepath.Join(dir, "empty.yaml"), "")
+	writeTestFile(t, filepath.Join(dir, "null.yaml"), "~\n")
 
-	for _, f := range []string{"dup.yaml", "list.yaml", "missing.yaml"} {
-		_, err := ReadTemplateValues([]string{filepath.Join(dir, f)})
+	for _, f := range []string{"dup.yaml", "list.yaml", "multi.yaml", "missing.yaml"} {
+		_, err := ReadTemplateValues([]string{filepath.Join(dir, f)}, nil)
 		if err == nil {
 			t.Errorf("%s: expected an error", f)
 		}
+	}
+
+	for _, f := range []string{"empty.yaml", "null.yaml"} {
+		v, err := ReadTemplateValues([]string{filepath.Join(dir, f)}, nil)
+		if err != nil || len(v) != 0 {
+			t.Errorf("%s: got %v, %v", f, v, err)
+		}
+	}
+
+	_, err := ReadTemplateValues([]string{filepath.Join(dir, "empty.yaml")}, []string{dir})
+	if err == nil || !strings.Contains(err.Error(), "as template values") {
+		t.Errorf("expected an overlap error, got %v", err)
 	}
 }

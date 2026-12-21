@@ -370,13 +370,14 @@ A file must not be read both as an argument and via --envsubst.
 
 --template reads files and directories like the arguments, but renders
 each file as a pongo2 template (Django syntax: {{ ... }}, {% if %},
-{% for %}, {% include %}) first. {{ values.KEY }} is KEY of the YAML
-mappings of --template-values (a top-level key of a later file replaces an
-earlier one), {{ env("NAME") }} the environment variable NAME; env() fails
-if NAME is not set, but an unknown key of values renders as "". Autoescaping
-is off. {% include %} resolves names relative to the template; give included
-files another extension than .yaml/.yml. A file must not be read both as an
-argument and via --template.
+{% for %}, {% include %}, {% extends %}) first. {{ values.KEY }} is KEY of
+the YAML mappings of --template-values (a top-level key of a later file
+replaces an earlier one), {{ env("NAME") }} the environment variable NAME.
+env() fails if NAME is not set, but an unknown variable or key renders as
+"", as in Django. Autoescaping is off. Includes resolve names relative to
+the including file and must stay below the template path; give included
+files another extension than .yaml/.yml. A file must not be read both as
+an argument and via --template.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -495,7 +496,7 @@ func withPatches(opts *normalize.Options, in normInputs) (*normalize.Options, er
 		return opts, nil
 	}
 
-	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst, in.templates), func(p string) bool { return p == normalize.StdinPath })
+	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst, in.templates, in.templateValues), func(p string) bool { return p == normalize.StdinPath })
 
 	patches, err := normalize.ReadPatches(in.patches, other, os.LookupEnv)
 	if err != nil {
@@ -552,12 +553,12 @@ func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, er
 	var templated []normalize.Resource
 
 	if len(in.templates) > 0 {
-		values, err := normalize.ReadTemplateValues(in.templateValues)
+		other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
+
+		values, err := normalize.ReadTemplateValues(in.templateValues, slices.Concat(other, in.templates))
 		if err != nil {
 			return nil, err
 		}
-
-		other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
 
 		templated, err = normalize.ReadTemplates(in.templates, other, normalize.TemplateContext{Values: values, LookupEnv: os.LookupEnv})
 		if err != nil {

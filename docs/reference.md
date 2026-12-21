@@ -377,13 +377,14 @@ A file must not be read both as an argument and via --envsubst.
 
 --template reads files and directories like the arguments, but renders
 each file as a pongo2 template (Django syntax: {{ ... }}, {% if %},
-{% for %}, {% include %}) first. {{ values.KEY }} is KEY of the YAML
-mappings of --template-values (a top-level key of a later file replaces an
-earlier one), {{ env("NAME") }} the environment variable NAME; env() fails
-if NAME is not set, but an unknown key of values renders as "". Autoescaping
-is off. {% include %} resolves names relative to the template; give included
-files another extension than .yaml/.yml. A file must not be read both as an
-argument and via --template.
+{% for %}, {% include %}, {% extends %}) first. {{ values.KEY }} is KEY of
+the YAML mappings of --template-values (a top-level key of a later file
+replaces an earlier one), {{ env("NAME") }} the environment variable NAME.
+env() fails if NAME is not set, but an unknown variable or key renders as
+"", as in Django. Autoescaping is off. Includes resolve names relative to
+the including file and must stay below the template path; give included
+files another extension than .yaml/.yml. A file must not be read both as
+an argument and via --template.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A

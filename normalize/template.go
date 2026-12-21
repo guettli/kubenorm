@@ -1,29 +1,29 @@
 package normalize
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/flosch/pongo2/v6"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
-// Autoescaping is for HTML. pongo2 switches it on and off only globally
-// (pongo2.SetAutoescape), so every template is wrapped in an autoescape
-// block instead: that leaves other users of pongo2 in the same program
-// alone. The prefix has no newline, so line numbers stay as they are.
-const (
-	templatePrefix = "{% autoescape off %}"
-	templateSuffix = "{% endautoescape %}"
+// templateEnvFunc is the name of env("NAME") in a template.
+const templateEnvFunc = "env"
 
-	// templateEnvFunc is the name of env("NAME") in a template.
-	templateEnvFunc = "env"
-)
+// autoescapeOff switches off the autoescaping of pongo2, which is for HTML.
+// pongo2 has only a global switch, which also applies to included
+// templates; a {% autoescape off %} block around a template would not.
+var autoescapeOff = sync.OnceFunc(func() { pongo2.SetAutoescape(false) })
 
 // TemplateContext is what a template of ReadTemplates can use.
 type TemplateContext struct {
@@ -39,20 +39,49 @@ type TemplateContext struct {
 // ReadTemplates reads the files and directories (recursively, *.yaml and
 // *.yml) of templatePaths, renders each file with pongo2
 // (github.com/flosch/pongo2, Django template syntax) and parses the result.
-// Autoescaping is off. {% include %} and {% import %} resolve names
-// relative to the directory of the template; give included files another
-// extension (for example .tpl), so that a directory input does not read
-// them as manifests.
+//
+// Autoescaping is off: ReadTemplates switches it off globally in pongo2
+// (pongo2.SetAutoescape), which affects other users of pongo2 in the same
+// program. A line with only a tag leaves an empty line, unless the tag
+// starts with "{%-", which removes the whitespace before it, the line break
+// included. {% include %}, {% extends %} and {% import %}
+// resolve names relative to the including file, and only files below the
+// template path (the directory, or the directory of the file) can be read;
+// {% ssi %} is not available. Give included files another extension than
+// .yaml/.yml (for example .tpl), so that a directory is not read as
+// manifests.
 //
 // The errors of all files are returned together. A template file must not
-// be one of the files of otherPaths (the inputs and the --envsubst paths).
+// be one of the files of otherPaths (the inputs, the --envsubst paths, ...).
 func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]Resource, error) {
-	files, err := collectFiles(templatePaths)
-	if err != nil {
-		return nil, err
+	autoescapeOff()
+
+	var files, roots []string
+
+	for _, p := range templatePaths {
+		if p == StdinPath {
+			return nil, errors.New("templates can't be read from stdin")
+		}
+
+		found, err := collectFiles([]string{p})
+		if err != nil {
+			return nil, err
+		}
+
+		root := p
+
+		info, err := os.Stat(p)
+		if err == nil && !info.IsDir() {
+			root = filepath.Dir(p)
+		}
+
+		for _, f := range found {
+			files = append(files, f)
+			roots = append(roots, root)
+		}
 	}
 
-	err = checkNoOverlapWith(otherPaths, files, "as a template")
+	err := checkNoOverlapWith(otherPaths, files, "as a template")
 	if err != nil {
 		return nil, err
 	}
@@ -62,8 +91,8 @@ func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]
 		errs      []error
 	)
 
-	for _, f := range files {
-		data, err := renderTemplateFile(f, tctx)
+	for i, f := range files {
+		data, err := renderTemplateFile(f, roots[i], tctx)
 		if err != nil {
 			errs = append(errs, err)
 
@@ -87,22 +116,29 @@ func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]
 	return resources, nil
 }
 
-func renderTemplateFile(file string, tctx TemplateContext) ([]byte, error) {
-	data, err := os.ReadFile(file)
+func renderTemplateFile(file, root string, tctx TemplateContext) ([]byte, error) {
+	absFile, err := filepath.Abs(file)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read file %s: %w", file, err)
+		return nil, fmt.Errorf("failed to resolve %s: %w", file, err)
 	}
 
-	loader, err := pongo2.NewLocalFileSystemLoader(filepath.Dir(file))
+	absRoot, err := filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("template %s: %w", file, err)
+		return nil, fmt.Errorf("failed to resolve %s: %w", root, err)
 	}
 
+	loader := &templateLoader{root: absRoot}
 	set := pongo2.NewSet("kubenorm", loader)
 
-	tpl, err := set.FromBytes(slices.Concat([]byte(templatePrefix), data, []byte(templateSuffix)))
+	// ssi includes any file, without the root check of the loader.
+	err = set.BanTag("ssi")
 	if err != nil {
-		return nil, templateError(file, err)
+		return nil, fmt.Errorf("failed to set up templates: %w", err)
+	}
+
+	tpl, err := set.FromFile(absFile)
+	if err != nil {
+		return nil, templateError(file, absFile, loader, err)
 	}
 
 	values := tctx.Values
@@ -115,32 +151,68 @@ func renderTemplateFile(file string, tctx TemplateContext) ([]byte, error) {
 		templateEnvFunc: envFunc(tctx.LookupEnv),
 	})
 	if err != nil {
-		return nil, templateError(file, err)
+		return nil, templateError(file, absFile, loader, err)
 	}
 
 	return out, nil
 }
 
+// templateLoader reads templates relative to the including template, but
+// only below root.
+type templateLoader struct {
+	root string
+
+	// rejected is the last path outside of root, for the error message:
+	// pongo2 replaces the error of Get with "unable to resolve template".
+	rejected string
+}
+
+func (l *templateLoader) Abs(base, name string) string {
+	if filepath.IsAbs(name) {
+		return filepath.Clean(name)
+	}
+
+	if base == "" {
+		return filepath.Join(l.root, name)
+	}
+
+	return filepath.Join(filepath.Dir(base), name)
+}
+
+func (l *templateLoader) Get(path string) (io.Reader, error) {
+	rel, err := filepath.Rel(l.root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		l.rejected = path
+
+		return nil, fmt.Errorf("%s is outside of %s", path, l.root)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read template: %w", err)
+	}
+
+	return bytes.NewReader(data), nil
+}
+
 // envFunc is env("NAME") in a template.
 func envFunc(lookup func(string) (string, bool)) func(string) (string, error) {
 	return func(name string) (string, error) {
-		if lookup == nil {
-			return "", fmt.Errorf("environment variable %s is not set", name)
+		if lookup != nil {
+			v, ok := lookup(name)
+			if ok {
+				return v, nil
+			}
 		}
 
-		v, ok := lookup(name)
-		if !ok {
-			return "", fmt.Errorf("environment variable %s is not set", name)
-		}
-
-		return v, nil
+		return "", fmt.Errorf("environment variable %s is not set", name)
 	}
 }
 
-// templateError is "FILE:LINE:COL: MESSAGE" for a pongo2 error.
-func templateError(errFile string, err error) error {
-	file := errFile
-
+// templateError is "FILE:LINE:COL: MESSAGE" for a pongo2 error. file is
+// the template as given, absFile its absolute path: pongo2 names files by
+// their absolute path.
+func templateError(file, absFile string, loader *templateLoader, err error) error {
 	var perr *pongo2.Error
 	if !errors.As(err, &perr) {
 		return fmt.Errorf("%s: %w", file, err)
@@ -151,49 +223,247 @@ func templateError(errFile string, err error) error {
 		msg = perr.OrigError.Error()
 	}
 
-	// An error in an included template names that file.
-	included := perr.Filename != "" && !strings.HasPrefix(perr.Filename, "<")
-	if included {
+	if loader.rejected != "" && strings.Contains(msg, "unable to resolve template") {
+		msg = fmt.Sprintf("%s: %s is outside of the template directory %s", msg, loader.rejected, loader.root)
+	}
+
+	// An error in an included template names that file. An include that
+	// can't be resolved names the missing file, but the position is the
+	// one of the include tag, in a file the error does not name.
+	unresolved := strings.Contains(msg, "unable to resolve template")
+	if perr.Filename != "" && perr.Filename != absFile && !strings.HasPrefix(perr.Filename, "<") && !unresolved {
 		file = perr.Filename
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(filepath.Dir(errFile), file)
-		}
 	}
 
 	if perr.Line > 0 {
-		col := perr.Column
-		if perr.Line == 1 && !included {
-			// The autoescape prefix is on line 1.
-			col -= len(templatePrefix)
-		}
-
-		return fmt.Errorf("%s:%d:%d: %s", file, perr.Line, max(col, 1), msg)
+		return fmt.Errorf("%s:%d:%d: %s", file, perr.Line, perr.Column, msg)
 	}
 
 	return fmt.Errorf("%s: %s", file, msg)
 }
 
-// ReadTemplateValues reads YAML files with a mapping each and merges them:
-// a top-level key of a later file replaces the one of an earlier file.
-// Duplicate keys in a file are an error.
-func ReadTemplateValues(files []string) (map[string]any, error) {
+// ReadTemplateValues reads YAML files with one mapping each and merges
+// them: a top-level key of a later file replaces the one of an earlier
+// file. Duplicate keys, more than one document and a file that is one of
+// the files of otherPaths are errors.
+//
+// Values render like YAML, not like Go: a float as 1.0 or 0.1 (not
+// 1.000000), a timestamp as written, a boolean as true or false, a list or a
+// mapping as JSON (which is YAML too). Numbers and booleans keep their type
+// for comparisons and arithmetic.
+func ReadTemplateValues(files, otherPaths []string) (map[string]any, error) {
+	err := checkNoOverlapWith(otherPaths, files, "as template values")
+	if err != nil {
+		return nil, err
+	}
+
 	values := map[string]any{}
 
 	for _, f := range files {
-		data, err := os.ReadFile(f)
+		m, err := readTemplateValuesFile(f)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read template values %s: %w", f, err)
-		}
-
-		var m map[string]any
-
-		err = yamlv3.Unmarshal(data, &m)
-		if err != nil {
-			return nil, fmt.Errorf("template values %s: %s", f, strings.TrimPrefix(err.Error(), "yaml: "))
+			return nil, err
 		}
 
 		maps.Copy(values, m)
 	}
 
 	return values, nil
+}
+
+func readTemplateValuesFile(file string) (map[string]any, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read template values %s: %w", file, err)
+	}
+
+	dec := yamlv3.NewDecoder(bytes.NewReader(data))
+
+	var doc yamlv3.Node
+
+	err = dec.Decode(&doc)
+	if errors.Is(err, io.EOF) {
+		return map[string]any{}, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("template values %s: %s", file, strings.TrimPrefix(err.Error(), "yaml: "))
+	}
+
+	var extra yamlv3.Node
+
+	err = dec.Decode(&extra)
+	if !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("template values %s: only one YAML document is allowed", file)
+	}
+
+	root := &doc
+	if len(doc.Content) > 0 {
+		root = deref(doc.Content[0])
+	}
+
+	if root.Kind == yamlv3.DocumentNode || isNull(root) {
+		return map[string]any{}, nil
+	}
+
+	if root.Kind != yamlv3.MappingNode {
+		return nil, fmt.Errorf("template values %s: line %d: a mapping is needed", file, root.Line)
+	}
+
+	m, err := templateMapping(root)
+	if err != nil {
+		return nil, fmt.Errorf("template values %s: %w", file, err)
+	}
+
+	return m, nil
+}
+
+// deref follows aliases.
+func deref(n *yamlv3.Node) *yamlv3.Node {
+	for n.Kind == yamlv3.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+
+	return n
+}
+
+func isNull(n *yamlv3.Node) bool {
+	return n.Kind == yamlv3.ScalarNode && n.ShortTag() == "!!null"
+}
+
+// Types of template values, which render like YAML and not like Go.
+type (
+	templateFloat float64
+	templateBool  bool
+	templateList  []any
+	templateMap   map[string]any
+)
+
+// String is the shortest representation, with ".0" for a whole number.
+func (f templateFloat) String() string {
+	s := strconv.FormatFloat(float64(f), 'g', -1, 64)
+	if !strings.ContainsAny(s, ".eIN") {
+		s += ".0"
+	}
+
+	return s
+}
+
+func (b templateBool) String() string { return strconv.FormatBool(bool(b)) }
+
+func (l templateList) String() string { return jsonString(l) }
+
+func (m templateMap) String() string { return jsonString(m) }
+
+func jsonString(v any) string {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprintf("<%v>", err)
+	}
+
+	return string(data)
+}
+
+// templateValue converts a YAML node, which is not null, to a template
+// value.
+func templateValue(n *yamlv3.Node) (any, error) {
+	n = deref(n)
+
+	switch n.Kind {
+	case yamlv3.MappingNode:
+		return templateMapping(n)
+	case yamlv3.SequenceNode:
+		l := make(templateList, 0, len(n.Content))
+
+		for _, c := range n.Content {
+			if isNull(deref(c)) {
+				l = append(l, nil)
+
+				continue
+			}
+
+			val, err := templateValue(c)
+			if err != nil {
+				return nil, err
+			}
+
+			l = append(l, val)
+		}
+
+		return l, nil
+	case yamlv3.ScalarNode:
+		return templateScalar(n)
+	case yamlv3.DocumentNode, yamlv3.AliasNode:
+		return nil, fmt.Errorf("line %d: unsupported YAML node", n.Line)
+	default:
+		return nil, fmt.Errorf("line %d: unsupported YAML node", n.Line)
+	}
+}
+
+func templateMapping(n *yamlv3.Node) (templateMap, error) {
+	m := make(templateMap, len(n.Content)/2)
+
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if k.Kind != yamlv3.ScalarNode {
+			return nil, fmt.Errorf("line %d: a key must be a scalar", k.Line)
+		}
+
+		if k.ShortTag() == "!!merge" {
+			return nil, fmt.Errorf("line %d: merge keys (<<) are not supported", k.Line)
+		}
+
+		if _, dup := m[k.Value]; dup {
+			return nil, fmt.Errorf("line %d: duplicate key %q", k.Line, k.Value)
+		}
+
+		if isNull(deref(v)) {
+			m[k.Value] = nil
+
+			continue
+		}
+
+		val, err := templateValue(v)
+		if err != nil {
+			return nil, err
+		}
+
+		m[k.Value] = val
+	}
+
+	return m, nil
+}
+
+func templateScalar(n *yamlv3.Node) (any, error) {
+	var (
+		v   any
+		err error
+	)
+
+	switch n.ShortTag() {
+	case "!!bool":
+		var b bool
+
+		err = n.Decode(&b)
+		v = templateBool(b)
+	case "!!int":
+		var i int
+
+		err = n.Decode(&i)
+		v = i
+	case "!!float":
+		var f float64
+
+		err = n.Decode(&f)
+		v = templateFloat(f)
+	default:
+		// Strings, and timestamps as written.
+		v = n.Value
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("line %d: %w", n.Line, err)
+	}
+
+	return v, nil
 }
