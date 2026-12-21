@@ -377,8 +377,9 @@ directory is an error. {{ values.KEY }} is KEY of the YAML mappings of
 one), {{ env("NAME") }} the environment variable NAME. env() fails if NAME
 is not set, but an unknown variable or key renders as "", as in Django.
 Autoescaping is off. Includes resolve names relative to the including file
-and must stay below the template path; any name works for them, for
-example _labels.j2. A file must not be read both as an argument and via
+and must stay below the template path; name them for example _labels.j2
+(not *.yaml, and *.yaml.j2 would be rendered on its own too). A template
+given as an argument or found in an input directory is an error: use
 --template.
 
 --patches applies the patches of a file or directory (recursive, sorted by
@@ -498,7 +499,7 @@ func withPatches(opts *normalize.Options, in normInputs) (*normalize.Options, er
 		return opts, nil
 	}
 
-	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst, in.templates, in.templateValues), func(p string) bool { return p == normalize.StdinPath })
+	other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst, in.templateValues), func(p string) bool { return p == normalize.StdinPath })
 
 	patches, err := normalize.ReadPatches(in.patches, other, os.LookupEnv)
 	if err != nil {
@@ -557,12 +558,12 @@ func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, er
 	if len(in.templates) > 0 {
 		other := slices.DeleteFunc(slices.Concat(in.args, in.envsubst), func(p string) bool { return p == normalize.StdinPath })
 
-		values, err := normalize.ReadTemplateValues(in.templateValues, slices.Concat(other, in.templates))
+		values, err := normalize.ReadTemplateValues(in.templateValues, other)
 		if err != nil {
 			return nil, err
 		}
 
-		templated, err = normalize.ReadTemplates(in.templates, other, normalize.TemplateContext{Values: values, LookupEnv: os.LookupEnv})
+		templated, err = normalize.ReadTemplates(in.templates, slices.Concat(other, in.templateValues, in.patches), normalize.TemplateContext{Values: values, LookupEnv: os.LookupEnv})
 		if err != nil {
 			return nil, err
 		}

@@ -223,12 +223,21 @@ func TestReadTemplates_Overlap(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "cm.yaml.j2"), "a: 1\n")
 
-	_, err := ReadTemplates([]string{dir}, []string{filepath.Join(dir, "cm.yaml.j2")}, TemplateContext{})
-	if err == nil || !strings.Contains(err.Error(), "read both as an input and as a template") {
-		t.Fatalf("got %v", err)
+	// A template as an input, given directly or in a directory: forgetting
+	// --template must not drop its resources silently.
+	for _, input := range []string{filepath.Join(dir, "cm.yaml.j2"), dir} {
+		_, err := ReadTemplates([]string{dir}, []string{input}, TemplateContext{})
+		if err == nil || !strings.Contains(err.Error(), "cm.yaml.j2 is a template, read it with --template") {
+			t.Fatalf("%s: got %v", input, err)
+		}
+
+		_, err = ReadPaths([]string{input}, nil)
+		if err == nil || !strings.Contains(err.Error(), "is a template") {
+			t.Fatalf("%s: got %v", input, err)
+		}
 	}
 
-	_, err = ReadTemplates([]string{StdinPath}, nil, TemplateContext{})
+	_, err := ReadTemplates([]string{StdinPath}, nil, TemplateContext{})
 	if err == nil || !strings.Contains(err.Error(), "stdin") {
 		t.Fatalf("got %v", err)
 	}
@@ -294,5 +303,48 @@ func TestReadTemplateValues(t *testing.T) {
 	_, err := ReadTemplateValues([]string{filepath.Join(dir, "empty.yaml")}, []string{dir})
 	if err == nil || !strings.Contains(err.Error(), "as template values") {
 		t.Errorf("expected an overlap error, got %v", err)
+	}
+}
+
+func TestReadTemplates_Layout(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	err := os.MkdirAll(filepath.Join(dir, "sub"), 0o750)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: NAME, namespace: ns}\n"
+	writeTestFile(t, filepath.Join(dir, "sub", "inc.yaml.j2"), strings.Replace(cm, "NAME", "inc", 1)+"{% include \"../_p.j2\" %}")
+	writeTestFile(t, filepath.Join(dir, "_p.j2"), "data: {a: b}\n")
+	writeTestFile(t, filepath.Join(dir, "UPPER.YAML.J2"), strings.Replace(cm, "NAME", "upper", 1))
+	// Read in another way: allowed next to the templates.
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "a: 1\n")
+
+	other := []string{filepath.Join(dir, "values.yaml")}
+
+	// The wider root counts, in both orders.
+	for _, paths := range [][]string{
+		{filepath.Join(dir, "sub", "inc.yaml.j2"), dir},
+		{dir, filepath.Join(dir, "sub", "inc.yaml.j2")},
+	} {
+		resources, err := ReadTemplates(paths, other, TemplateContext{})
+		if err != nil || len(resources) != 2 {
+			t.Fatalf("%v: got %d resources, %v", paths, len(resources), err)
+		}
+	}
+
+	_, err = ReadTemplates([]string{dir}, nil, TemplateContext{})
+	if err == nil || !strings.Contains(err.Error(), "values.yaml: not a template") {
+		t.Fatalf("got %v", err)
+	}
+
+	empty := t.TempDir()
+
+	_, err = ReadTemplates([]string{empty}, nil, TemplateContext{})
+	if err == nil || !strings.Contains(err.Error(), "contains no templates") {
+		t.Fatalf("got %v", err)
 	}
 }

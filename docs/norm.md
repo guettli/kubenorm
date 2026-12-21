@@ -283,19 +283,26 @@ The rules:
   to the including file. Only files below the template path (the
   directory given to `--template`, or the directory of the file) can be
   read; `{% ssi %}` is not available.
-- Directories are read recursively. Only `*.yaml.j2` and `*.yml.j2` are
-  rendered as manifests; included files can have any other name, like
-  `_owner.j2`. A plain `*.yaml` or `*.yml` file in a template directory is
-  an error, since it would be dropped silently. A file given directly to
-  `--template` must have one of the suffixes too.
+- Directories are read recursively. Only `*.yaml.j2` and `*.yml.j2`
+  (any case) are rendered as manifests. Name included files for example
+  `_owner.j2`: a `*.yaml.j2` would be rendered on its own too.
+- Strict, so nothing is dropped silently:
+  - A plain `*.yaml` or `*.yml` file in a template directory is an error,
+    unless it is read in another way, like a `--template-values` or
+    `--patches` file next to the templates.
+  - A template directory without templates is an error, and so is a file
+    given to `--template` without one of the suffixes.
+  - A template given as an argument or found in an input directory (or an
+    `--envsubst` directory) is an error, so a forgotten `--template` can't
+    empty the output.
 - A later `--template-values` file replaces the top-level keys of an
   earlier one, so `--template-values common.yaml --template-values prod.yaml`
   overrides the defaults per cluster. A values file has one YAML document
   with a mapping; duplicate keys are an error.
 - kubenorm reports the errors of all templates with file, line and column,
   and writes nothing. A file must not be read both as an argument, via
-  `--envsubst`, `--template`, `--template-values` or `--patches`.
-  `--template` can't be combined with `--check`.
+  `--envsubst`, `--template-values` or `--patches`. `--template` can't be
+  combined with `--check`.
 
 {% endraw %}
 

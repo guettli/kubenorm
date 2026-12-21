@@ -384,8 +384,9 @@ directory is an error. {{ values.KEY }} is KEY of the YAML mappings of
 one), {{ env("NAME") }} the environment variable NAME. env() fails if NAME
 is not set, but an unknown variable or key renders as "", as in Django.
 Autoescaping is off. Includes resolve names relative to the including file
-and must stay below the template path; any name works for them, for
-example _labels.j2. A file must not be read both as an argument and via
+and must stay below the template path; name them for example _labels.j2
+(not *.yaml, and *.yaml.j2 would be rendered on its own too). A template
+given as an argument or found in an input directory is an error: use
 --template.
 
 --patches applies the patches of a file or directory (recursive, sorted by
