@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,48 +38,54 @@ type TemplateContext struct {
 	LookupEnv func(string) (string, bool)
 }
 
-// ReadTemplates reads the files and directories (recursively, *.yaml and
-// *.yml) of templatePaths, renders each file with pongo2
-// (github.com/flosch/pongo2, Django template syntax) and parses the result.
+// TemplateSuffixes are the file name suffixes of templates: a directory
+// of ReadTemplates is searched for them.
+var TemplateSuffixes = []string{".yaml.j2", ".yml.j2"}
+
+// ReadTemplates reads the template files (*.yaml.j2, *.yml.j2) and
+// directories (recursively) of templatePaths, renders each file with
+// pongo2 (github.com/flosch/pongo2, Django template syntax, close to
+// Jinja) and parses the result. A file of templatePaths without one of
+// TemplateSuffixes is an error, and so is a *.yaml or *.yml file in a
+// directory: it is not a template, and would be dropped silently.
 //
 // Autoescaping is off: ReadTemplates switches it off globally in pongo2
 // (pongo2.SetAutoescape), which affects other users of pongo2 in the same
 // program. A line with only a tag leaves an empty line, unless the tag
 // starts with "{%-", which removes the whitespace before it, the line break
-// included. {% include %}, {% extends %} and {% import %}
-// resolve names relative to the including file, and only files below the
-// template path (the directory, or the directory of the file) can be read;
-// {% ssi %} is not available. Give included files another extension than
-// .yaml/.yml (for example .tpl), so that a directory is not read as
-// manifests.
+// included. {% include %}, {% extends %} and {% import %} resolve names
+// relative to the including file, and only files below the template path
+// (the directory, or the directory of the file) can be read; {% ssi %} is
+// not available. Included files can have any name: only the files with
+// one of TemplateSuffixes are rendered as manifests, so name partials for
+// example _labels.j2.
 //
 // The errors of all files are returned together. A template file must not
 // be one of the files of otherPaths (the inputs, the --envsubst paths, ...).
 func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]Resource, error) {
 	autoescapeOff()
 
-	var files, roots []string
+	var (
+		files, roots []string
+		seen         = map[string]bool{}
+	)
 
 	for _, p := range templatePaths {
 		if p == StdinPath {
 			return nil, errors.New("templates can't be read from stdin")
 		}
 
-		found, err := collectFiles([]string{p})
+		found, root, err := collectTemplateFiles(p)
 		if err != nil {
 			return nil, err
 		}
 
-		root := p
-
-		info, err := os.Stat(p)
-		if err == nil && !info.IsDir() {
-			root = filepath.Dir(p)
-		}
-
 		for _, f := range found {
-			files = append(files, f)
-			roots = append(roots, root)
+			if !seen[filepath.Clean(f)] {
+				seen[filepath.Clean(f)] = true
+				files = append(files, f)
+				roots = append(roots, root)
+			}
 		}
 	}
 
@@ -114,6 +122,67 @@ func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]
 	}
 
 	return resources, nil
+}
+
+// collectTemplateFiles returns the templates of path, a file or a
+// directory, sorted, and the directory templates may include from.
+func collectTemplateFiles(path string) ([]string, string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to inspect %q: %w", path, err)
+	}
+
+	if !info.IsDir() {
+		if !isTemplateFile(path) {
+			return nil, "", fmt.Errorf("template %s: the name must end with %s", path, strings.Join(TemplateSuffixes, " or "))
+		}
+
+		return []string{path}, filepath.Dir(path), nil
+	}
+
+	var (
+		files []string
+		plain []string
+	)
+
+	err = filepath.WalkDir(path, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+
+		switch {
+		case d.IsDir():
+		case isTemplateFile(p):
+			files = append(files, p)
+		case isYAMLFile(p):
+			plain = append(plain, p)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to walk directory %s: %w", path, err)
+	}
+
+	if len(plain) > 0 {
+		sort.Strings(plain)
+
+		return nil, "", fmt.Errorf("template directory %s contains %s: not a template (%s), rename it or move it out of the directory", path, strings.Join(plain, ", "), strings.Join(TemplateSuffixes, ", "))
+	}
+
+	sort.Strings(files)
+
+	return files, path, nil
+}
+
+func isTemplateFile(path string) bool {
+	for _, suffix := range TemplateSuffixes {
+		if strings.HasSuffix(path, suffix) && len(filepath.Base(path)) > len(suffix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func renderTemplateFile(file, root string, tctx TemplateContext) ([]byte, error) {

@@ -1225,13 +1225,13 @@ func TestNorm_Envsubst(t *testing.T) {
 func TestNorm_Template(t *testing.T) {
 	dir := t.TempDir()
 	tpl := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: cm, namespace: ns}\ndata:\n{% for k in values.keys %}  {{ k }}: {{ env(\"KUBENORM_CLI_TPL\") }}\n{% endfor %}"
-	writeFile(t, filepath.Join(dir, "tpl", "cm.yaml"), tpl)
+	writeFile(t, filepath.Join(dir, "tpl", "cm.yaml.j2"), tpl)
 	writeFile(t, filepath.Join(dir, "values.yaml"), "keys: [a, b]\n")
 	out := filepath.Join(dir, "out")
 
 	// Unset: an error naming file and line, and nothing is written.
 	code, _, errOut := runCLI(t, "", "norm", "--template", filepath.Join(dir, "tpl"), "--template-values", filepath.Join(dir, "values.yaml"), "-o", out)
-	if code != 2 || !strings.Contains(errOut, "cm.yaml:5:") || !strings.Contains(errOut, "KUBENORM_CLI_TPL is not set") {
+	if code != 2 || !strings.Contains(errOut, "cm.yaml.j2:5:") || !strings.Contains(errOut, "KUBENORM_CLI_TPL is not set") {
 		t.Fatalf("expected unset error, got %d: %s", code, errOut)
 	}
 
