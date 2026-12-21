@@ -396,6 +396,10 @@ func collectFiles(inputPaths []string) ([]string, error) {
 
 		found := []string{inputPath}
 
+		if !info.IsDir() && isTemplateFile(inputPath) {
+			return nil, templateInputError(inputPath)
+		}
+
 		if info.IsDir() {
 			found, err = findYAMLFiles(inputPath)
 			if err != nil {
@@ -430,6 +434,12 @@ func findYAMLFiles(dirPath string) ([]string, error) {
 	err = filepath.WalkDir(dirPath, func(currentPath string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
+		}
+
+		if !d.IsDir() && isTemplateFile(currentPath) {
+			// Skipping it would drop its resources silently, for example
+			// if --template was forgotten.
+			return templateInputError(currentPath)
 		}
 
 		if !d.IsDir() && isYAMLFile(currentPath) {

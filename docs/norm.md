@@ -180,14 +180,16 @@ variables. Don't put secrets in variables: they end up in `zz_rendered/`.
 <!-- Jekyll would read the template syntax as Liquid. -->
 {% raw %}
 `--envsubst` only replaces variables. For conditions and loops,
-`--template` renders files and directories with
-[pongo2](https://github.com/flosch/pongo2) (Django template syntax) before
-they are read. `--template-values` gives the template a YAML mapping as
+`--template` renders template files (`*.yaml.j2`, `*.yml.j2`) and
+directories with [pongo2](https://github.com/flosch/pongo2) (Django
+template syntax, close to Jinja) before they are read. The `.j2` suffix
+keeps YAML linters and editors from reading a template as YAML, and gives
+Jinja syntax highlighting. `--template-values` gives the template a YAML mapping as
 `values`, `env("NAME")` reads an environment variable.
-`templates/configmaps.yaml`:
+`templates/configmaps.yaml.j2`:
 
-<!-- gendocs: file templates/configmaps.yaml -->
-```yaml
+<!-- gendocs: file templates/configmaps.yaml.j2 -->
+```jinja
 {% for team in values.teams %}
 ---
 apiVersion: v1
@@ -202,14 +204,14 @@ data:
 {% else %}
   logLevel: info
 {% endif %}
-{% include "_owner.tpl" %}
+{% include "_owner.j2" %}
 {% endfor %}
 ```
 
-`templates/_owner.tpl`, included above:
+`templates/_owner.j2`, included above:
 
-<!-- gendocs: file templates/_owner.tpl -->
-```text
+<!-- gendocs: file templates/_owner.j2 -->
+```jinja
   owner: {{ team.owner|lower }}
 ```
 
@@ -280,17 +282,27 @@ The rules:
 - `{% include %}`, `{% extends %}` and `{% import %}` resolve names relative
   to the including file. Only files below the template path (the
   directory given to `--template`, or the directory of the file) can be
-  read; `{% ssi %}` is not available. Directories are read recursively
-  (`*.yaml`, `*.yml`), so give included files another extension, like
-  `.tpl`.
+  read; `{% ssi %}` is not available.
+- Directories are read recursively. Only `*.yaml.j2` and `*.yml.j2`
+  (any case) are rendered as manifests. Name included files for example
+  `_owner.j2`: a `*.yaml.j2` would be rendered on its own too.
+- Strict, so nothing is dropped silently:
+  - A plain `*.yaml` or `*.yml` file in a template directory is an error,
+    unless it is read in another way, like a `--template-values` or
+    `--patches` file next to the templates.
+  - A template directory without templates is an error, and so is a file
+    given to `--template` without one of the suffixes.
+  - A template given as an argument or found in an input directory (or an
+    `--envsubst` directory) is an error, so a forgotten `--template` can't
+    empty the output.
 - A later `--template-values` file replaces the top-level keys of an
   earlier one, so `--template-values common.yaml --template-values prod.yaml`
   overrides the defaults per cluster. A values file has one YAML document
   with a mapping; duplicate keys are an error.
 - kubenorm reports the errors of all templates with file, line and column,
   and writes nothing. A file must not be read both as an argument, via
-  `--envsubst`, `--template`, `--template-values` or `--patches`.
-  `--template` can't be combined with `--check`.
+  `--envsubst`, `--template-values` or `--patches`. `--template` can't be
+  combined with `--check`.
 
 {% endraw %}
 

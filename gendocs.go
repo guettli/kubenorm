@@ -214,6 +214,10 @@ func languageOf(file string) string {
 	switch filepath.Ext(file) {
 	case ".yaml", ".yml":
 		return "yaml"
+	case ".j2":
+		// Templates of --template (Rouge, the highlighter of Jekyll,
+		// knows Jinja).
+		return "jinja"
 	default:
 		return "text"
 	}

@@ -375,16 +375,19 @@ writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
 followed by a valid name and }. Values are inserted as they are, not quoted.
 A file must not be read both as an argument and via --envsubst.
 
---template reads files and directories like the arguments, but renders
-each file as a pongo2 template (Django syntax: {{ ... }}, {% if %},
-{% for %}, {% include %}, {% extends %}) first. {{ values.KEY }} is KEY of
-the YAML mappings of --template-values (a top-level key of a later file
-replaces an earlier one), {{ env("NAME") }} the environment variable NAME.
-env() fails if NAME is not set, but an unknown variable or key renders as
-"", as in Django. Autoescaping is off. Includes resolve names relative to
-the including file and must stay below the template path; give included
-files another extension than .yaml/.yml. A file must not be read both as
-an argument and via --template.
+--template reads template files (*.yaml.j2, *.yml.j2) and directories
+(recursive), renders each template with pongo2 (Django syntax, close to
+Jinja: {{ ... }}, {% if %}, {% for %}, {% include %}, {% extends %}) and
+reads the result like the arguments. A *.yaml or *.yml file in a template
+directory is an error. {{ values.KEY }} is KEY of the YAML mappings of
+--template-values (a top-level key of a later file replaces an earlier
+one), {{ env("NAME") }} the environment variable NAME. env() fails if NAME
+is not set, but an unknown variable or key renders as "", as in Django.
+Autoescaping is off. Includes resolve names relative to the including file
+and must stay below the template path; name them for example _labels.j2
+(not *.yaml, and *.yaml.j2 would be rendered on its own too). A template
+given as an argument or found in an input directory is an error: use
+--template.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -401,7 +404,7 @@ Examples:
   kubenorm norm ./k8s/plain --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
   CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
-  kubenorm norm plain/ --template tpl/ --template-values prod.yaml -o zz_rendered/prod
+  kubenorm norm plain/ --template templates/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/
 
 Documentation: https://guettli.github.io/kubenorm/norm.html
@@ -439,7 +442,7 @@ Flags:
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
   -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
-      --template stringArray              Also read this file or directory, but render it as a pongo2 (Django syntax) template first, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
+      --template stringArray              Render the templates (*.yaml.j2, *.yml.j2) of this file or directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
       --template-values stringArray       YAML file with a mapping, available as "values" in --template files; a top-level key of a later file replaces an earlier one (repeatable)
   -v, --verbose                           Print every written file to stderr
 ```

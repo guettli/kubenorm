@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,52 +39,41 @@ type TemplateContext struct {
 	LookupEnv func(string) (string, bool)
 }
 
-// ReadTemplates reads the files and directories (recursively, *.yaml and
-// *.yml) of templatePaths, renders each file with pongo2
-// (github.com/flosch/pongo2, Django template syntax) and parses the result.
+// TemplateSuffixes are the file name suffixes of templates: a directory
+// of ReadTemplates is searched for them.
+var TemplateSuffixes = []string{".yaml.j2", ".yml.j2"}
+
+// ReadTemplates reads the template files (*.yaml.j2, *.yml.j2) and
+// directories (recursively) of templatePaths, renders each file with
+// pongo2 (github.com/flosch/pongo2, Django template syntax, close to
+// Jinja) and parses the result. A file of templatePaths without one of
+// TemplateSuffixes is an error, and so is a *.yaml or *.yml file in a
+// directory: it is not a template, and would be dropped silently.
 //
 // Autoescaping is off: ReadTemplates switches it off globally in pongo2
 // (pongo2.SetAutoescape), which affects other users of pongo2 in the same
 // program. A line with only a tag leaves an empty line, unless the tag
 // starts with "{%-", which removes the whitespace before it, the line break
-// included. {% include %}, {% extends %} and {% import %}
-// resolve names relative to the including file, and only files below the
-// template path (the directory, or the directory of the file) can be read;
-// {% ssi %} is not available. Give included files another extension than
-// .yaml/.yml (for example .tpl), so that a directory is not read as
-// manifests.
+// included. {% include %}, {% extends %} and {% import %} resolve names
+// relative to the including file, and only files below the template path
+// (the directory, or the directory of the file) can be read; {% ssi %} is
+// not available. Included files can have any name: only the files with
+// one of TemplateSuffixes are rendered as manifests, so name partials for
+// example _labels.j2, not *.yaml (an error) or *.yaml.j2 (rendered on its
+// own).
 //
-// The errors of all files are returned together. A template file must not
-// be one of the files of otherPaths (the inputs, the --envsubst paths, ...).
+// otherPaths are the paths read in another way (inputs, --envsubst,
+// --template-values, --patches): a plain YAML file of them may be in a
+// template directory. The errors of all files are returned together.
 func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]Resource, error) {
 	autoescapeOff()
 
-	var files, roots []string
-
-	for _, p := range templatePaths {
-		if p == StdinPath {
-			return nil, errors.New("templates can't be read from stdin")
-		}
-
-		found, err := collectFiles([]string{p})
-		if err != nil {
-			return nil, err
-		}
-
-		root := p
-
-		info, err := os.Stat(p)
-		if err == nil && !info.IsDir() {
-			root = filepath.Dir(p)
-		}
-
-		for _, f := range found {
-			files = append(files, f)
-			roots = append(roots, root)
-		}
+	files, roots, err := collectAllTemplateFiles(templatePaths, otherPaths)
+	if err != nil {
+		return nil, err
 	}
 
-	err := checkNoOverlapWith(otherPaths, files, "as a template")
+	err = checkNoOverlapWith(otherPaths, files, "as a template")
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +106,174 @@ func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]
 	}
 
 	return resources, nil
+}
+
+// collectAllTemplateFiles returns the templates of templatePaths and, for
+// each, the directory it may include from.
+func collectAllTemplateFiles(templatePaths, otherPaths []string) ([]string, []string, error) {
+	readElsewhere, err := absFiles(otherPaths)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var (
+		files []string
+		roots []string
+		index = map[string]int{}
+	)
+
+	for _, p := range templatePaths {
+		if p == StdinPath {
+			return nil, nil, errors.New("templates can't be read from stdin")
+		}
+
+		found, root, err := collectTemplateFiles(p, readElsewhere)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		for _, f := range found {
+			abs, err := filepath.Abs(f)
+			if err != nil {
+				return nil, nil, fmt.Errorf("failed to resolve %s: %w", f, err)
+			}
+
+			i, ok := index[abs]
+			if !ok {
+				index[abs] = len(files)
+				files = append(files, f)
+				roots = append(roots, root)
+
+				continue
+			}
+
+			// Given twice, as a file and in a directory: includes may read
+			// everything below the wider root, independent of the order.
+			if isBelow(roots[i], root) {
+				roots[i] = root
+			}
+		}
+	}
+
+	return files, roots, nil
+}
+
+// collectTemplateFiles returns the templates of path, a file or a
+// directory, sorted, and the directory templates may include from. A plain
+// YAML file in a directory is an error, unless it is in readElsewhere
+// (absolute paths), like a --template-values file next to the templates.
+func collectTemplateFiles(path string, readElsewhere map[string]bool) ([]string, string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to inspect %q: %w", path, err)
+	}
+
+	if !info.IsDir() {
+		if !isTemplateFile(path) {
+			return nil, "", fmt.Errorf("template %s: the name must end with %s", path, strings.Join(TemplateSuffixes, " or "))
+		}
+
+		return []string{path}, filepath.Dir(path), nil
+	}
+
+	var (
+		files []string
+		plain []string
+	)
+
+	err = filepath.WalkDir(path, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+
+		switch {
+		case d.IsDir():
+		case isTemplateFile(p):
+			files = append(files, p)
+		case isYAMLFile(p):
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return fmt.Errorf("failed to resolve %s: %w", p, err)
+			}
+
+			if !readElsewhere[abs] {
+				plain = append(plain, p)
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to walk directory %s: %w", path, err)
+	}
+
+	if len(plain) > 0 {
+		sort.Strings(plain)
+
+		return nil, "", fmt.Errorf("template directory %s contains %s: not a template (%s), rename it or move it out of the directory", path, strings.Join(plain, ", "), strings.Join(TemplateSuffixes, ", "))
+	}
+
+	if len(files) == 0 {
+		return nil, "", fmt.Errorf("template directory %s contains no templates (%s)", path, strings.Join(TemplateSuffixes, ", "))
+	}
+
+	sort.Strings(files)
+
+	return files, path, nil
+}
+
+// isTemplateFile reports whether the name ends with one of
+// TemplateSuffixes, ignoring case like isYAMLFile.
+func isTemplateFile(path string) bool {
+	name := strings.ToLower(filepath.Base(path))
+	for _, suffix := range TemplateSuffixes {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func templateInputError(path string) error {
+	return fmt.Errorf("%s is a template, read it with --template", path)
+}
+
+// isBelow reports whether dir is below (or equal to) root; both are
+// resolved to absolute paths.
+func isBelow(dir, root string) bool {
+	absDir, err1 := filepath.Abs(dir)
+	absRoot, err2 := filepath.Abs(root)
+
+	if err1 != nil || err2 != nil {
+		return false
+	}
+
+	rel, err := filepath.Rel(absRoot, absDir)
+
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// absFiles returns the absolute paths of the files of paths (see
+// collectFiles), without stdin.
+func absFiles(paths []string) (map[string]bool, error) {
+	files, err := collectFiles(slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return p == StdinPath }))
+	if err != nil {
+		return nil, err
+	}
+
+	abs := make(map[string]bool, len(files))
+
+	for _, f := range files {
+		a, err := filepath.Abs(f)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve %s: %w", f, err)
+		}
+
+		abs[a] = true
+	}
+
+	return abs, nil
 }
 
 func renderTemplateFile(file, root string, tctx TemplateContext) ([]byte, error) {
