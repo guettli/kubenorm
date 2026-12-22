@@ -3,10 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/guettli/kubenorm/normalize"
@@ -188,14 +185,9 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string,
 		return err
 	}
 
-	err = prepareOutDir(outDir, mode)
+	err = rendered.WriteDirWith(outDir, normalize.WriteDirOptions{Clean: mode.clean, AllowExisting: mode.allowExisting})
 	if err != nil {
-		return err
-	}
-
-	err = rendered.WriteDir(outDir)
-	if err != nil {
-		return err
+		return outDirError(err)
 	}
 
 	if verbose {
@@ -229,59 +221,15 @@ func validateOutDirFlags(check bool, outDir string, mode outDirMode) error {
 	return nil
 }
 
-func prepareOutDir(outDir string, mode outDirMode) error {
-	if mode.clean {
-		err := checkRemovable(outDir)
-		if err != nil {
-			return err
-		}
-
-		err = os.RemoveAll(outDir)
-		if err != nil {
-			return fmt.Errorf("failed to remove out-dir %s: %w", outDir, err)
-		}
+// outDirError names the flags that change what norm does with an existing
+// --out-dir.
+func outDirError(err error) error {
+	switch {
+	case errors.Is(err, normalize.ErrDirExists):
+		return fmt.Errorf("%w, use --clean-out-dir to replace it or --allow-existing-out-dir to write into it", err)
+	case errors.Is(err, normalize.ErrNotRemovable):
+		return fmt.Errorf("--clean-out-dir %w", err)
+	default:
+		return err
 	}
-
-	info, err := os.Stat(outDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
-	}
-
-	// WriteDir accepts a file that is already there with identical content
-	// and fails on any other.
-	if !mode.allowExisting {
-		return fmt.Errorf("output directory %q already exists, use --clean-out-dir to replace it or --allow-existing-out-dir to write into it", outDir)
-	}
-
-	if !info.IsDir() {
-		return fmt.Errorf("output directory %q is not a directory", outDir)
-	}
-
-	return nil
-}
-
-// checkRemovable makes sure that dir looks like output of kubenorm: only
-// directories and *.yaml files. A typo like "--clean-out-dir -o ~" must not delete a home
-// directory.
-func checkRemovable(dir string) error {
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if d.IsDir() || (d.Type().IsRegular() && filepath.Ext(path) == ".yaml") {
-			return nil
-		}
-
-		return fmt.Errorf("refusing to remove it, %s is not a YAML file written by kubenorm", path)
-	})
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	return fmt.Errorf("--clean-out-dir %s: %w", dir, err)
 }
