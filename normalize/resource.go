@@ -100,6 +100,19 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 		return nil, err
 	}
 
+	return parseDocuments(docs, source)
+}
+
+// listItems returns the items of m if m is a List, like the output of
+// kubectl get -o yaml: its items are the resources.
+func listItems(m map[string]any) ([]any, bool) {
+	items, ok := m["items"].([]any)
+
+	return items, ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List")
+}
+
+// parseDocuments is ParseYAML after splitDocuments.
+func parseDocuments(docs []map[string]any, source string) ([]Resource, error) {
 	resources := make([]Resource, 0, len(docs))
 
 	// docNums: the 1-based number of the document of docs[i] in the
@@ -113,8 +126,7 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 	for i := 0; i < len(docs); i++ {
 		m := docs[i]
 
-		// kubectl get -o yaml returns a List; its items are the resources.
-		if items, ok := m["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List") {
+		if items, ok := listItems(m); ok {
 			for _, item := range items {
 				if obj, ok := item.(map[string]any); ok {
 					setItemTypeFromList(obj, m)
@@ -333,16 +345,30 @@ func splitDocuments(data []byte, source string) ([]map[string]any, error) {
 // "helm template". A file given twice (directly and via its directory) is
 // read once, and so is stdin. The resources from stdin come first.
 func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
-	readStdin := slices.Contains(inputPaths, StdinPath)
-	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
-
 	// Check the paths before reading stdin: a typo should fail at once, not
 	// after a slow "helm template" in front of kubenorm has finished.
-	files, err := collectFiles(paths)
+	files, readStdin, err := collectInputFiles(inputPaths)
 	if err != nil {
 		return nil, err
 	}
 
+	return readFiles(files, readStdin, stdin)
+}
+
+// collectInputFiles is collectFiles for inputs, which may include stdin
+// ("-"): it returns the files and whether stdin is one of the inputs.
+func collectInputFiles(inputPaths []string) ([]string, bool, error) {
+	readStdin := slices.Contains(inputPaths, StdinPath)
+	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
+
+	files, err := collectFiles(paths)
+
+	return files, readStdin, err
+}
+
+// readFiles reads stdin, if readStdin is set, and the files of
+// collectFiles. The resources from stdin come first.
+func readFiles(files []string, readStdin bool, stdin io.Reader) ([]Resource, error) {
 	var resources []Resource
 
 	if readStdin {
@@ -360,7 +386,7 @@ func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
 	// Parsing dominates the runtime, so files are parsed in parallel.
 	perFile := make([][]Resource, len(files))
 
-	err = parallelFor(len(files), func(i int) error {
+	err := parallelFor(len(files), func(i int) error {
 		data, err := os.ReadFile(files[i])
 		if err != nil {
 			return fmt.Errorf("failed to read file %s: %w", files[i], err)
