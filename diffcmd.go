@@ -16,8 +16,10 @@ trees can be compared. Each side must contain a resource only once
 reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,
-kubectl apply, the rendered-by annotation, app.kubernetes.io/managed-by,
-the owners (ownerReferences) and managedFields managers. The ---/+++ headers of a changed resource
+kubectl apply, controllers of cluster platforms and operators that create
+resources, the rendered-by annotation, app.kubernetes.io/managed-by, the
+ownerHints of the config, the owners (ownerReferences) and managedFields
+managers. The ---/+++ headers of a changed resource
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 

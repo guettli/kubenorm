@@ -17,7 +17,7 @@ It removes server-managed and defaulted fields (status, managedFields,
 creationTimestamp, default values, tool labels, ...), drops noise resources
 and writes every resource to a stable path:
 
-  NAMESPACE/[GROUP_]KIND/NAME.yaml   (cluster-scoped: _cluster/...)
+  NAMESPACE/[GROUP_]KIND/NAME.yaml   (without metadata.namespace: _cluster/...)
 
 This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
@@ -223,8 +223,10 @@ trees can be compared. Each side must contain a resource only once
 reported with one "Only in <old|new>: <file>" line (plus "(<path>)" if
 the file holds several resources or is stdin), followed by the tools that
 seem to manage it: helm, argocd, flux, fleet/wrangler, rancher, kapp,
-kubectl apply, the rendered-by annotation, app.kubernetes.io/managed-by,
-the owners (ownerReferences) and managedFields managers. The ---/+++ headers of a changed resource
+kubectl apply, controllers of cluster platforms and operators that create
+resources, the rendered-by annotation, app.kubernetes.io/managed-by, the
+ownerHints of the config, the owners (ownerReferences) and managedFields
+managers. The ---/+++ headers of a changed resource
 name the files it was read from (<file>/<path> for stdin or a file with
 several resources).
 
@@ -389,8 +391,8 @@ stdin from /dev/null to run norm without "-" where stdin has unrelated
 content, for example in a "while read" loop.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
-stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
-written to its own file NAMESPACE/[GROUP_]KIND/NAME.yaml. The directory must
+stream, sorted by the path NAMESPACE/[GROUP_]KIND/NAME.yaml. With --out-dir
+every resource is written to its own file at that path. The directory must
 not exist, unless --clean-out-dir or --allow-existing-out-dir is given.
 
 With --allow-existing-out-dir a file that is already there must have
@@ -417,7 +419,8 @@ A file must not be read both as an argument and via --envsubst-dir.
 (recursive) with pongo2 (Django syntax, close to Jinja: {{ ... }},
 {% if %}, {% for %}, {% include %}, {% extends %}) and reads the result
 like the arguments. A *.yaml or *.yml file in a template directory is an
-error. {{ values.KEY }} is KEY of the YAML mappings of --template-values (a
+error, unless it is read in another way (an argument, --envsubst-dir,
+--template-values or --patches). {{ values.KEY }} is KEY of the YAML mappings of --template-values (a
 top-level key of a later file replaces an earlier one), {{ env("NAME") }}
 the environment variable NAME. env() fails if NAME is not set, but an
 unknown variable or key renders as "", as in Django. Autoescaping is off.

@@ -64,7 +64,7 @@ It removes server-managed and defaulted fields (status, managedFields,
 creationTimestamp, default values, tool labels, ...), drops noise resources
 and writes every resource to a stable path:
 
-  NAMESPACE/[GROUP_]KIND/NAME.yaml   (cluster-scoped: _cluster/...)
+  NAMESPACE/[GROUP_]KIND/NAME.yaml   (without metadata.namespace: _cluster/...)
 
 This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
