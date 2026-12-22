@@ -21,8 +21,60 @@ are for humans and may change in any release. Since v1.69.0 they name the
 rules of the common config by id (`skipResources[pods]`) instead of by
 position (`skipResources[3]`). Scripts should use `diff --output json`.
 
-Breaking changes of the CLI or of the Go package `normalize` need a new
-major version.
+## Compatibility
+
+Removing or changing a command, a flag or an exported identifier of the Go
+packages `normalize` and `podselector` needs a new major version. Until
+then a renamed flag keeps working under its old name and prints a warning
+(see [deprecated flags](#deprecated-flags)), and the API of the packages
+only grows (CI checks this with `gorelease` on the module).
+
+A stricter check is not a breaking change in this sense: a check that
+turns silently wrong output into an error may come with a minor release.
+If kubenorm fails after an update where the previous release passed, the
+input or the call had a problem that the old release let through, for example a typo
+that the api-server would silently drop. Every such release is listed in
+[Stricter checks](#stricter-checks), with the way to get the old behavior
+where there is one.
+
+## Stricter checks
+
+| Release | Change |
+| --- | --- |
+| v1.88.0 | `norm` fails if stdin has content but `-` is not among the inputs (#99), instead of silently ignoring stdin. Pass `-` to read it. Where stdin has unrelated content, redirect it from `/dev/null`, see below. |
+| v1.86.0 | `--template` renders only `*.yaml.j2` and `*.yml.j2` (#97): a plain `*.yaml` or `*.yml` file in a template directory, or a template file without that suffix, is an error. Rename the template to `*.yaml.j2`, or read a plain manifest with `--static-dir`. |
+| v1.82.0 | A field that the type of a resource does not have is an error, in built-in kinds and in custom resources whose CRD is known (#93). Before, the field was silently removed or kept. Fix the typo, remove the field with a `removeFields` rule, or use `--allow-unknown-fields`, which warns and keeps the field. |
+| v1.76.0 | A selector of a pod affinity, pod anti-affinity or topology spread constraint that matches no pod of the input in its namespace is an error (#87). Warn only with `--allow-unmatched-pod-selectors`. |
+| v1.75.0 | Invalid label keys and values are an error (#86). |
+| v1.59.0 | Non-string `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, `metadata.generateName`, labels and annotations are an error (#69, also in [Earlier output changes](#earlier-output-changes)). Quote the value. |
+| v1.49.0 | Reverts v1.48.0 (#58), which let `norm -o DIR` write into an existing `DIR`: as before v1.48.0, an existing `DIR` is an error (#59). Use `--allow-existing-out-dir` or `--clean-out-dir`. |
+
+Since v1.88.0, a `norm` call without `-` fails in a `while read` loop as
+long as lines are left to read (every iteration but the last): it inherits
+the stdin of the loop. Redirect its stdin from `/dev/null`:
+
+```bash
+while read -r cluster; do
+  kubenorm norm --static-dir "clusters/$cluster" --clean-out-dir -o "zz_rendered/$cluster" </dev/null
+done <clusters.txt
+```
+
+The same applies to a script that is itself called with a pipe or a file
+as stdin.
+
+## Deprecated flags
+
+The old names still work, print a warning and will be removed with the
+next major version:
+
+| Old | New | Since |
+| --- | --- | --- |
+| `norm --remove-out-dir`, `-r` | `--clean-out-dir` | v1.19.0 |
+| `norm --envsubst` | `--envsubst-dir` | v1.87.0 |
+| `norm --template` | `--template-dir` | v1.87.0 |
+
+`--envsubst` and `--template` also take a single file, the new flags take
+directories only.
 
 ## Earlier output changes
 

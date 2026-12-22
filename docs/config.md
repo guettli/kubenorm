@@ -124,7 +124,7 @@ keepFields:                    # never removed by removeFields or pruning
   them, and `null` in fields that are not `nullable` is removed (or becomes
   the `default`, if there is one). A removed unknown field is an error
   (see above). CRDs with `preserveUnknownFields: true` (legacy) and
-  `apiextensions.k8s.io/v1beta1` CRDs are not pruned by, like in the
+  `apiextensions.k8s.io/v1beta1` CRDs are not pruned, like in the
   cluster.
 - `setMetadata` sets labels and annotations in `metadata` of the matching
   resources (pod templates are not changed), after `removeFields`. If
@@ -140,7 +140,7 @@ keepFields:                    # never removed by removeFields or pruning
   set by `setMetadata` or `--set-label` do not trigger them.
 - `keepFields` protects fields from all `removeFields` rules, also from
   those of the common config and the defaults read from CRDs, and from the
-  pruning like the api-server (see below). Use it to
+  pruning like the api-server (see above). Use it to
   keep a single field instead of disabling the whole common config, for
   example the commit of Config Sync in a cluster dump. Matchers and paths
   work like in `removeFields`, but only plain paths (no `value`, `omitempty`
@@ -164,7 +164,8 @@ keepFields:                    # never removed by removeFields or pruning
 `--config FILE` (repeatable) adds your rules to the common config,
 `--no-common-config` disables the embedded one.
 
-A `.kubenorm.yaml` in the current directory or a parent directory (up to the
-root of the git repository, or your home directory outside of a repository) is
-loaded automatically, before the `--config` files. Disable this with
-`--no-config-discovery`.
+A `.kubenorm.yaml` in the current directory or a parent directory is loaded
+automatically, before the `--config` files. Only the nearest one is loaded.
+The search stops at the root of the git repository (the directory with
+`.git`) or at your home directory; outside of both it goes up to `/`.
+Disable this with `--no-config-discovery`.

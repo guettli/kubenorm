@@ -62,6 +62,17 @@ the Kubernetes addon-manager, Kluctl, and the copies of Reflector, kubed
 the labels and annotations of its source, so the hints after it may describe
 the source. Add your own tools with `ownerHints` (see [Config](config.md)).
 
+A namespace that exists on one side only (neither its Namespace object nor
+any resource in it is on the other side) gets one line for all its
+resources, with the tools that seem to manage them:
+
+```text
+Only in new: namespace team (12 resources) managed by: helm release team/web
+```
+
+A namespace with a single resource, and every resource with `--full`, is
+reported per resource as above.
+
 Use `--full` to see the content as a diff from or to `/dev/null`. It labels
 every resource with `a/<normalized path>` and `b/<normalized path>`, like
 git, in the format of `git apply` and `patch -p1`. The header comment of a
@@ -120,6 +131,15 @@ warning, so a misspelled namespace does not look like "no differences".
 Entries that are not a valid namespace name, glob or `_cluster` are an
 error.
 
+`--exclude-namespaces` (also for `norm`, including `--check`, and `explain`)
+does the opposite: it drops the namespaces of a comma-separated list of
+names and globs, the Namespace object and everything inside, like
+`excludeNamespaces` in a [config](config.md):
+
+```terminal
+kubenorm diff --exclude-namespaces 'kube-*,cattle-*' current zz_rendered
+```
+
 ### Output formats
 
 `--output json` writes the differences for scripts:
@@ -135,7 +155,9 @@ change.
 
 `--output stat` writes a summary, like `git diff --stat`: one line per
 differing resource with its status (`A`dded, `D`eleted, `M`odified), the
-normalized path and the number of changed lines, then a total:
+normalized path and the number of changed lines, then a total. A
+namespace that exists on one side only is one line, `A namespace team (12
+resources)`, like in the text output:
 
 <!-- gendocs: session kubenorm diff --output stat --no-skip-summary current zz_rendered -->
 ```text

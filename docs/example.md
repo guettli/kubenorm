@@ -83,7 +83,7 @@ one call:
 
 ```toml
 [tools]
-"github:guettli/kubenorm" = "1.76.0"
+"github:guettli/kubenorm" = "1.88.0"
 helm = "3.20.2"
 
 [tasks.render]

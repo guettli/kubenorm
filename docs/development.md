@@ -6,7 +6,9 @@ nav_order: 11
 # Development
 
 - `mise install` installs the tools of `mise.toml` (go, prek, golangci-lint,
-  and helm for `scripts/render-golden-inputs.sh`) in the versions CI uses,
+  betterleaks for the secrets hook, helm for
+  `scripts/render-golden-inputs.sh` and lychee to check the links in the docs)
+  in the versions CI uses,
   `prek install` the git hook. `prek run --all-files` runs the same checks
   as CI.
 - `go test ./...` runs unit tests, golden tests (`testdata/golden`, rendered
@@ -27,8 +29,14 @@ nav_order: 11
   next minor release, once CI passed for it. A pull request that changes the
   normalized output (the `want.yaml` of a golden test with unchanged input)
   needs the label `output-change`, see [Upgrading](upgrading.md).
-  Breaking changes of the CLI or the `normalize` package need a new major version (module path
-  `github.com/guettli/kubenorm/v2`, tagged by hand).
+  Removing or changing a command, a flag or an exported identifier of the
+  Go packages `normalize` and `podselector` needs a new major version
+  (module path `github.com/guettli/kubenorm/v2`, tagged by hand); the
+  `api-compat` job of CI runs `gorelease` on the module, so their API may
+  only grow.
+  Deprecate instead of removing. A stricter check that turns silently
+  wrong output into an error may come with a minor release: list it in
+  [Stricter checks](upgrading.md#stricter-checks).
 - The documentation is `docs/`, published with GitHub Pages (Jekyll, theme
   just-the-docs, configured in `docs/_config.yml`) on every push to main.
   `docs/reference.md` is generated from the help texts by `go run . gendocs`
