@@ -80,12 +80,12 @@ func TestNorm_DiscoversConfig(t *testing.T) {
 	writeFile(t, filepath.Join(dir, discoveredConfigName), "removeFields:\n  - kind: Deployment\n    fields:\n      - spec.replicas\n")
 	t.Chdir(dir)
 
-	_, out, errOut := runCLI(t, deploymentYAML, "norm", "-")
+	_, out, errOut := runCLIWithDiscovery(t, deploymentYAML, "norm", "-")
 	if strings.Contains(out, "replicas:") {
 		t.Fatalf("expected replicas to be removed by %s:\n%s%s", discoveredConfigName, out, errOut)
 	}
 
-	_, out, _ = runCLI(t, deploymentYAML, "norm", "-", "--no-config-discovery")
+	_, out, _ = runCLIWithDiscovery(t, deploymentYAML, "norm", "-", "--no-config-discovery")
 	if !strings.Contains(out, "replicas: 2") {
 		t.Fatalf("expected replicas with --no-config-discovery:\n%s", out)
 	}
