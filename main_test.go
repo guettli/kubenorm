@@ -1312,8 +1312,9 @@ func testNormDirFlagsMore(t *testing.T, dir string) {
 		"--envsubst", filepath.Join(dir, "envsubst-input", "cm.yaml"),
 		"--template", filepath.Join(dir, "template-input"))
 	if code != 0 || !strings.Contains(stdout, "name: env") || !strings.Contains(stdout, "name: tpl") ||
-		!strings.Contains(errOut, "--envsubst is deprecated and will be removed, use --envsubst-dir") ||
-		!strings.Contains(errOut, "--template is deprecated and will be removed, use --template-dir") {
+		!strings.Contains(errOut, "Flag --envsubst has been deprecated, it will be removed, use --envsubst-dir") ||
+		!strings.Contains(errOut, "Flag --template has been deprecated, it will be removed, use --template-dir") ||
+		strings.Contains(stdout, "deprecated") {
 		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
 	}
 }
@@ -1531,6 +1532,103 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 				t.Fatalf("expected %d with %q, got %d:\nstdout:\n%s\nstderr:\n%s", tc.wantCode, tc.want, code, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+// Every command that reads inputs fails on unread stdin, not only norm.
+func TestUnreadStdinEveryCommand(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: static\n  namespace: demo\n")
+
+	piped := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: piped\n  namespace: demo\n"
+
+	for _, args := range [][]string{
+		{"norm", dir},
+		{"norm", "--check", dir},
+		{"explain", dir},
+		{"explain", "--static-dir", dir},
+		{"diff", dir, dir},
+		{"duplicates", dir},
+		{"api-versions", dir},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+
+			code := run(args, pipeStdin(piped)(t), &stdout, &stderr)
+			if code != 2 || !strings.Contains(stderr.String(), `"-" is not given`) || !strings.Contains(stderr.String(), "| kubenorm "+args[0]+" - DIR") {
+				t.Fatalf("got %d:\nstdout:\n%s\nstderr:\n%s", code, stdout.String(), stderr.String())
+			}
+
+			// With "-" stdin is read: no error.
+			stdout.Reset()
+			stderr.Reset()
+
+			withStdin := append(slices.Clone(args), "-")
+			if args[0] == "diff" {
+				withStdin = []string{"diff", dir, "-"}
+			}
+
+			code = run(withStdin, pipeStdin(piped)(t), &stdout, &stderr)
+			if code == 2 {
+				t.Fatalf("%v: got %d:\n%s", withStdin, code, stderr.String())
+			}
+		})
+	}
+}
+
+// Every command that reads inputs notes skipped SOPS-encrypted documents.
+func TestSOPSNoteEveryCommand(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "secret.yaml"), "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  namespace: ns\ndata:\n  pw: ENC[x]\nsops:\n  mac: ENC[y]\n")
+
+	for _, args := range [][]string{
+		{"norm", dir},
+		{"explain", dir},
+		{"diff", dir, t.TempDir()},
+		{"duplicates", dir},
+		{"api-versions", dir},
+	} {
+		code, _, errOut := runCLI(t, "", args...)
+		if code == 2 || !strings.Contains(errOut, "Skipped SOPS-encrypted ns/Secret/s.yaml") {
+			t.Errorf("%v: got %d: %s", args, code, errOut)
+		}
+	}
+}
+
+// explain reads the directory flags like norm.
+func TestExplain_DirFlags(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "static-input", "deploy.yaml"), deploymentYAML)
+	writeFile(t, filepath.Join(dir, "envsubst-input", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: env, namespace: ns}\ndata: {k: '${KUBENORM_EXPLAIN_DIR}'}\n")
+	writeFile(t, filepath.Join(dir, "template-input", "cm.yaml.j2"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: tpl, namespace: ns}\ndata: {k: '{{ values.k }}'}\n")
+	writeFile(t, filepath.Join(dir, "values.yaml"), "k: from-values\n")
+	t.Setenv("KUBENORM_EXPLAIN_DIR", "v")
+
+	code, stdout, errOut := runCLI(t, "", "explain",
+		"--static-dir", filepath.Join(dir, "static-input"),
+		"--envsubst-dir", filepath.Join(dir, "envsubst-input"),
+		"--template-dir", filepath.Join(dir, "template-input"),
+		"--template-values", filepath.Join(dir, "values.yaml"))
+	if code != 0 || !containsAll(stdout, []string{"demo/apps_Deployment/web.yaml", "ns/ConfigMap/env.yaml", "ns/ConfigMap/tpl.yaml", "- status:"}) {
+		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "explain")
+	if code != 2 || !strings.Contains(errOut, "requires at least 1 arg") {
+		t.Fatalf("explain without inputs: got %d: %s", code, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "explain", "--envsubst-dir", filepath.Join(dir, "static-input", "deploy.yaml"))
+	if code != 2 || !strings.Contains(errOut, "not a directory") {
+		t.Fatalf("explain --envsubst-dir FILE: got %d: %s", code, errOut)
+	}
+
+	// The deprecated forms are norm only.
+	code, _, errOut = runCLI(t, "", "explain", "--envsubst", filepath.Join(dir, "envsubst-input"))
+	if code != 2 || !strings.Contains(errOut, "unknown flag: --envsubst") {
+		t.Fatalf("explain --envsubst: got %d: %s", code, errOut)
 	}
 }
 

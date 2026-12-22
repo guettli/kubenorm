@@ -93,13 +93,7 @@ func buildNormCmd() *cobra.Command {
 		Use:   "norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]...",
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
-		Args: func(cmd *cobra.Command, args []string) error {
-			if dirs.any() {
-				return nil
-			}
-
-			return cobra.MinimumNArgs(1)(cmd, args)
-		},
+		Args:  dirs.minimumArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mode := outDirMode{clean: cleanOutDir, allowExisting: allowExists}
 
@@ -108,17 +102,13 @@ func buildNormCmd() *cobra.Command {
 				return err
 			}
 
-			in, err := dirs.inputs(cmd, args)
+			in, err := dirs.inputs(args)
 			if err != nil {
 				return err
 			}
 
 			if check {
 				return runCheckOnly(cmd, &flags, in)
-			}
-
-			if cmd.Flags().Changed("remove-out-dir") {
-				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
 			return runNorm(cmd, &flags, in, outDir, mode, comment, verbose)
@@ -129,17 +119,18 @@ func buildNormCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)")
 	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Remove --out-dir before writing (only if it contains nothing but *.yaml files)")
 	cmd.Flags().BoolVarP(&cleanOutDir, "remove-out-dir", "r", false, "")
-	_ = cmd.Flags().MarkHidden("remove-out-dir")
+	_ = cmd.Flags().MarkDeprecated("remove-out-dir", "it will be removed, use --clean-out-dir (also instead of -r)")
 	cmd.Flags().BoolVar(&allowExists, "allow-existing-out-dir", false, "Write into an existing --out-dir; existing files must have identical content, stale files are kept")
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
 	dirs.register(cmd)
+	dirs.registerDeprecated(cmd)
 
 	return cmd
 }
 
-func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string, mode outDirMode, comment string, verbose bool) error {
+func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mode outDirMode, comment string, verbose bool) error {
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -152,7 +143,7 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in normInputs, outDir string,
 		return err
 	}
 
-	resources, err := readNormInputs(cmd, in)
+	resources, err := readInputs(cmd, in)
 	if err != nil {
 		return err
 	}

@@ -23,6 +23,11 @@ This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
+Every command that reads manifests reads stdin only if "-" is given, and
+fails if stdin has content (a pipe or a file) but "-" is not given, instead
+of silently ignoring it. Redirect stdin from /dev/null where stdin has
+unrelated content, for example in a "while read" loop.
+
 Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 
 Documentation: https://guettli.github.io/kubenorm/
@@ -313,13 +318,18 @@ rule or option that made it. Useful to write and debug your own config.
 
   - removed field     + added field     ~ changed value
 
+The inputs are read like by norm: files, directories, stdin ("-"),
+--static-dir, --envsubst-dir, --template-dir with --template-values, and
+--patches. A pod selector that matches no pod and an unknown field are
+warnings, so the explanation is still shown.
+
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml
 
 Documentation: https://guettli.github.io/kubenorm/diff.html#kubenorm-explain
 
 Usage:
-  kubenorm explain <file|dir|->... [flags]
+  kubenorm explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]... [flags]
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
@@ -327,6 +337,7 @@ Flags:
       --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
+      --envsubst-dir stringArray          Read the manifests of this directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
@@ -345,6 +356,9 @@ Flags:
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
   -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
+      --static-dir stringArray            Read the manifests of this directory as they are, like a directory argument (repeatable)
+      --template-dir stringArray          Render the templates (*.yaml.j2, *.yml.j2) of this directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
+      --template-values stringArray       YAML file with a mapping, available as "values" in the templates of --template-dir; a top-level key of a later file replaces an earlier one (repeatable)
 ```
 
 ## `kubenorm norm`

@@ -117,12 +117,17 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out 
 		return err
 	}
 
-	oldSide, err := readDiffSide(cmd, opts, oldPath)
+	sides, err := readInputSets(cmd, inputs{args: []string{oldPath}}, inputs{args: []string{newPath}})
 	if err != nil {
 		return err
 	}
 
-	newSide, err := readDiffSide(cmd, opts, newPath)
+	oldSide, err := newDiffSide(sides[0], opts)
+	if err != nil {
+		return err
+	}
+
+	newSide, err := newDiffSide(sides[1], opts)
 	if err != nil {
 		return err
 	}
@@ -156,16 +161,6 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out 
 	}
 
 	return errDifferences
-}
-
-// readDiffSide reads one side of kubenorm diff.
-func readDiffSide(cmd *cobra.Command, opts *normalize.Options, input string) (diffSide, error) {
-	resources, err := readInputs(cmd, input)
-	if err != nil {
-		return diffSide{}, err
-	}
-
-	return newDiffSide(resources, opts)
 }
 
 // writeDiffOutput writes the differences in the format of --output to

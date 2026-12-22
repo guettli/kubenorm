@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/guettli/kubenorm/normalize"
@@ -135,14 +134,10 @@ func (f *normFlags) options(stderr io.Writer) (*normalize.Options, error) {
 		}
 	}
 
-	if slices.Contains(f.crdPaths, normalize.StdinPath) {
-		return nil, errors.New("--crds: stdin is not supported")
-	}
-
 	if len(f.crdPaths) > 0 {
-		crds, err := normalize.ReadPaths(f.crdPaths, nil)
+		crds, err := readCRDs(f.crdPaths)
 		if err != nil {
-			return nil, fmt.Errorf("--crds: %w", err)
+			return nil, err
 		}
 
 		opts = opts.WithCRDs(crds)

@@ -101,3 +101,12 @@ Releases before the release notes had this section, since v1.0.0:
 | v1.20.0 | Empty optional strings in pod templates are removed. |
 | v1.11.0 | Tracking labels and annotations of GitOps tools are removed. |
 | v1.3.0 | More kinds are known as cluster-scoped, which changes their path and namespace handling. |
+
+## Changes of the CLI
+
+Changes of the CLI that can make a call fail that used to succeed. Each
+one turns silently ignored input into an error.
+
+| Release | Change |
+| --- | --- |
+| #PR | `explain`, `diff`, `duplicates` and `api-versions` fail like `norm` if stdin has content but `-` is not given: stdin would be ignored. Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), for example in a `while read` loop. They also note skipped SOPS-encrypted documents on stderr, like `norm`. |

@@ -70,6 +70,11 @@ This makes rendered manifests (Rendered Manifests Pattern), helm output and
 cluster dumps comparable. kubenorm never connects to a cluster; use dumpall
 (https://github.com/guettli/dumpall) to dump live resources.
 
+Every command that reads manifests reads stdin only if "-" is given, and
+fails if stdin has content (a pipe or a file) but "-" is not given, instead
+of silently ignoring it. Redirect stdin from /dev/null where stdin has
+unrelated content, for example in a "while read" loop.
+
 Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -81,8 +86,20 @@ Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 
 	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildAPIVersionsCmd(), buildDuplicatesCmd(), buildShowCommonConfigCmd(), buildVersionCmd(), buildGendocsCmd())
 	addDocLinks(root)
+	warnToStderr(root, stderr)
 
 	return root
+}
+
+// warnToStderr sends the warnings of the flag parser (a deprecated flag) to
+// stderr. Cobra would print them to the output of the command, stdout,
+// where they would end up in the YAML of norm.
+func warnToStderr(cmd *cobra.Command, stderr io.Writer) {
+	cmd.Flags().SetOutput(stderr)
+
+	for _, c := range cmd.Commands() {
+		warnToStderr(c, stderr)
+	}
 }
 
 // docsURL is the documentation, built from docs/ with GitHub Pages.

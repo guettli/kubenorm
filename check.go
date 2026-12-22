@@ -13,7 +13,7 @@ import (
 )
 
 // runCheckOnly is norm --check, which reads the inputs as they are.
-func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
+func runCheckOnly(cmd *cobra.Command, flags *normFlags, in inputs) error {
 	if len(in.envsubst) > 0 {
 		return errors.New("--check and --envsubst-dir are mutually exclusive")
 	}
@@ -29,13 +29,13 @@ func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
 	return runCheck(cmd, flags, in.args)
 }
 
-func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
+func runCheck(cmd *cobra.Command, flags *normFlags, args []string) error {
 	normOpts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 
-	resources, err := readNormInputs(cmd, normInputs{args: inputs})
+	resources, err := readInputs(cmd, inputs{args: args})
 	if err != nil {
 		return err
 	}

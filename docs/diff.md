@@ -207,6 +207,8 @@ Items of lists like `containers` or `env` are paired by their name, so an
 added or removed item is one line, and a new order of the items is
 reported as `(order)`. `kubenorm explain --patches DIR` also shows the
 changes of [patches](norm.md#patches---patches), see there for an example.
+`explain` reads its inputs like `norm`, including `--static-dir`,
+`--envsubst-dir` and `--template-dir` (since the release of #PR).
 
 <!-- gendocs: session kubenorm explain manifests.yaml -->
 ```text
