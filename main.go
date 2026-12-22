@@ -345,9 +345,9 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 
 const normLong = `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
 Several inputs are read together, stdin included. Stdin is read only if
-"-" is given: if stdin is a pipe (even an empty one) or a file with unread
-content without "-", norm fails instead of silently ignoring it. Redirect
-stdin from /dev/null to run norm without "-" where stdin is a pipe.
+"-" is given: if stdin has content (a pipe or a file) without "-", norm fails
+instead of silently ignoring it. An empty pipe is fine. Redirect stdin from
+/dev/null to run norm without "-" where stdin has unrelated content.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
@@ -533,20 +533,21 @@ func (d *inputDirs) inputs(cmd *cobra.Command, args []string) (normInputs, error
 		patches:        d.patches,
 	}
 
-	return in, checkUnreadStdin(cmd.InOrStdin(), in)
+	return in, nil
 }
 
-// checkUnreadStdin fails if stdin is a pipe or a file with unread content,
-// but "-" is not one of the inputs. Then kubenorm would ignore stdin: the
-// output would silently miss the piped resources ("cat out.yaml | kubenorm
-// norm --static-dir x/"), or the writer of the pipe would die of SIGPIPE.
-// A pipe fails even if it is empty: kubenorm can't know whether a writer is
-// still busy, for example a slow "helm template". Sockets are not checked:
-// ssh, docker and socket activation hand over idle sockets as stdin.
+// checkUnreadStdin fails if stdin has unread content, but "-" is not one of
+// the inputs. Then kubenorm would ignore stdin: the output would silently
+// miss the piped resources ("cat out.yaml | kubenorm norm --static-dir x/"),
+// or the writer of the pipe would die of SIGPIPE. It runs after the inputs
+// are read, before anything is written, so a writer had time to fill the
+// pipe.
+//
+// An empty pipe is fine: CI runners like GitHub Actions hand over an empty
+// pipe as stdin. Sockets and terminals are not checked.
 func checkUnreadStdin(stdin io.Reader, in normInputs) error {
 	for _, paths := range [][]string{in.args, in.envsubst, in.templates} {
 		if slices.Contains(paths, normalize.StdinPath) {
-			// "-" in --envsubst or --template gets its own error later.
 			return nil
 		}
 	}
@@ -556,25 +557,33 @@ func checkUnreadStdin(stdin io.Reader, in normInputs) error {
 		return nil
 	}
 
+	if !hasUnreadContent(f) {
+		return nil
+	}
+
+	return errors.New(`stdin has content, but "-" is not given, so stdin would be ignored: ` +
+		`pass "-" to read stdin (for example "helm template ... | kubenorm norm - --static-dir DIR"), ` +
+		`or redirect stdin from /dev/null`)
+}
+
+// hasUnreadContent reports whether f is a regular file with content after
+// the current offset, or a pipe with buffered content (pipeBuffered).
+func hasUnreadContent(f *os.File) bool {
 	info, err := f.Stat()
 	if err != nil {
-		return nil //nolint:nilerr // stdin closed or unusable: nothing to read anyway.
+		return false // stdin closed or unusable: nothing to read anyway.
 	}
 
 	switch mode := info.Mode(); {
 	case mode&os.ModeNamedPipe != 0:
+		return pipeBuffered(f) > 0
 	case mode.IsRegular():
 		offset, err := f.Seek(0, io.SeekCurrent)
-		if err != nil || info.Size() <= offset {
-			return nil //nolint:nilerr // nothing left to read.
-		}
-	default:
-		return nil
-	}
 
-	return errors.New(`stdin is a pipe or file, but "-" is not given, so stdin would be ignored: ` +
-		`pass "-" to read stdin (for example "helm template ... | kubenorm norm - --static-dir DIR"), ` +
-		`or redirect stdin from /dev/null`)
+		return err == nil && info.Size() > offset
+	default:
+		return false
+	}
 }
 
 // runCheckOnly is norm --check, which reads the inputs as they are.
@@ -661,7 +670,8 @@ func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 // normalize.ReadPathsEnvsubst) and the --template-dir paths (see
 // normalize.ReadTemplates). The templates are rendered before stdin is
 // read, so an error comes at once and not after a slow "helm template" in
-// front of kubenorm; their resources come last.
+// front of kubenorm; their resources come last. Unread content on stdin is
+// an error, see checkUnreadStdin.
 func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, error) {
 	if len(in.templateValues) > 0 && len(in.templates) == 0 {
 		return nil, errors.New("--template-values needs --template-dir")
@@ -689,6 +699,11 @@ func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, er
 	}
 
 	resources = append(resources, templated...)
+
+	err = checkUnreadStdin(cmd.InOrStdin(), in)
+	if err != nil {
+		return nil, err
+	}
 
 	noteSOPS(cmd, resources)
 
@@ -925,7 +940,7 @@ func runCheck(cmd *cobra.Command, flags *normFlags, inputs []string) error {
 		return err
 	}
 
-	resources, err := readInputs(cmd, inputs...)
+	resources, err := readNormInputs(cmd, normInputs{args: inputs})
 	if err != nil {
 		return err
 	}

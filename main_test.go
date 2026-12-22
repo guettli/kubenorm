@@ -1512,7 +1512,8 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 		{"non-empty file without -", openStdin(nonEmpty), []string{"--static-dir", static}, 2, []string{errUnread}},
 		{"empty file without -", openStdin(empty), []string{"--static-dir", static}, 0, []string{"name: static"}},
 		{"/dev/null without -", openStdin(os.DevNull), []string{"--static-dir", static}, 0, []string{"name: static"}},
-		{"empty pipe without -", pipeStdin(""), []string{"--static-dir", static}, 2, []string{errUnread}},
+		{"empty pipe without -", pipeStdin(""), []string{"--static-dir", static}, 0, []string{"name: static"}},
+		{"empty pipe with --check without -", pipeStdin(""), []string{"--check", "--static-dir", static}, 0, nil},
 		{"consumed file without -", consumedStdin(nonEmpty), []string{"--static-dir", static}, 0, []string{"name: static"}},
 		{"--template - keeps its own error", pipeStdin(piped), []string{"--template", "-"}, 2, []string{"templates can't be read from stdin"}},
 	} {
