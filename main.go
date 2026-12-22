@@ -84,7 +84,7 @@ Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildAPIVersionsCmd(), buildDuplicatesCmd(), buildShowCommonConfigCmd(), buildVersionCmd(), buildGendocsCmd())
+	root.AddCommand(buildNormCmd(), buildDiffCmd(), buildExplainCmd(), buildAPIVersionsCmd(), buildDuplicatesCmd(), buildShowCommonConfigCmd(), buildVersionCmd())
 	addDocLinks(root)
 	warnToStderr(root, stderr)
 

@@ -79,7 +79,7 @@ hooks = [
     id = "gendocs",
     name = "Generate docs/reference.md and examples",
     language = "system",
-    entry = "go run . gendocs",
+    entry = "go run ./internal/cmd/gendocs",
     pass_filenames = false,
     always_run = true
   }
