@@ -345,8 +345,9 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 
 const normLong = `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
 Several inputs are read together, stdin included. Stdin is read only if
-"-" is given: if stdin is a pipe or a non-empty file without "-", norm fails
-instead of silently ignoring it.
+"-" is given: if stdin is a pipe (even an empty one) or a file with unread
+content without "-", norm fails instead of silently ignoring it. Redirect
+stdin from /dev/null to run norm without "-" where stdin is a pipe.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
@@ -532,16 +533,22 @@ func (d *inputDirs) inputs(cmd *cobra.Command, args []string) (normInputs, error
 		patches:        d.patches,
 	}
 
-	return in, checkUnreadStdin(cmd.InOrStdin(), in.args)
+	return in, checkUnreadStdin(cmd.InOrStdin(), in)
 }
 
-// checkUnreadStdin fails if stdin is a pipe or a non-empty file but "-" is
-// not one of the inputs. Then kubenorm would ignore stdin: the output would
-// silently miss the piped resources ("cat out.yaml | kubenorm norm
-// --static-dir x/"), or the writer of the pipe would die of SIGPIPE.
-func checkUnreadStdin(stdin io.Reader, inputs []string) error {
-	if slices.Contains(inputs, normalize.StdinPath) {
-		return nil
+// checkUnreadStdin fails if stdin is a pipe or a file with unread content,
+// but "-" is not one of the inputs. Then kubenorm would ignore stdin: the
+// output would silently miss the piped resources ("cat out.yaml | kubenorm
+// norm --static-dir x/"), or the writer of the pipe would die of SIGPIPE.
+// A pipe fails even if it is empty: kubenorm can't know whether a writer is
+// still busy, for example a slow "helm template". Sockets are not checked:
+// ssh, docker and socket activation hand over idle sockets as stdin.
+func checkUnreadStdin(stdin io.Reader, in normInputs) error {
+	for _, paths := range [][]string{in.args, in.envsubst, in.templates} {
+		if slices.Contains(paths, normalize.StdinPath) {
+			// "-" in --envsubst or --template gets its own error later.
+			return nil
+		}
 	}
 
 	f, ok := stdin.(*os.File)
@@ -554,8 +561,14 @@ func checkUnreadStdin(stdin io.Reader, inputs []string) error {
 		return nil //nolint:nilerr // stdin closed or unusable: nothing to read anyway.
 	}
 
-	mode := info.Mode()
-	if mode&os.ModeNamedPipe == 0 && (!mode.IsRegular() || info.Size() == 0) {
+	switch mode := info.Mode(); {
+	case mode&os.ModeNamedPipe != 0:
+	case mode.IsRegular():
+		offset, err := f.Seek(0, io.SeekCurrent)
+		if err != nil || info.Size() <= offset {
+			return nil //nolint:nilerr // nothing left to read.
+		}
+	default:
 		return nil
 	}
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1511,6 +1512,9 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 		{"non-empty file without -", openStdin(nonEmpty), []string{"--static-dir", static}, 2, []string{errUnread}},
 		{"empty file without -", openStdin(empty), []string{"--static-dir", static}, 0, []string{"name: static"}},
 		{"/dev/null without -", openStdin(os.DevNull), []string{"--static-dir", static}, 0, []string{"name: static"}},
+		{"empty pipe without -", pipeStdin(""), []string{"--static-dir", static}, 2, []string{errUnread}},
+		{"consumed file without -", consumedStdin(nonEmpty), []string{"--static-dir", static}, 0, []string{"name: static"}},
+		{"--template - keeps its own error", pipeStdin(piped), []string{"--template", "-"}, 2, []string{"templates can't be read from stdin"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -1523,7 +1527,7 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 			}
 
 			if code != tc.wantCode || !containsAll(got, tc.want) {
-				t.Fatalf("expected %d with %q, got %d:\n%s%s", tc.wantCode, tc.want, code, stdout.String(), stderr.String())
+				t.Fatalf("expected %d with %q, got %d:\nstdout:\n%s\nstderr:\n%s", tc.wantCode, tc.want, code, stdout.String(), stderr.String())
 			}
 		})
 	}
@@ -1549,10 +1553,16 @@ func pipeStdin(content string) func(t *testing.T) *os.File {
 			t.Fatal(err)
 		}
 
-		go func() {
-			_, _ = w.WriteString(content)
-			_ = w.Close()
-		}()
+		// Far below the pipe buffer: the write does not block.
+		_, err = w.WriteString(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = w.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		t.Cleanup(func() { _ = r.Close() })
 
@@ -1571,6 +1581,22 @@ func openStdin(path string) func(t *testing.T) *os.File {
 		}
 
 		t.Cleanup(func() { _ = f.Close() })
+
+		return f
+	}
+}
+
+// consumedStdin returns the file path, opened for reading and read to the end.
+func consumedStdin(path string) func(t *testing.T) *os.File {
+	return func(t *testing.T) *os.File {
+		t.Helper()
+
+		f := openStdin(path)(t)
+
+		_, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		return f
 	}
