@@ -1,5 +1,5 @@
 # Hooks for pre-commit (https://pre-commit.com) and prek.
-# Restrict them to your manifests with `files:`, e.g. files: ^k8s/plain/
+# Restrict them to your manifests with `files:`, e.g. files: ^k8s/static-input/
 - id: kubenorm-check
   name: kubenorm norm --check
   description: Fail if Kubernetes manifests are not normalized.

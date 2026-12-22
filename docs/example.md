@@ -139,7 +139,7 @@ cluster:
 # The plain manifests of a namespace get its namespace if they have none.
 for dir in */static-input; do
 	ns=${dir%%/*}
-	kubenorm norm --add-namespace-if-missing "$ns" "$dir" >"$STAGE/$ns-static-input.yaml"
+	kubenorm norm --add-namespace-if-missing "$ns" --static-dir "$dir" >"$STAGE/$ns-static-input.yaml"
 done
 
 inputs=("$STAGE"/*.yaml)

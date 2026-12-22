@@ -227,7 +227,7 @@ func TestReadTemplates_Overlap(t *testing.T) {
 	// --template must not drop its resources silently.
 	for _, input := range []string{filepath.Join(dir, "cm.yaml.j2"), dir} {
 		_, err := ReadTemplates([]string{dir}, []string{input}, TemplateContext{})
-		if err == nil || !strings.Contains(err.Error(), "cm.yaml.j2 is a template, read it with --template") {
+		if err == nil || !strings.Contains(err.Error(), "cm.yaml.j2 is a template, read it with --template-dir") {
 			t.Fatalf("%s: got %v", input, err)
 		}
 
