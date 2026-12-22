@@ -40,6 +40,15 @@ the pull request does not show the deletion, and the GitOps tool keeps the
 resources. To protect you from a typo, kubenorm removes only a directory that
 contains nothing but `*.yaml` files.
 
+Without `--clean-out-dir`, `-o` fails if the directory exists. Use
+`--allow-existing-out-dir` only if several calls must write into one
+directory: a file that is already there must have identical content,
+otherwise the call fails and writes nothing, and the files of deleted
+resources are kept, so the problem above comes back. Prefer one
+`--clean-out-dir` directory per call, see
+[Split the render by component](#split-the-render-by-component).
+`-v`/`--verbose` prints every written file to stderr.
+
 Every document on stdout starts with `---`, so the output of several
 `kubenorm norm` calls can be piped into one. Two charts that render the same
 resource with different content fail the last call; identical copies are
@@ -192,6 +201,11 @@ helm template vmagent victoria-metrics-agent --repo https://victoriametrics.gith
   kubenorm norm - --crds zz_rendered/crds --exclude-kinds CustomResourceDefinition \
     --add-namespace-if-missing monitoring --clean-out-dir -o zz_rendered/monitoring-vmagent
 ```
+
+`kubenorm api-versions` prints the versions comma-separated, as
+`--api-versions` of helm takes them; `--separator ' '` changes that. If the
+input has no CRDs, it prints a warning on stderr and nothing on stdout, and
+exits 0.
 
 `zz_rendered/crds` is committed, so a component can be rendered alone
 without rendering the CRDs first. A changed CRD can change other components:

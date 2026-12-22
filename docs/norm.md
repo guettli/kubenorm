@@ -9,6 +9,16 @@ nav_order: 4
 Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
 any combination.
 
+Stdin is read only if `-` is given. Without `-`, `norm` fails if stdin has
+content (a pipe or a non-empty file) instead of silently ignoring it, so
+`helm template ... | kubenorm norm --static-dir DIR` (the `-` forgotten)
+does not lose the output of helm. The check is best effort: it sees only
+content that is there when the inputs are read, an empty pipe passes. A
+terminal and `/dev/null` are fine. Where stdin has unrelated content, for
+example in a `while read` loop, redirect it from `/dev/null`:
+`kubenorm norm --static-dir DIR -o out </dev/null`. See
+[Upgrading](upgrading.md#stricter-checks).
+
 YAML is read with YAML 1.1 semantics, like kubectl: unquoted `y`, `n`, `yes`,
 `no`, `on`, `off`, `true` and `false` are booleans. `apiVersion`, `kind`,
 `metadata.name`, `metadata.namespace`, `metadata.generateName` and the values
@@ -119,8 +129,9 @@ but print a warning and will be removed with the next major version.
 `--check` ignores comments, key order, file layout and empty
 `labels`/`annotations` maps: it only fails if normalization would change the
 content or drop a resource (for example a Pod, which the common config
-skips). Resources outside `--namespaces`, `--kind`, `--exclude-kinds` or
-`--name-regex` are not checked.
+skips). Resources that `--namespaces`, `--kind`, `--exclude-kinds`,
+`--name-regex`, `--exclude-namespaces`, `--skip-name-glob` or `--skip-owned`
+drop are not checked.
 
 ## Variables (`--envsubst-dir`)
 
@@ -309,9 +320,9 @@ The rules:
   overrides the defaults per cluster. A values file has one YAML document
   with a mapping; duplicate keys are an error.
 - kubenorm reports the errors of all templates with file, line and column,
-  and writes nothing. A file must not be read both as an argument, via
-  `--envsubst-dir`, `--template-values` or `--patches`. `--template-dir` can't be
-  combined with `--check`.
+  and writes nothing. A file must be read in one way only: as an argument,
+  via `--envsubst-dir`, as `--template-values` or as `--patches`.
+  `--template-dir` can't be combined with `--check`.
 
 {% endraw %}
 

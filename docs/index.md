@@ -199,6 +199,8 @@ The rules live in an [embedded common config](https://github.com/guettli/kubenor
 ## Documentation
 
 - [Rendered Manifests Pattern](rmp.md): render, normalize, commit, review
+- [Example: two clusters](example.md): a complete setup with mise, helm
+  and Argo CD that you can run
 - [Migrate to the Rendered Manifests Pattern](migrate.md): move a running cluster over
 - [kubenorm norm](norm.md): normalize files and streams, variables,
   patches, namespaces

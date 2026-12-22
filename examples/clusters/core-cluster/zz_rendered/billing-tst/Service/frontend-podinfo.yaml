@@ -1,4 +1,4 @@
-# https://github.com/guettli/kubenorm version: v1.76.0
+# https://github.com/guettli/kubenorm version: v1.88.0
 # Created by mise run render. DO NOT EDIT!
 apiVersion: v1
 kind: Service
