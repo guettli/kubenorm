@@ -41,7 +41,7 @@ where there is one.
 
 | Release | Change |
 | --- | --- |
-| next (#PR) | `explain`, `diff`, `duplicates` and `api-versions` read their inputs with the reader of `norm`: like `norm` since v1.88.0, they fail if stdin has content but `-` is not among the inputs, instead of silently ignoring stdin, and note skipped SOPS-encrypted documents on stderr. Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), see below. `explain` also gets `--static-dir`, `--envsubst-dir`, `--template-dir` and `--template-values`. |
+| #101 | `explain`, `diff`, `duplicates` and `api-versions` read their inputs with the reader of `norm`: like `norm` since v1.88.0, they fail if stdin has content but `-` is not among the inputs, instead of silently ignoring stdin, and note skipped SOPS-encrypted documents on stderr. Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), see below. `explain` also gets `--static-dir`, `--envsubst-dir`, `--template-dir` and `--template-values`. |
 | v1.88.0 | `norm` fails if stdin has content but `-` is not among the inputs (#99), instead of silently ignoring stdin. Pass `-` to read it. Where stdin has unrelated content, redirect it from `/dev/null`, see below. |
 | v1.86.0 | `--template` renders only `*.yaml.j2` and `*.yml.j2` (#97): a plain `*.yaml` or `*.yml` file in a template directory, or a template file without that suffix, is an error. Rename the template to `*.yaml.j2`, or read a plain manifest with `--static-dir`. |
 | v1.82.0 | A field that the type of a resource does not have is an error, in built-in kinds and in custom resources whose CRD is known (#93). Before, the field was silently removed or kept. Fix the typo, remove the field with a `removeFields` rule, or use `--allow-unknown-fields`, which warns and keeps the field. |
@@ -50,7 +50,7 @@ where there is one.
 | v1.59.0 | Non-string `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, `metadata.generateName`, labels and annotations are an error (#69, also in [Earlier output changes](#earlier-output-changes)). Quote the value. |
 | v1.49.0 | Reverts v1.48.0 (#58), which let `norm -o DIR` write into an existing `DIR`: as before v1.48.0, an existing `DIR` is an error (#59). Use `--allow-existing-out-dir` or `--clean-out-dir`. |
 
-Since v1.88.0, a `norm` call without `-` (and since #PR a call of
+Since v1.88.0, a `norm` call without `-` (and since #101 a call of
 `explain`, `diff`, `duplicates` or `api-versions`) fails in a `while read` loop as
 long as lines are left to read (every iteration but the last): it inherits
 the stdin of the loop. Redirect its stdin from `/dev/null`:
@@ -76,7 +76,7 @@ next major version:
 | `norm --template` | `--template-dir` | v1.87.0 |
 
 `--envsubst` and `--template` also take a single file, the new flags take
-directories only. Since #PR the warning is the one of the flag parser on
+directories only. Since #101 the warning is the one of the flag parser on
 stderr, `Flag --NAME has been deprecated, ...`, and the old names are
 hidden from the help.
 
