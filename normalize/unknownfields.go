@@ -55,7 +55,7 @@ func (o *Options) removedByRules(obj map[string]any, unknown unknownFields) []bo
 		return removed
 	}
 
-	withUnknown, _ := deepCopy(obj).(map[string]any)
+	withUnknown := deepCopyMap(obj)
 	for _, u := range unknown {
 		restorePath(withUnknown, u.path, deepCopy(u.value))
 	}

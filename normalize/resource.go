@@ -81,7 +81,7 @@ func CloneResources(resources []Resource) []Resource {
 
 	for i, r := range resources {
 		out[i] = r
-		out[i].Object, _ = deepCopy(r.Object).(map[string]any)
+		out[i].Object = deepCopyMap(r.Object)
 	}
 
 	return out
