@@ -1481,3 +1481,97 @@ spec:
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
 }
+
+// Without "-" norm would ignore a piped stdin: the output would silently
+// miss the piped resources. That is an error.
+func TestNormFailsOnUnreadStdin(t *testing.T) {
+	static := t.TempDir()
+	writeFile(t, filepath.Join(static, "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: static\n  namespace: demo\n")
+
+	piped := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: piped\n  namespace: demo\n"
+
+	nonEmpty := filepath.Join(t.TempDir(), "in.yaml")
+	writeFile(t, nonEmpty, piped)
+
+	empty := filepath.Join(t.TempDir(), "empty")
+	writeFile(t, empty, "")
+
+	const errUnread = `"-" is not given`
+
+	for _, tc := range []struct {
+		name     string
+		stdin    func(t *testing.T) *os.File
+		args     []string
+		wantCode int
+		want     []string // in stdout, or in stderr if wantCode != 0
+	}{
+		{"pipe without -", pipeStdin(piped), []string{"--static-dir", static}, 2, []string{errUnread}},
+		{"pipe with --check without -", pipeStdin(piped), []string{"--check", "--static-dir", static}, 2, []string{errUnread}},
+		{"pipe with -", pipeStdin(piped), []string{"-", "--static-dir", static}, 0, []string{"name: piped", "name: static"}},
+		{"non-empty file without -", openStdin(nonEmpty), []string{"--static-dir", static}, 2, []string{errUnread}},
+		{"empty file without -", openStdin(empty), []string{"--static-dir", static}, 0, []string{"name: static"}},
+		{"/dev/null without -", openStdin(os.DevNull), []string{"--static-dir", static}, 0, []string{"name: static"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+
+			code := run(append([]string{"norm"}, tc.args...), tc.stdin(t), &stdout, &stderr)
+
+			got := stdout.String()
+			if tc.wantCode != 0 {
+				got = stderr.String()
+			}
+
+			if code != tc.wantCode || !containsAll(got, tc.want) {
+				t.Fatalf("expected %d with %q, got %d:\n%s%s", tc.wantCode, tc.want, code, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+func containsAll(s string, subs []string) bool {
+	for _, sub := range subs {
+		if !strings.Contains(s, sub) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// pipeStdin returns a pipe that yields content.
+func pipeStdin(content string) func(t *testing.T) *os.File {
+	return func(t *testing.T) *os.File {
+		t.Helper()
+
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go func() {
+			_, _ = w.WriteString(content)
+			_ = w.Close()
+		}()
+
+		t.Cleanup(func() { _ = r.Close() })
+
+		return r
+	}
+}
+
+// openStdin returns the file path, opened for reading.
+func openStdin(path string) func(t *testing.T) *os.File {
+	return func(t *testing.T) *os.File {
+		t.Helper()
+
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = f.Close() })
+
+		return f
+	}
+}

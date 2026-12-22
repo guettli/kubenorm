@@ -344,7 +344,9 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 }
 
 const normLong = `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
-Several inputs are read together, stdin included.
+Several inputs are read together, stdin included. Stdin is read only if
+"-" is given: if stdin is a pipe or a non-empty file without "-", norm fails
+instead of silently ignoring it.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
@@ -522,13 +524,44 @@ func (d *inputDirs) inputs(cmd *cobra.Command, args []string) (normInputs, error
 		}
 	}
 
-	return normInputs{
+	in := normInputs{
 		args:           slices.Concat(args, d.static),
 		envsubst:       slices.Concat(d.envsubst, d.oldEnvsubst),
 		templates:      slices.Concat(d.template, d.oldTemplate),
 		templateValues: d.templateValues,
 		patches:        d.patches,
-	}, nil
+	}
+
+	return in, checkUnreadStdin(cmd.InOrStdin(), in.args)
+}
+
+// checkUnreadStdin fails if stdin is a pipe or a non-empty file but "-" is
+// not one of the inputs. Then kubenorm would ignore stdin: the output would
+// silently miss the piped resources ("cat out.yaml | kubenorm norm
+// --static-dir x/"), or the writer of the pipe would die of SIGPIPE.
+func checkUnreadStdin(stdin io.Reader, inputs []string) error {
+	if slices.Contains(inputs, normalize.StdinPath) {
+		return nil
+	}
+
+	f, ok := stdin.(*os.File)
+	if !ok {
+		return nil
+	}
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil //nolint:nilerr // stdin closed or unusable: nothing to read anyway.
+	}
+
+	mode := info.Mode()
+	if mode&os.ModeNamedPipe == 0 && (!mode.IsRegular() || info.Size() == 0) {
+		return nil
+	}
+
+	return errors.New(`stdin is a pipe or file, but "-" is not given, so stdin would be ignored: ` +
+		`pass "-" to read stdin (for example "helm template ... | kubenorm norm - --static-dir DIR"), ` +
+		`or redirect stdin from /dev/null`)
 }
 
 // runCheckOnly is norm --check, which reads the inputs as they are.

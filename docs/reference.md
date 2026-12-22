@@ -351,7 +351,9 @@ Flags:
 
 ```text
 Normalize YAML manifests from files, directories (recursive) and stdin ("-").
-Several inputs are read together, stdin included.
+Several inputs are read together, stdin included. Stdin is read only if
+"-" is given: if stdin is a pipe or a non-empty file without "-", norm fails
+instead of silently ignoring it.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by NAMESPACE/KIND/NAME. With --out-dir every resource is
