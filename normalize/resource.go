@@ -418,6 +418,18 @@ func collectFiles(inputPaths []string) ([]string, error) {
 	return files, nil
 }
 
+// walkRoot returns dir with a trailing separator, so that filepath.WalkDir
+// follows dir if it is a symlink to a directory (it does not follow
+// symlinks, the root included, and would see one file and nothing below).
+// The paths below stay the same: dir/name.
+func walkRoot(dir string) string {
+	if strings.HasSuffix(dir, string(filepath.Separator)) {
+		return dir
+	}
+
+	return dir + string(filepath.Separator)
+}
+
 // findYAMLFiles returns all *.yaml / *.yml files below dirPath, sorted.
 func findYAMLFiles(dirPath string) ([]string, error) {
 	info, err := os.Stat(dirPath)
@@ -431,7 +443,7 @@ func findYAMLFiles(dirPath string) ([]string, error) {
 
 	var yamlFiles []string
 
-	err = filepath.WalkDir(dirPath, func(currentPath string, d fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(walkRoot(dirPath), func(currentPath string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}

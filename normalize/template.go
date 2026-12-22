@@ -181,7 +181,7 @@ func collectTemplateFiles(path string, readElsewhere map[string]bool) ([]string,
 		plain []string
 	)
 
-	err = filepath.WalkDir(path, func(p string, d fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(walkRoot(path), func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}

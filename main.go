@@ -518,7 +518,7 @@ func (d *inputDirs) inputs(cmd *cobra.Command, args []string) (normInputs, error
 		paths             []string
 	}{{"--envsubst", "--envsubst-dir", d.oldEnvsubst}, {"--template", "--template-dir", d.oldTemplate}} {
 		if len(old.paths) > 0 {
-			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is deprecated and will be removed, use %s\n", old.name, old.replacement)
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is deprecated and will be removed, use %s (directories only: move a single file into a directory)\n", old.name, old.replacement)
 		}
 	}
 

@@ -112,6 +112,10 @@ three directory flags, which take directories only and can be repeated:
 (pongo2 templates, see below). The examples name the directories after the
 flags: `static-input/`, `envsubst-input/` and `template-input/`.
 
+`--envsubst-dir` and `--template-dir` were called `--envsubst` and
+`--template` before. The old names still work, also with a single file,
+but print a warning and will be removed with the next major version.
+
 `--check` ignores comments, key order, file layout and empty
 `labels`/`annotations` maps: it only fails if normalization would change the
 content or drop a resource (for example a Pod, which the common config

@@ -1253,7 +1253,7 @@ func TestNorm_Template(t *testing.T) {
 	}
 
 	code, _, errOut = runCLI(t, deploymentYAML, "norm", "-", "--template-values", filepath.Join(dir, "values.yaml"))
-	if code != 2 || !strings.Contains(errOut, "--template-values needs --template") {
+	if code != 2 || !strings.Contains(errOut, "--template-values needs --template-dir") {
 		t.Fatalf("expected --template-values alone to be rejected, got %d: %s", code, errOut)
 	}
 }
@@ -1279,6 +1279,31 @@ func TestNorm_DirFlags(t *testing.T) {
 		if code != 2 || !strings.Contains(errOut, flag+" ") || !strings.Contains(errOut, "not a directory") {
 			t.Fatalf("%s: got %d: %s", flag, code, errOut)
 		}
+	}
+
+	testNormDirFlagsMore(t, dir)
+}
+
+// testNormDirFlagsMore is TestNorm_DirFlags, continued (cyclop).
+func testNormDirFlagsMore(t *testing.T, dir string) {
+	t.Helper()
+
+	// A symlink to a directory is read like the directory.
+	link := filepath.Join(dir, "link")
+
+	err := os.Symlink(filepath.Join(dir, "static-input"), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, errOut := runCLI(t, "", "norm", "--static-dir", link)
+	if code != 0 || !strings.Contains(stdout, "kind: Deployment") {
+		t.Fatalf("symlink: got %d:\n%s%s", code, stdout, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "norm", "--check", "--static-dir", filepath.Join(dir, "static-input"))
+	if code != 1 || !strings.Contains(errOut, "deploy.yaml") {
+		t.Fatalf("--check --static-dir: got %d: %s", code, errOut)
 	}
 
 	// The deprecated names still work, with files too, and warn.
