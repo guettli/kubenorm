@@ -215,7 +215,7 @@ func languageOf(file string) string {
 	case ".yaml", ".yml":
 		return "yaml"
 	case ".j2":
-		// Templates of --template (Rouge, the highlighter of Jekyll,
+		// Templates of --template-dir (Rouge, the highlighter of Jekyll,
 		// knows Jinja).
 		return "jinja"
 	default:

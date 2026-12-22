@@ -109,7 +109,7 @@ Next: put the commands into a `render.sh` and check in CI that
 While it reads the input, `kubenorm norm` can also change it, for the
 things a chart's values can't do: set a missing namespace
 ([`--add-namespace-if-missing`](norm.md#namespaces-of-rendered-charts)),
-replace `${VAR}` placeholders ([`--envsubst`](norm.md#variables---envsubst)),
+replace `${VAR}` placeholders ([`--envsubst-dir`](norm.md#variables---envsubst-dir)),
 apply strategic merge patches from a directory
 ([`--patches`](norm.md#patches---patches)) and set labels and annotations
 ([`--set-label`](norm.md#labels-and-annotations)).

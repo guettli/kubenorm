@@ -1199,7 +1199,7 @@ func TestNorm_Envsubst(t *testing.T) {
 	out := filepath.Join(dir, "out")
 
 	// Unset: an error naming file and line, and nothing is written.
-	code, _, errOut := runCLI(t, "", "norm", "--envsubst", filepath.Join(dir, "subst"), "-o", out)
+	code, _, errOut := runCLI(t, "", "norm", "--envsubst-dir", filepath.Join(dir, "subst"), "-o", out)
 	if code != 2 || !strings.Contains(errOut, "cm.yaml:4: variable KUBENORM_CLI_VAR is not set") {
 		t.Fatalf("expected unset error, got %d: %s", code, errOut)
 	}
@@ -1211,12 +1211,12 @@ func TestNorm_Envsubst(t *testing.T) {
 
 	t.Setenv("KUBENORM_CLI_VAR", "value")
 
-	code, stdout, errOut := runCLI(t, deploymentYAML, "norm", "-", "--envsubst", filepath.Join(dir, "subst"))
+	code, stdout, errOut := runCLI(t, deploymentYAML, "norm", "-", "--envsubst-dir", filepath.Join(dir, "subst"))
 	if code != 0 || !strings.Contains(stdout, "k: value") || !strings.Contains(stdout, "kind: Deployment") {
 		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
 	}
 
-	code, _, errOut = runCLI(t, "", "norm", "--check", "--envsubst", filepath.Join(dir, "subst"))
+	code, _, errOut = runCLI(t, "", "norm", "--check", "--envsubst-dir", filepath.Join(dir, "subst"))
 	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
 		t.Fatalf("expected --check to be rejected, got %d: %s", code, errOut)
 	}
@@ -1230,7 +1230,7 @@ func TestNorm_Template(t *testing.T) {
 	out := filepath.Join(dir, "out")
 
 	// Unset: an error naming file and line, and nothing is written.
-	code, _, errOut := runCLI(t, "", "norm", "--template", filepath.Join(dir, "tpl"), "--template-values", filepath.Join(dir, "values.yaml"), "-o", out)
+	code, _, errOut := runCLI(t, "", "norm", "--template-dir", filepath.Join(dir, "tpl"), "--template-values", filepath.Join(dir, "values.yaml"), "-o", out)
 	if code != 2 || !strings.Contains(errOut, "cm.yaml.j2:5:") || !strings.Contains(errOut, "KUBENORM_CLI_TPL is not set") {
 		t.Fatalf("expected unset error, got %d: %s", code, errOut)
 	}
@@ -1242,12 +1242,12 @@ func TestNorm_Template(t *testing.T) {
 
 	t.Setenv("KUBENORM_CLI_TPL", "value")
 
-	code, stdout, errOut := runCLI(t, deploymentYAML, "norm", "-", "--template", filepath.Join(dir, "tpl"), "--template-values", filepath.Join(dir, "values.yaml"))
+	code, stdout, errOut := runCLI(t, deploymentYAML, "norm", "-", "--template-dir", filepath.Join(dir, "tpl"), "--template-values", filepath.Join(dir, "values.yaml"))
 	if code != 0 || !strings.Contains(stdout, "a: value\n  b: value") || !strings.Contains(stdout, "kind: Deployment") {
 		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
 	}
 
-	code, _, errOut = runCLI(t, "", "norm", "--check", "--template", filepath.Join(dir, "tpl"))
+	code, _, errOut = runCLI(t, "", "norm", "--check", "--template-dir", filepath.Join(dir, "tpl"))
 	if code != 2 || !strings.Contains(errOut, "mutually exclusive") {
 		t.Fatalf("expected --check to be rejected, got %d: %s", code, errOut)
 	}
@@ -1255,6 +1255,40 @@ func TestNorm_Template(t *testing.T) {
 	code, _, errOut = runCLI(t, deploymentYAML, "norm", "-", "--template-values", filepath.Join(dir, "values.yaml"))
 	if code != 2 || !strings.Contains(errOut, "--template-values needs --template") {
 		t.Fatalf("expected --template-values alone to be rejected, got %d: %s", code, errOut)
+	}
+}
+
+func TestNorm_DirFlags(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "static-input", "deploy.yaml"), deploymentYAML)
+	writeFile(t, filepath.Join(dir, "envsubst-input", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: env, namespace: ns}\ndata: {k: '${KUBENORM_CLI_DIR}'}\n")
+	writeFile(t, filepath.Join(dir, "template-input", "cm.yaml.j2"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: tpl, namespace: ns}\n")
+	t.Setenv("KUBENORM_CLI_DIR", "v")
+
+	code, stdout, errOut := runCLI(t, "", "norm",
+		"--static-dir", filepath.Join(dir, "static-input"),
+		"--envsubst-dir", filepath.Join(dir, "envsubst-input"),
+		"--template-dir", filepath.Join(dir, "template-input"))
+	if code != 0 || !strings.Contains(stdout, "kind: Deployment") || !strings.Contains(stdout, "name: env") || !strings.Contains(stdout, "name: tpl") || errOut != "" {
+		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
+	}
+
+	// Directories only.
+	for _, flag := range []string{"--static-dir", "--envsubst-dir", "--template-dir"} {
+		code, _, errOut = runCLI(t, "", "norm", flag, filepath.Join(dir, "static-input", "deploy.yaml"))
+		if code != 2 || !strings.Contains(errOut, flag+" ") || !strings.Contains(errOut, "not a directory") {
+			t.Fatalf("%s: got %d: %s", flag, code, errOut)
+		}
+	}
+
+	// The deprecated names still work, with files too, and warn.
+	code, stdout, errOut = runCLI(t, "", "norm",
+		"--envsubst", filepath.Join(dir, "envsubst-input", "cm.yaml"),
+		"--template", filepath.Join(dir, "template-input"))
+	if code != 0 || !strings.Contains(stdout, "name: env") || !strings.Contains(stdout, "name: tpl") ||
+		!strings.Contains(errOut, "--envsubst is deprecated and will be removed, use --envsubst-dir") ||
+		!strings.Contains(errOut, "--template is deprecated and will be removed, use --template-dir") {
+		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
 	}
 }
 

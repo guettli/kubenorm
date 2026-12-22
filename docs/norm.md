@@ -96,14 +96,21 @@ warning, unless `Options.StrictUnknownFields` is set.
 helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release -
 
 # helm output plus hand-written manifests (static-input/ is read recursively)
-helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release - static-input/
+helm template my-release ./chart | kubenorm norm --clean-out-dir -o zz_rendered/my-release - --static-dir static-input/
 
 # normalize to stdout (one multi-document stream, sorted)
 kubenorm norm ./manifests
 
 # CI guard: exit 1 and show a diff if hand-written manifests are not normalized
-kubenorm norm ./k8s/plain --check
+kubenorm norm --static-dir k8s/static-input --check
 ```
+
+Manifests come from arguments (files, directories, `-` for stdin) and from
+three directory flags, which take directories only and can be repeated:
+`--static-dir` (read as they are, like a directory argument),
+`--envsubst-dir` (`${NAME}` replaced, see below) and `--template-dir`
+(pongo2 templates, see below). The examples name the directories after the
+flags: `static-input/`, `envsubst-input/` and `template-input/`.
 
 `--check` ignores comments, key order, file layout and empty
 `labels`/`annotations` maps: it only fails if normalization would change the
@@ -111,14 +118,13 @@ content or drop a resource (for example a Pod, which the common config
 skips). Resources outside `--namespaces`, `--kind`, `--exclude-kinds` or
 `--name-regex` are not checked.
 
-## Variables (`--envsubst`)
+## Variables (`--envsubst-dir`)
 
-Files and directories given with `--envsubst` are read like the other
-inputs, but `${NAME}` is replaced with the environment variable `NAME` first
+Directories given with `--envsubst-dir` are read like `--static-dir`, but `${NAME}` is replaced with the environment variable `NAME` first
 (with [simplesub](https://github.com/guettli/simplesub)).
-`subst/common/configmap.yaml`:
+`envsubst-input/configmap.yaml`:
 
-<!-- gendocs: file subst/common/configmap.yaml -->
+<!-- gendocs: file envsubst-input/configmap.yaml -->
 ```yaml
 apiVersion: v1
 kind: ConfigMap
@@ -131,14 +137,14 @@ data:
 ```
 
 ```terminal
-CLUSTER=prod kubenorm norm plain/ --envsubst subst/common -o zz_rendered/prod
+CLUSTER=prod kubenorm norm --static-dir static-input --envsubst-dir envsubst-input -o zz_rendered/prod
 ```
 
 To stdout, without `-o`:
 
-<!-- gendocs: session CLUSTER=prod kubenorm norm --envsubst subst/common -->
+<!-- gendocs: session CLUSTER=prod kubenorm norm --envsubst-dir envsubst-input -->
 ```text
-$ CLUSTER=prod kubenorm norm --envsubst subst/common
+$ CLUSTER=prod kubenorm norm --envsubst-dir envsubst-input
 # https://github.com/guettli/kubenorm version: vX.Y.Z
 ---
 apiVersion: v1
@@ -164,31 +170,31 @@ The rules are strict on purpose, so a typo can't slip through:
   can break the YAML.
 
 Directories are read recursively (`*.yaml`, `*.yml`). A file must not be
-read both as an argument and via `--envsubst`, so keep `subst/` outside the
-directories you pass as arguments. `--envsubst` can't be combined with
-`--check`. To check the placeholders only, without writing anything:
+read both as an argument and via `--envsubst-dir`, so keep `envsubst-input/`
+outside the directories you pass as arguments or to `--static-dir`.
+`--envsubst-dir` can't be combined with `--check`. To check the placeholders only, without writing anything:
 
 ```terminal
-CLUSTER=prod kubenorm norm --envsubst subst/common >/dev/null
+CLUSTER=prod kubenorm norm --envsubst-dir envsubst-input >/dev/null
 ```
 
 The output depends on the environment, so render in CI with the same
 variables. Don't put secrets in variables: they end up in `zz_rendered/`.
 
-## Templates (`--template`)
+## Templates (`--template-dir`)
 
 <!-- Jekyll would read the template syntax as Liquid. -->
 {% raw %}
-`--envsubst` only replaces variables. For conditions and loops,
-`--template` renders template files (`*.yaml.j2`, `*.yml.j2`) and
-directories with [pongo2](https://github.com/flosch/pongo2) (Django
+`--envsubst-dir` only replaces variables. For conditions and loops,
+`--template-dir` renders the template files (`*.yaml.j2`, `*.yml.j2`) of a
+directory with [pongo2](https://github.com/flosch/pongo2) (Django
 template syntax, close to Jinja) before they are read. The `.j2` suffix
 keeps YAML linters and editors from reading a template as YAML, and gives
 Jinja syntax highlighting. `--template-values` gives the template a YAML mapping as
 `values`, `env("NAME")` reads an environment variable.
-`templates/configmaps.yaml.j2`:
+`template-input/configmaps.yaml.j2`:
 
-<!-- gendocs: file templates/configmaps.yaml.j2 -->
+<!-- gendocs: file template-input/configmaps.yaml.j2 -->
 ```jinja
 {% for team in values.teams %}
 ---
@@ -208,9 +214,9 @@ data:
 {% endfor %}
 ```
 
-`templates/_owner.j2`, included above:
+`template-input/_owner.j2`, included above:
 
-<!-- gendocs: file templates/_owner.j2 -->
+<!-- gendocs: file template-input/_owner.j2 -->
 ```jinja
   owner: {{ team.owner|lower }}
 ```
@@ -227,9 +233,9 @@ teams:
   owner: Bob
 ```
 
-<!-- gendocs: session CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml -->
+<!-- gendocs: session CLUSTER=prod kubenorm norm --template-dir template-input --template-values values-prod.yaml -->
 ```text
-$ CLUSTER=prod kubenorm norm --template templates --template-values values-prod.yaml
+$ CLUSTER=prod kubenorm norm --template-dir template-input --template-values values-prod.yaml
 # https://github.com/guettli/kubenorm version: vX.Y.Z
 ---
 apiVersion: v1
@@ -255,7 +261,7 @@ metadata:
 
 The rules:
 
-- `env("NAME")` fails if `NAME` is not set, like `--envsubst`.
+- `env("NAME")` fails if `NAME` is not set, like `--envsubst-dir`.
 - **A typo is not an error**: an unknown variable or key renders as an
   empty string, as in Django, so `{{ vaules.x }}` and `{{ values.nope }}`
   both give `""`. pongo2 has no strict mode. Review the rendered output (it
@@ -281,7 +287,7 @@ The rules:
 
 - `{% include %}`, `{% extends %}` and `{% import %}` resolve names relative
   to the including file. Only files below the template path (the
-  directory given to `--template`, or the directory of the file) can be
+  directory given to `--template-dir`) can be
   read; `{% ssi %}` is not available.
 - Directories are read recursively. Only `*.yaml.j2` and `*.yml.j2`
   (any case) are rendered as manifests. Name included files for example
@@ -290,10 +296,9 @@ The rules:
   - A plain `*.yaml` or `*.yml` file in a template directory is an error,
     unless it is read in another way, like a `--template-values` or
     `--patches` file next to the templates.
-  - A template directory without templates is an error, and so is a file
-    given to `--template` without one of the suffixes.
+  - A template directory without templates is an error.
   - A template given as an argument or found in an input directory (or an
-    `--envsubst` directory) is an error, so a forgotten `--template` can't
+    `--envsubst-dir` directory) is an error, so a forgotten `--template-dir` can't
     empty the output.
 - A later `--template-values` file replaces the top-level keys of an
   earlier one, so `--template-values common.yaml --template-values prod.yaml`
@@ -301,7 +306,7 @@ The rules:
   with a mapping; duplicate keys are an error.
 - kubenorm reports the errors of all templates with file, line and column,
   and writes nothing. A file must not be read both as an argument, via
-  `--envsubst`, `--template-values` or `--patches`. `--template` can't be
+  `--envsubst-dir`, `--template-values` or `--patches`. `--template-dir` can't be
   combined with `--check`.
 
 {% endraw %}
@@ -408,7 +413,7 @@ The rules:
   `020-`, ...), the documents of a file from top to bottom. A later patch
   overrides an earlier one.
 - `${NAME}` is replaced with the environment variable `NAME` in every patch,
-  with the strict rules of [`--envsubst`](#variables---envsubst): a
+  with the strict rules of [`--envsubst-dir`](#variables---envsubst-dir): a
   variable that is not set is an error. `$patch` is not touched.
 - Patches are applied after `--add-namespace-if-missing` and
   `--overwrite-namespace`, so they target the final namespace, and before
@@ -554,7 +559,7 @@ repos:
         entry: mise exec -- kubenorm norm --check
         language: system
         types: [yaml]
-        files: ^k8s/plain/
+        files: ^k8s/static-input/
 ```
 
 The hook only sees the changed files. YAML files without `metadata`

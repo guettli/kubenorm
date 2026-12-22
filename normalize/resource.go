@@ -438,7 +438,7 @@ func findYAMLFiles(dirPath string) ([]string, error) {
 
 		if !d.IsDir() && isTemplateFile(currentPath) {
 			// Skipping it would drop its resources silently, for example
-			// if --template was forgotten.
+			// if --template-dir was forgotten.
 			return templateInputError(currentPath)
 		}
 

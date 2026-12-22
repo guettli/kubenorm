@@ -62,7 +62,7 @@ var TemplateSuffixes = []string{".yaml.j2", ".yml.j2"}
 // example _labels.j2, not *.yaml (an error) or *.yaml.j2 (rendered on its
 // own).
 //
-// otherPaths are the paths read in another way (inputs, --envsubst,
+// otherPaths are the paths read in another way (inputs, --envsubst-dir,
 // --template-values, --patches): a plain YAML file of them may be in a
 // template directory. The errors of all files are returned together.
 func ReadTemplates(templatePaths, otherPaths []string, tctx TemplateContext) ([]Resource, error) {
@@ -236,7 +236,7 @@ func isTemplateFile(path string) bool {
 }
 
 func templateInputError(path string) error {
-	return fmt.Errorf("%s is a template, read it with --template", path)
+	return fmt.Errorf("%s is a template, read it with --template-dir", path)
 }
 
 // isBelow reports whether dir is below (or equal to) root; both are

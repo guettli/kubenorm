@@ -337,7 +337,7 @@ Flags:
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)
+      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
@@ -367,27 +367,32 @@ With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
 
---envsubst reads files and directories like the arguments, but replaces
-${NAME} with the value of the environment variable NAME first. NAME is 1 to
-64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
-there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
-writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
-followed by a valid name and }. Values are inserted as they are, not quoted.
-A file must not be read both as an argument and via --envsubst.
+--static-dir reads the manifests of a directory (recursive, *.yaml and
+*.yml) as they are, like a directory given as an argument.
 
---template reads template files (*.yaml.j2, *.yml.j2) and directories
-(recursive), renders each template with pongo2 (Django syntax, close to
-Jinja: {{ ... }}, {% if %}, {% for %}, {% include %}, {% extends %}) and
-reads the result like the arguments. A *.yaml or *.yml file in a template
-directory is an error. {{ values.KEY }} is KEY of the YAML mappings of
---template-values (a top-level key of a later file replaces an earlier
-one), {{ env("NAME") }} the environment variable NAME. env() fails if NAME
-is not set, but an unknown variable or key renders as "", as in Django.
-Autoescaping is off. Includes resolve names relative to the including file
-and must stay below the template path; name them for example _labels.j2
-(not *.yaml, and *.yaml.j2 would be rendered on its own too). A template
-given as an argument or found in an input directory is an error: use
---template.
+--envsubst-dir reads a directory like --static-dir, but replaces ${NAME}
+with the value of the environment variable NAME first. NAME is 1 to 64
+characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is; there
+are no defaults like ${NAME:-x} and no escape. kubenorm fails, and writes
+nothing, if a variable is not set (set to "" is fine) or if ${ is not
+followed by a valid name and }. Values are inserted as they are, not quoted.
+A file must not be read both as an argument and via --envsubst-dir.
+
+--template-dir renders the templates (*.yaml.j2, *.yml.j2) of a directory
+(recursive) with pongo2 (Django syntax, close to Jinja: {{ ... }},
+{% if %}, {% for %}, {% include %}, {% extends %}) and reads the result
+like the arguments. A *.yaml or *.yml file in a template directory is an
+error. {{ values.KEY }} is KEY of the YAML mappings of --template-values (a
+top-level key of a later file replaces an earlier one), {{ env("NAME") }}
+the environment variable NAME. env() fails if NAME is not set, but an
+unknown variable or key renders as "", as in Django. Autoescaping is off.
+Includes resolve names relative to the including file and must stay below
+the template directory; name them for example _labels.j2 (not *.yaml, and
+*.yaml.j2 would be rendered on its own too). A template given as an
+argument or found in an input directory is an error: use --template-dir.
+
+--static-dir, --envsubst-dir and --template-dir take directories only, and
+can be repeated.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -396,21 +401,21 @@ metadata.namespace (required unless the kind is cluster-scoped; a glob, "*"
 patches the resource in every namespace). Built-in kinds get a strategic
 merge patch (like kubectl patch), other kinds a JSON merge patch (lists are
 replaced); "$patch: delete" alone drops the resource. ${NAME} is replaced in
-patches like in --envsubst. A patch that matches no resource is an error.
+patches like in --envsubst-dir. A patch that matches no resource is an error.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
-  helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
-  kubenorm norm ./k8s/plain --check
+  helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
+  kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
-  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
-  kubenorm norm plain/ --template templates/ --template-values prod.yaml -o zz_rendered/prod
+  CLUSTER=prod kubenorm norm --static-dir static-input/ --envsubst-dir envsubst-input/ -o zz_rendered/prod
+  kubenorm norm --static-dir static-input/ --template-dir template-input/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/
 
 Documentation: https://guettli.github.io/kubenorm/norm.html
 
 Usage:
-  kubenorm norm [<file|dir|->...] [flags]
+  kubenorm norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]... [flags]
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
@@ -422,7 +427,7 @@ Flags:
       --comment string                    Additional comment line at the top of each output file
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input
-      --envsubst stringArray              Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
+      --envsubst-dir stringArray          Read the manifests of this directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
@@ -434,7 +439,7 @@ Flags:
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
-      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)
+      --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
@@ -442,8 +447,9 @@ Flags:
       --set-label stringArray             Set this label (key=value, repeatable) on every resource, replacing an existing value
       --skip-name-glob string             Drop resources whose metadata.name matches this anchored glob
   -O, --skip-owned                        Drop resources with an ownerReference (controlling or not) and objects Kubernetes autogenerates
-      --template stringArray              Render the templates (*.yaml.j2, *.yml.j2) of this file or directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
-      --template-values stringArray       YAML file with a mapping, available as "values" in --template files; a top-level key of a later file replaces an earlier one (repeatable)
+      --static-dir stringArray            Read the manifests of this directory as they are, like a directory argument (repeatable)
+      --template-dir stringArray          Render the templates (*.yaml.j2, *.yml.j2) of this directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
+      --template-values stringArray       YAML file with a mapping, available as "values" in the templates of --template-dir; a top-level key of a later file replaces an earlier one (repeatable)
   -v, --verbose                           Print every written file to stderr
 ```
 

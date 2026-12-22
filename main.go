@@ -360,27 +360,32 @@ With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
 
---envsubst reads files and directories like the arguments, but replaces
-${NAME} with the value of the environment variable NAME first. NAME is 1 to
-64 characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is;
-there are no defaults like ${NAME:-x} and no escape. kubenorm fails, and
-writes nothing, if a variable is not set (set to "" is fine) or if ${ is not
-followed by a valid name and }. Values are inserted as they are, not quoted.
-A file must not be read both as an argument and via --envsubst.
+--static-dir reads the manifests of a directory (recursive, *.yaml and
+*.yml) as they are, like a directory given as an argument.
 
---template reads template files (*.yaml.j2, *.yml.j2) and directories
-(recursive), renders each template with pongo2 (Django syntax, close to
-Jinja: {{ ... }}, {% if %}, {% for %}, {% include %}, {% extends %}) and
-reads the result like the arguments. A *.yaml or *.yml file in a template
-directory is an error. {{ values.KEY }} is KEY of the YAML mappings of
---template-values (a top-level key of a later file replaces an earlier
-one), {{ env("NAME") }} the environment variable NAME. env() fails if NAME
-is not set, but an unknown variable or key renders as "", as in Django.
-Autoescaping is off. Includes resolve names relative to the including file
-and must stay below the template path; name them for example _labels.j2
-(not *.yaml, and *.yaml.j2 would be rendered on its own too). A template
-given as an argument or found in an input directory is an error: use
---template.
+--envsubst-dir reads a directory like --static-dir, but replaces ${NAME}
+with the value of the environment variable NAME first. NAME is 1 to 64
+characters a-z, A-Z, 0-9 and _. $NAME without braces stays as it is; there
+are no defaults like ${NAME:-x} and no escape. kubenorm fails, and writes
+nothing, if a variable is not set (set to "" is fine) or if ${ is not
+followed by a valid name and }. Values are inserted as they are, not quoted.
+A file must not be read both as an argument and via --envsubst-dir.
+
+--template-dir renders the templates (*.yaml.j2, *.yml.j2) of a directory
+(recursive) with pongo2 (Django syntax, close to Jinja: {{ ... }},
+{% if %}, {% for %}, {% include %}, {% extends %}) and reads the result
+like the arguments. A *.yaml or *.yml file in a template directory is an
+error. {{ values.KEY }} is KEY of the YAML mappings of --template-values (a
+top-level key of a later file replaces an earlier one), {{ env("NAME") }}
+the environment variable NAME. env() fails if NAME is not set, but an
+unknown variable or key renders as "", as in Django. Autoescaping is off.
+Includes resolve names relative to the including file and must stay below
+the template directory; name them for example _labels.j2 (not *.yaml, and
+*.yaml.j2 would be rendered on its own too). A template given as an
+argument or found in an input directory is an error: use --template-dir.
+
+--static-dir, --envsubst-dir and --template-dir take directories only, and
+can be repeated.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -389,15 +394,15 @@ metadata.namespace (required unless the kind is cluster-scoped; a glob, "*"
 patches the resource in every namespace). Built-in kinds get a strategic
 merge patch (like kubectl patch), other kinds a JSON merge patch (lists are
 replaced); "$patch: delete" alone drops the resource. ${NAME} is replaced in
-patches like in --envsubst. A patch that matches no resource is an error.
+patches like in --envsubst-dir. A patch that matches no resource is an error.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
-  helm template my-chart | kubenorm norm - static-input/ -o zz_rendered/
-  kubenorm norm ./k8s/plain --check
+  helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
+  kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
-  CLUSTER=prod kubenorm norm plain/ --envsubst subst/ -o zz_rendered/prod
-  kubenorm norm plain/ --template templates/ --template-values prod.yaml -o zz_rendered/prod
+  CLUSTER=prod kubenorm norm --static-dir static-input/ --envsubst-dir envsubst-input/ -o zz_rendered/prod
+  kubenorm norm --static-dir static-input/ --template-dir template-input/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/`
 
 func buildNormCmd() *cobra.Command {
@@ -409,18 +414,15 @@ func buildNormCmd() *cobra.Command {
 		check       bool
 		comment     string
 		verbose     bool
-		envsubst    []string
-		templates   []string
-		tplValues   []string
-		patches     []string
+		dirs        inputDirs
 	)
 
 	cmd := &cobra.Command{
-		Use:   "norm [<file|dir|->...]",
+		Use:   "norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]...",
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(envsubst) > 0 || len(templates) > 0 {
+			if dirs.any() {
 				return nil
 			}
 
@@ -434,15 +436,20 @@ func buildNormCmd() *cobra.Command {
 				return err
 			}
 
+			in, err := dirs.inputs(cmd, args)
+			if err != nil {
+				return err
+			}
+
 			if check {
-				return runCheckOnly(cmd, &flags, normInputs{args: args, envsubst: envsubst, templates: templates, templateValues: tplValues, patches: patches})
+				return runCheckOnly(cmd, &flags, in)
 			}
 
 			if cmd.Flags().Changed("remove-out-dir") {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: --remove-out-dir (-r) is deprecated and will be removed, use --clean-out-dir")
 			}
 
-			return runNorm(cmd, &flags, normInputs{args: args, envsubst: envsubst, templates: templates, templateValues: tplValues, patches: patches}, outDir, mode, comment, verbose)
+			return runNorm(cmd, &flags, in, outDir, mode, comment, verbose)
 		},
 	}
 
@@ -455,22 +462,83 @@ func buildNormCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
-	cmd.Flags().StringArrayVar(&envsubst, "envsubst", nil, "Also read this file or directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)")
-	cmd.Flags().StringArrayVar(&templates, "template", nil, "Render the templates (*.yaml.j2, *.yml.j2) of this file or directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env(\"NAME\") }} (repeatable)")
-	cmd.Flags().StringArrayVar(&tplValues, "template-values", nil, "YAML file with a mapping, available as \"values\" in --template files; a top-level key of a later file replaces an earlier one (repeatable)")
-	registerPatchesFlag(cmd, &patches)
+	dirs.register(cmd)
 
 	return cmd
+}
+
+// inputDirs are the input flags of norm: the directories, and the files
+// of --template-values and --patches.
+type inputDirs struct {
+	static, envsubst, template []string
+	templateValues, patches    []string
+
+	// Deprecated flags, which also take files.
+	oldEnvsubst, oldTemplate []string
+}
+
+func (d *inputDirs) register(cmd *cobra.Command) {
+	cmd.Flags().StringArrayVar(&d.static, "static-dir", nil, "Read the manifests of this directory as they are, like a directory argument (repeatable)")
+	cmd.Flags().StringArrayVar(&d.envsubst, "envsubst-dir", nil, "Read the manifests of this directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)")
+	cmd.Flags().StringArrayVar(&d.template, "template-dir", nil, "Render the templates (*.yaml.j2, *.yml.j2) of this directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env(\"NAME\") }} (repeatable)")
+	cmd.Flags().StringArrayVar(&d.oldEnvsubst, "envsubst", nil, "")
+	cmd.Flags().StringArrayVar(&d.oldTemplate, "template", nil, "")
+	_ = cmd.Flags().MarkHidden("envsubst")
+	_ = cmd.Flags().MarkHidden("template")
+	cmd.Flags().StringArrayVar(&d.templateValues, "template-values", nil, "YAML file with a mapping, available as \"values\" in the templates of --template-dir; a top-level key of a later file replaces an earlier one (repeatable)")
+	registerPatchesFlag(cmd, &d.patches)
+}
+
+func (d *inputDirs) any() bool {
+	return len(d.static)+len(d.envsubst)+len(d.template)+len(d.oldEnvsubst)+len(d.oldTemplate) > 0
+}
+
+// inputs checks that the directory flags name directories and returns the
+// inputs: the arguments and --static-dir, --envsubst-dir and --template-dir
+// (with their deprecated forms, which also take files).
+func (d *inputDirs) inputs(cmd *cobra.Command, args []string) (normInputs, error) {
+	for _, f := range []struct {
+		name  string
+		paths []string
+	}{{"--static-dir", d.static}, {"--envsubst-dir", d.envsubst}, {"--template-dir", d.template}} {
+		for _, p := range f.paths {
+			info, err := os.Stat(p)
+			if err != nil {
+				return normInputs{}, fmt.Errorf("%s %s: %w", f.name, p, err)
+			}
+
+			if !info.IsDir() {
+				return normInputs{}, fmt.Errorf("%s %s: not a directory", f.name, p)
+			}
+		}
+	}
+
+	for _, old := range []struct {
+		name, replacement string
+		paths             []string
+	}{{"--envsubst", "--envsubst-dir", d.oldEnvsubst}, {"--template", "--template-dir", d.oldTemplate}} {
+		if len(old.paths) > 0 {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is deprecated and will be removed, use %s\n", old.name, old.replacement)
+		}
+	}
+
+	return normInputs{
+		args:           slices.Concat(args, d.static),
+		envsubst:       slices.Concat(d.envsubst, d.oldEnvsubst),
+		templates:      slices.Concat(d.template, d.oldTemplate),
+		templateValues: d.templateValues,
+		patches:        d.patches,
+	}, nil
 }
 
 // runCheckOnly is norm --check, which reads the inputs as they are.
 func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
 	if len(in.envsubst) > 0 {
-		return errors.New("--check and --envsubst are mutually exclusive")
+		return errors.New("--check and --envsubst-dir are mutually exclusive")
 	}
 
 	if len(in.templates) > 0 || len(in.templateValues) > 0 {
-		return errors.New("--check and --template are mutually exclusive")
+		return errors.New("--check and --template-dir are mutually exclusive")
 	}
 
 	if len(in.patches) > 0 {
@@ -481,7 +549,7 @@ func runCheckOnly(cmd *cobra.Command, flags *normFlags, in normInputs) error {
 }
 
 func registerPatchesFlag(cmd *cobra.Command, patches *[]string) {
-	cmd.Flags().StringArrayVar(patches, "patches", nil, "Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst; a patch that matches nothing is an error (repeatable)")
+	cmd.Flags().StringArrayVar(patches, "patches", nil, "Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)")
 }
 
 // normInputs are the paths norm reads.
@@ -543,14 +611,14 @@ func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 	}
 }
 
-// readNormInputs reads the inputs, the --envsubst paths (see
-// normalize.ReadPathsEnvsubst) and the --template paths (see
+// readNormInputs reads the inputs, the --envsubst-dir paths (see
+// normalize.ReadPathsEnvsubst) and the --template-dir paths (see
 // normalize.ReadTemplates). The templates are rendered before stdin is
 // read, so an error comes at once and not after a slow "helm template" in
 // front of kubenorm; their resources come last.
 func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, error) {
 	if len(in.templateValues) > 0 && len(in.templates) == 0 {
-		return nil, errors.New("--template-values needs --template")
+		return nil, errors.New("--template-values needs --template-dir")
 	}
 
 	var templated []normalize.Resource
@@ -581,7 +649,7 @@ func readNormInputs(cmd *cobra.Command, in normInputs) ([]normalize.Resource, er
 	return resources, nil
 }
 
-// readArgsEnvsubst reads the inputs and the --envsubst paths.
+// readArgsEnvsubst reads the inputs and the --envsubst-dir paths.
 func readArgsEnvsubst(cmd *cobra.Command, in normInputs) ([]normalize.Resource, error) {
 	if len(in.envsubst) == 0 {
 		return normalize.ReadPaths(in.args, cmd.InOrStdin())
@@ -1154,7 +1222,7 @@ func referenceDoc(root *cobra.Command) ([]byte, error) {
 	b.WriteString("---\ntitle: CLI reference\nnav_order: 7\n---\n\n# CLI reference\n\n")
 	b.WriteString("The output of `kubenorm COMMAND --help`, generated by `go run . gendocs`.\n")
 	// Jekyll reads {{ and {% as Liquid, also inside code blocks, and the
-	// help of --template shows template syntax.
+	// help of --template-dir shows template syntax.
 	b.WriteString("{% raw %}\n")
 
 	start := b.Len()
