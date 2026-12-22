@@ -54,6 +54,14 @@ Skipped resources  old  new
 The summary at the end goes to stderr, see
 [skipped resources](#skipped-resources) below.
 
+Known tools: Helm, Argo CD, Flux, Fleet and other Wrangler objectsets,
+Rancher, kapp, `kubectl apply`, `--rendered-by`, Config Sync, kpt/cli-utils
+inventories, OLM, cert-manager, Kyverno generate rules, Crossplane, Gardener,
+the Kubernetes addon-manager, Kluctl, and the copies of Reflector, kubed
+(config-syncer) and kubernetes-replicator. A copy is named first: it carries
+the labels and annotations of its source, so the hints after it may describe
+the source. Add your own tools with `ownerHints` (see [Config](config.md)).
+
 A namespace that exists on one side only (neither its Namespace object nor
 any resource in it is on the other side) gets one line for all its
 resources, with the tools that seem to manage them:
@@ -64,14 +72,6 @@ Only in new: namespace team (12 resources) managed by: helm release team/web
 
 A namespace with a single resource, and every resource with `--full`, is
 reported per resource as above.
-
-Known tools: Helm, Argo CD, Flux, Fleet and other Wrangler objectsets,
-Rancher, kapp, `kubectl apply`, `--rendered-by`, Config Sync, kpt/cli-utils
-inventories, OLM, cert-manager, Kyverno generate rules, Crossplane, Gardener,
-the Kubernetes addon-manager, Kluctl, and the copies of Reflector, kubed
-(config-syncer) and kubernetes-replicator. A copy is named first: it carries
-the labels and annotations of its source, so the hints after it may describe
-the source. Add your own tools with `ownerHints` (see [Config](config.md)).
 
 Use `--full` to see the content as a diff from or to `/dev/null`. It labels
 every resource with `a/<normalized path>` and `b/<normalized path>`, like
@@ -131,7 +131,7 @@ warning, so a misspelled namespace does not look like "no differences".
 Entries that are not a valid namespace name, glob or `_cluster` are an
 error.
 
-`--exclude-namespaces` (also for `norm`, `explain` and `norm --check`)
+`--exclude-namespaces` (also for `norm`, including `--check`, and `explain`)
 does the opposite: it drops the namespaces of a comma-separated list of
 names and globs, the Namespace object and everything inside, like
 `excludeNamespaces` in a [config](config.md):

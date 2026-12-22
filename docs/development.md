@@ -7,7 +7,7 @@ nav_order: 11
 
 - `mise install` installs the tools of `mise.toml` (go, prek, golangci-lint,
   betterleaks for the secrets hook, helm for
-  `scripts/render-golden-inputs.sh` and lychee for the links of the docs)
+  `scripts/render-golden-inputs.sh` and lychee to check the links in the docs)
   in the versions CI uses,
   `prek install` the git hook. `prek run --all-files` runs the same checks
   as CI.
@@ -30,9 +30,10 @@ nav_order: 11
   normalized output (the `want.yaml` of a golden test with unchanged input)
   needs the label `output-change`, see [Upgrading](upgrading.md).
   Removing or changing a command, a flag or an exported identifier of the
-  `normalize` package needs a new major version (module path
-  `github.com/guettli/kubenorm/v2`, tagged by hand); the `api-compat` job
-  of CI runs `gorelease` on `normalize`, so its API may only grow.
+  Go packages `normalize` and `podselector` needs a new major version
+  (module path `github.com/guettli/kubenorm/v2`, tagged by hand); the
+  `api-compat` job of CI runs `gorelease` on the module, so their API may
+  only grow.
   Deprecate instead of removing. A stricter check that turns silently
   wrong output into an error may come with a minor release: list it in
   [Stricter checks](upgrading.md#stricter-checks).

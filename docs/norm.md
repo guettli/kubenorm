@@ -10,10 +10,11 @@ Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
 any combination.
 
 Stdin is read only if `-` is given. Without `-`, `norm` fails if stdin has
-content (a pipe or a non-empty file) instead of silently ignoring it, so
-`helm template ... | kubenorm norm --static-dir DIR` (the `-` forgotten)
-does not lose the output of helm. The check is best effort: it sees only
-content that is there when the inputs are read, an empty pipe passes. A
+content (a pipe, or a file with unread content) instead of silently
+ignoring it, so `helm template ... | kubenorm norm --static-dir DIR` (the
+`-` forgotten) does not lose the output of helm. The check is best effort:
+it sees only content that is there when the inputs are read; an empty pipe
+passes. Pipes are checked on Linux and macOS only, not on Windows. A
 terminal and `/dev/null` are fine. Where stdin has unrelated content, for
 example in a `while read` loop, redirect it from `/dev/null`:
 `kubenorm norm --static-dir DIR -o out </dev/null`. See
