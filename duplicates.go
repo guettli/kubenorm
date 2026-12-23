@@ -9,11 +9,14 @@ import (
 )
 
 func buildDuplicatesCmd() *cobra.Command {
+	var stdin inputDirs // no directory flags: only implicit stdin
+
 	return &cobra.Command{
 		Use:   "duplicates <file|dir|->...",
 		Short: "Find resources that are defined more than once",
-		Long: `Read manifests from files, directories (recursive) and stdin ("-") and list
-every resource that is defined more than once, with the files that define
+		Long: `Read manifests from files, directories (recursive) and stdin ("-", or
+implicit if there is no argument and stdin is a file) and list every
+resource that is defined more than once, with the files that define
 it. Exit 1 if there is a duplicate. The resources are not normalized. A
 resource is identified by group, kind, namespace and name, like in the
 api-server: the same resource in two API versions is a duplicate, and the
@@ -28,9 +31,14 @@ applied to one cluster together.
 
 Example:
   kubenorm duplicates zz_rendered`,
-		Args: cobra.MinimumNArgs(1),
+		Args: stdin.minimumArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resources, err := readInputs(cmd, inputs{args: args})
+			in, err := stdin.resolve(args)
+			if err != nil {
+				return err
+			}
+
+			resources, err := readInputs(cmd, in)
 			if err != nil {
 				return err
 			}

@@ -26,41 +26,25 @@ func runCheckOnly(cmd *cobra.Command, flags *normFlags, in inputs) error {
 		return errors.New("--check and --patches are mutually exclusive")
 	}
 
-	return runCheck(cmd, flags, in.args)
+	return runCheck(cmd, flags, in)
 }
 
-func runCheck(cmd *cobra.Command, flags *normFlags, args []string) error {
+func runCheck(cmd *cobra.Command, flags *normFlags, in inputs) error {
 	normOpts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 
-	resources, err := readInputs(cmd, inputs{args: args})
+	resources, origins, err := readInputsOrigins(cmd, in)
 	if err != nil {
 		return err
 	}
 
 	noteSOPS(cmd, resources)
 
-	// Only the scope filters (CLI flags) limit the raw side, so every change
-	// and every resource dropped by the config shows up in the diff.
-	cli, err := flags.cliConfig()
-	if err != nil {
-		return err
-	}
+	normOpts = withInputNamespaces(normOpts, origins)
 
-	rawOpts, err := flags.scopeOptions(cli)
-	if err != nil {
-		return err
-	}
-
-	// Process modifies the objects in place, so keep a copy of the input.
-	clones := normalize.CloneResources(resources)
-
-	var redacted []string
-	if normOpts.RedactSecrets {
-		redacted = redactInputs(clones)
-	}
+	check := newNormalizedCheck(resources, normOpts.RedactSecrets)
 
 	kept, err := normOpts.Process(resources)
 	if err != nil {
@@ -69,23 +53,10 @@ func runCheck(cmd *cobra.Command, flags *normFlags, args []string) error {
 
 	warnUnmatchedNamespaces(cmd.ErrOrStderr(), normOpts, resources)
 
-	// Compare file by file: separate trees (one per cluster, say) may
-	// legitimately contain the same resource.
-	sourceDiffs, err := diffBySource(checkPairs(resources, clones, kept, rawOpts), func(source string) labels {
-		return func(rel string) (string, string) {
-			return normalize.SourceLabel(source), "normalized: " + rel
-		}
-	})
+	notNormalized, err := check.compare(cmd.OutOrStdout(), cmd.ErrOrStderr(), flags, kept)
 	if err != nil {
 		return err
 	}
-
-	notNormalized, err := writeSourceDiffs(cmd.OutOrStdout(), sourceDiffs)
-	if err != nil {
-		return err
-	}
-
-	notNormalized = addRedacted(cmd.ErrOrStderr(), notNormalized, redacted)
 
 	if len(notNormalized) == 0 {
 		return nil
@@ -94,6 +65,63 @@ func runCheck(cmd *cobra.Command, flags *normFlags, args []string) error {
 	fmt.Fprintf(cmd.ErrOrStderr(), "not normalized: %s\n", strings.Join(notNormalized, " "))
 
 	return errDifferences
+}
+
+// normalizedCheck compares resources with their normalized version, for
+// norm --check and --normalized-dir.
+type normalizedCheck struct {
+	// originals are the resources to check, which Process changes in
+	// place; clones are copies of them, taken before.
+	originals, clones []normalize.Resource
+	// redacted are the labels of the sources with values which
+	// --redact-secrets hides.
+	redacted []string
+}
+
+// newNormalizedCheck copies the resources to check. Call it before Process.
+func newNormalizedCheck(resources []normalize.Resource, redactSecrets bool) normalizedCheck {
+	c := normalizedCheck{originals: resources, clones: normalize.CloneResources(resources)}
+
+	if redactSecrets {
+		c.redacted = redactInputs(c.clones)
+	}
+
+	return c
+}
+
+// compare writes the diff of every source file that is not normalized to w
+// and returns their labels; kept is the result of Process. Comments, key
+// order and the file layout are ignored.
+func (c normalizedCheck) compare(w, stderr io.Writer, flags *normFlags, kept []normalize.Resource) ([]string, error) {
+	// Only the scope filters (CLI flags) limit the raw side, so every change
+	// and every resource dropped by the config shows up in the diff.
+	cli, err := flags.cliConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	rawOpts, err := flags.scopeOptions(cli)
+	if err != nil {
+		return nil, err
+	}
+
+	// Compare file by file: separate trees (one per cluster, say) may
+	// legitimately contain the same resource.
+	sourceDiffs, err := diffBySource(checkPairs(c.originals, c.clones, kept, rawOpts), func(source string) labels {
+		return func(rel string) (string, string) {
+			return normalize.SourceLabel(source), "normalized: " + rel
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	notNormalized, err := writeSourceDiffs(w, sourceDiffs)
+	if err != nil {
+		return nil, err
+	}
+
+	return addRedacted(stderr, notNormalized, c.redacted), nil
 }
 
 // checkPairs pairs every resource with its normalized version. Process

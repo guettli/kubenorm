@@ -9,13 +9,17 @@ import (
 )
 
 func buildAPIVersionsCmd() *cobra.Command {
-	var separator string
+	var (
+		separator string
+		stdin     inputDirs // no directory flags: only implicit stdin
+	)
 
 	cmd := &cobra.Command{
 		Use:   "api-versions <file|dir|->...",
 		Short: "List the API versions served by CRDs, for helm template --api-versions",
 		Long: `Read CustomResourceDefinitions from files, directories (recursive) and stdin
-("-") and print every API version they serve, as "group/version" and
+("-", or implicit if there is no argument and stdin is a file) and print
+every API version they serve, as "group/version" and
 "group/version/Kind", sorted and comma-separated, the format of
 helm template --api-versions. Other resources are ignored.
 
@@ -30,9 +34,14 @@ Examples:
   helm template my-chart --api-versions "$api_versions"
 
   kubenorm api-versions zz_rendered/crds --separator ' ' | tr ' ' '\n'`,
-		Args: cobra.MinimumNArgs(1),
+		Args: stdin.minimumArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resources, err := readInputs(cmd, inputs{args: args})
+			in, err := stdin.resolve(args)
+			if err != nil {
+				return err
+			}
+
+			resources, err := readInputs(cmd, in)
 			if err != nil {
 				return err
 			}

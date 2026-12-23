@@ -439,6 +439,10 @@ func (o *Options) validate() error {
 		return errors.New("add-namespace-if-missing and overwrite-namespace are mutually exclusive")
 	}
 
+	if o.AddNamespaceIfMissingFunc != nil && o.OverwriteNamespace != "" {
+		return errors.New("add-namespace-if-missing func and overwrite-namespace are mutually exclusive")
+	}
+
 	for _, ns := range []string{o.AddNamespaceIfMissing, o.OverwriteNamespace} {
 		if ns == "" {
 			continue
@@ -507,48 +511,106 @@ func validateMetadataValues(labels, annotations map[string]string) error {
 	return nil
 }
 
-// namespaceMove describes how --add-namespace-if-missing or
-// --overwrite-namespace moves namespaces.
+// namespaceMove describes how --add-namespace-if-missing,
+// --input-namespace or --overwrite-namespace moves namespaces.
 type namespaceMove struct {
 	target string
 	reason string
 	// moved holds the namespaces that move to target.
 	moved map[string]bool
 	// inInput holds the namespaces of the namespaced resources in the input,
-	// and target.
+	// and every target. It is shared by the moves of a run.
 	inInput map[string]bool
+}
+
+// namespaceMoves are the moves of a run: the one for every resource, and
+// the ones of AddNamespaceIfMissingFunc, by index of the resource.
+type namespaceMoves struct {
+	all     *namespaceMove
+	byIndex map[int]*namespaceMove
+}
+
+// of returns the move for the i-th resource, or nil.
+func (m *namespaceMoves) of(i int) *namespaceMove {
+	if move, ok := m.byIndex[i]; ok {
+		return move
+	}
+
+	return m.all
 }
 
 // namespaceMove decides which namespaces move: with OverwriteNamespace every
 // namespace of a namespaced resource in the input (and ""), with
-// AddNamespaceIfMissing only "". It returns nil if no namespace option is set.
-func (o *Options) namespaceMove(resources []Resource, scope *scopeResolver) *namespaceMove {
-	m := &namespaceMove{moved: map[string]bool{"": true}, inInput: map[string]bool{}}
-
-	switch {
-	case o.OverwriteNamespace != "":
-		m.target, m.reason = o.OverwriteNamespace, "--overwrite-namespace"
-	case o.AddNamespaceIfMissing != "":
-		m.target, m.reason = o.AddNamespaceIfMissing, "--add-namespace-if-missing"
-	default:
-		return nil
-	}
+// AddNamespaceIfMissing and AddNamespaceIfMissingFunc only "". It fails if
+// AddNamespaceIfMissingFunc returns an invalid namespace.
+func (o *Options) namespaceMove(resources []Resource, scope *scopeResolver) (*namespaceMoves, error) {
+	inInput := map[string]bool{}
 
 	for _, r := range resources {
 		u := r.Unstructured()
 		if !r.SOPSEncrypted && !scope.isClusterScoped(u.GroupVersionKind().GroupKind()) {
-			m.inInput[u.GetNamespace()] = true
+			inInput[u.GetNamespace()] = true
 		}
 	}
 
-	if o.OverwriteNamespace != "" {
-		maps.Copy(m.moved, m.inInput)
+	moves := &namespaceMoves{byIndex: map[int]*namespaceMove{}}
+	newMove := func(target, reason string) *namespaceMove {
+		return &namespaceMove{target: target, reason: reason, moved: map[string]bool{"": true}, inInput: inInput}
 	}
 
-	// After the move the target namespace is in use.
-	m.inInput[m.target] = true
+	switch {
+	case o.OverwriteNamespace != "":
+		moves.all = newMove(o.OverwriteNamespace, "--overwrite-namespace")
+		maps.Copy(moves.all.moved, inInput)
+	case o.AddNamespaceIfMissing != "":
+		moves.all = newMove(o.AddNamespaceIfMissing, "--add-namespace-if-missing")
+	}
 
-	return m
+	if moves.all != nil {
+		// After the move the target namespace is in use.
+		inInput[moves.all.target] = true
+	}
+
+	err := o.funcMoves(resources, scope, moves, newMove)
+
+	return moves, err
+}
+
+// funcMoves adds the moves of AddNamespaceIfMissingFunc. Its namespace
+// counts as in use only if a resource gets it.
+func (o *Options) funcMoves(resources []Resource, scope *scopeResolver, moves *namespaceMoves, newMove func(target, reason string) *namespaceMove) error {
+	if o.AddNamespaceIfMissingFunc == nil {
+		return nil
+	}
+
+	byTarget := map[string]*namespaceMove{}
+
+	for i, r := range resources {
+		ns := o.AddNamespaceIfMissingFunc(i, r)
+		if ns == "" || r.SOPSEncrypted {
+			continue
+		}
+
+		move, ok := byTarget[ns]
+		if !ok {
+			err := validateNamespaceName(ns)
+			if err != nil {
+				return fmt.Errorf("%s: %w", describe(r), err)
+			}
+
+			move = newMove(ns, "--input-namespace")
+			byTarget[ns] = move
+		}
+
+		moves.byIndex[i] = move
+
+		u := r.Unstructured()
+		if u.GetNamespace() == "" && !scope.isClusterScoped(u.GroupVersionKind().GroupKind()) {
+			move.inInput[ns] = true
+		}
+	}
+
+	return nil
 }
 
 // to returns the new namespace for something in namespace old, or "" if it

@@ -18,16 +18,18 @@ func buildExplainCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]...",
+		Use:   "explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir|--normalized-dir DIR]...",
 		Short: "Show which rule changes or drops what",
 		Long: `Normalize like "norm" and print, for every resource, each change and the
 rule or option that made it. Useful to write and debug your own config.
 
   - removed field     + added field     ~ changed value
 
-The inputs are read like by norm: files, directories, stdin ("-"),
---static-dir, --envsubst-dir, --template-dir with --template-values, and
---patches. A pod selector that matches no pod and an unknown field are
+The inputs are read like by norm: files, directories, stdin ("-", or
+implicit if there is no other input and stdin is a file), --static-dir,
+--envsubst-dir, --template-dir with --template-values, --patches and
+--input-namespace. --normalized-dir is read like --static-dir: the
+explanation shows what is not normalized. A pod selector that matches no pod and an unknown field are
 warnings, so the explanation is still shown. A resource that makes norm
 fail because of --reject-kinds or --helm-hooks=fail is shown with
 "rejected"; a Helm hook that --helm-hooks=drop drops with "dropped".
@@ -56,6 +58,11 @@ func runExplain(cmd *cobra.Command, flags *normFlags, dirs *inputDirs, args []st
 		return err
 	}
 
+	err = checkNamespaceFlags(flags, in)
+	if err != nil {
+		return err
+	}
+
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -71,12 +78,14 @@ func runExplain(cmd *cobra.Command, flags *normFlags, dirs *inputDirs, args []st
 		return err
 	}
 
-	resources, err := readInputs(cmd, in)
+	resources, origins, err := readInputsOrigins(cmd, in)
 	if err != nil {
 		return err
 	}
 
 	noteSOPS(cmd, resources)
+
+	opts = withInputNamespaces(opts, origins)
 
 	explanations, err := opts.Explain(resources)
 	if err != nil {

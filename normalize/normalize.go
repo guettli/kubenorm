@@ -100,6 +100,14 @@ type Options struct {
 	// left alone. Applied before filtering.
 	AddNamespaceIfMissing string
 
+	// AddNamespaceIfMissingFunc, if set, returns the namespace that the
+	// i-th resource r of the slice given to Process, ProcessSkipped or
+	// Explain gets instead of AddNamespaceIfMissing, if it is namespaced
+	// and has none; "" leaves r to AddNamespaceIfMissing. Use it to put the
+	// namespace of a chart on its resources only, when they are processed
+	// together with others. It excludes OverwriteNamespace.
+	AddNamespaceIfMissingFunc func(i int, r Resource) string
+
 	// OverwriteNamespace sets metadata.namespace on all namespaced resources,
 	// replacing an existing value. Applied before filtering.
 	OverwriteNamespace string
@@ -221,7 +229,8 @@ func identityOf(item *unstructured.Unstructured, isNamespaced bool) objectIdenti
 //
 // Unlike Process, it handles a single object and skips everything that needs
 // the other resources or decides about keeping one: no namespace options
-// (AddNamespaceIfMissing, OverwriteNamespace), no filters (skip rules,
+// (AddNamespaceIfMissing, AddNamespaceIfMissingFunc,
+// OverwriteNamespace), no filters (skip rules,
 // excludeNamespaces, Namespaces, Kinds, ExcludeKinds, NameRegex, SkipOwned; see Include)
 // and no rules from CRDs in the input (quantities, defaults, schema
 // pruning; use WithCRDs).
