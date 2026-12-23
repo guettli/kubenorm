@@ -144,6 +144,17 @@ type Options struct {
 	// it, and a field that a removeFields rule removes is no error.
 	StrictUnknownFields bool
 
+	// RejectKinds makes Process fail (ErrRejectedKind) if a resource whose
+	// kind matches one of these globs is kept after the filters, for
+	// example "Secret" for manifests in git. rejectKinds of the config
+	// adds more globs.
+	RejectKinds []string
+
+	// HelmHooks tells what Process does with Helm hooks (the annotation
+	// HelmHookAnnotation). "" uses helmHooks of the config, else
+	// HelmHooksKeep.
+	HelmHooks HelmHooks
+
 	// Warn receives warnings about the input, for example a reference to a
 	// namespace that the namespace options cannot move. Nil discards them.
 	Warn func(msg string)

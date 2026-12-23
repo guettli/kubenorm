@@ -33,6 +33,13 @@ if err != nil {
 opts.Patches = patches
 ```
 
+`Options.RejectKinds` (and `rejectKinds` of the config) makes `Process`
+fail with `ErrRejectedKind` for a kept resource of such a kind;
+`Options.HelmHooks` (`HelmHooksWarn`, `HelmHooksFail`, `HelmHooksDrop`;
+the zero value uses `helmHooks` of the config, else keeps hooks silently)
+handles Helm hooks like `--helm-hooks`. `Explain` does not fail for them,
+it sets `Explanation.Rejected`.
+
 ## Pod selectors
 
 The package `podselector` finds the label selectors of pod affinity, pod

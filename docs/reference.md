@@ -278,6 +278,7 @@ Flags:
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --full                              Show the whole content of resources that exist on one side only, as a diff from or to /dev/null (git apply compatible output)
+      --helm-hooks string                 What to do with Helm hooks (annotation helm.sh/hook), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config) (default "warn")
   -h, --help                              help for diff
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
@@ -290,6 +291,7 @@ Flags:
       --output string                     Output format: text (unified diff), stat (summary per resource) or json (for scripts: {"version": 1, "resources": [...]} with one entry per differing resource) (default "text")
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --reject-kinds stringArray          Fail, and write nothing, if a resource of a kind matching these globs (comma-separated, repeatable, e.g. 'Secret') is left after the filters (adds to rejectKinds of the config)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -338,7 +340,9 @@ rule or option that made it. Useful to write and debug your own config.
 The inputs are read like by norm: files, directories, stdin ("-"),
 --static-dir, --envsubst-dir, --template-dir with --template-values, and
 --patches. A pod selector that matches no pod and an unknown field are
-warnings, so the explanation is still shown.
+warnings, so the explanation is still shown. A resource that makes norm
+fail because of --reject-kinds or --helm-hooks=fail is shown with
+"rejected"; a Helm hook that --helm-hooks=drop drops with "dropped".
 
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml
@@ -357,6 +361,7 @@ Flags:
       --envsubst-dir stringArray          Read the manifests of this directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
+      --helm-hooks string                 What to do with Helm hooks (annotation helm.sh/hook), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config) (default "warn")
   -h, --help                              help for explain
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
@@ -368,6 +373,7 @@ Flags:
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --reject-kinds stringArray          Fail, and write nothing, if a resource of a kind matching these globs (comma-separated, repeatable, e.g. 'Secret') is left after the filters (adds to rejectKinds of the config)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value
@@ -403,6 +409,15 @@ directory.
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
+
+Helm hooks (resources with the annotation helm.sh/hook: pre-install, test,
+...) are applied by Flux and kubectl like normal resources, once and
+together with the others. --helm-hooks=warn (the default) keeps them and
+writes one warning per hook to stderr, fail makes them an error (nothing is
+written), drop drops them like a filter, keep keeps them silently.
+--reject-kinds Secret fails, and writes nothing, if a Secret is left after
+the filters; the error names each resource and its source. Both apply after
+the filters, also with --check.
 
 --static-dir reads the manifests of a directory (recursive, *.yaml and
 *.yml) as they are, like a directory given as an argument.
@@ -471,6 +486,7 @@ Flags:
       --envsubst-dir stringArray          Read the manifests of this directory, but replace ${NAME} with the environment variable NAME first; fails if a variable is not set (repeatable)
       --exclude-kinds string              Drop kinds matching these globs (comma-separated, e.g. 'CustomResourceDefinition')
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
+      --helm-hooks string                 What to do with Helm hooks (annotation helm.sh/hook), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config) (default "warn")
   -h, --help                              help for norm
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
@@ -483,6 +499,7 @@ Flags:
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
+      --reject-kinds stringArray          Fail, and write nothing, if a resource of a kind matching these globs (comma-separated, repeatable, e.g. 'Secret') is left after the filters (adds to rejectKinds of the config)
       --rendered-by string                Set the annotation kubenorm.guettli.github.io/rendered-by to this value (e.g. the script that renders the manifests) on every resource
       --secrets-as-stringdata             Convert base64 Secret data to stringData
       --set-annotation stringArray        Set this annotation (key=value, repeatable) on every resource, replacing an existing value

@@ -29,6 +29,15 @@ With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
 
+Helm hooks (resources with the annotation helm.sh/hook: pre-install, test,
+...) are applied by Flux and kubectl like normal resources, once and
+together with the others. --helm-hooks=warn (the default) keeps them and
+writes one warning per hook to stderr, fail makes them an error (nothing is
+written), drop drops them like a filter, keep keeps them silently.
+--reject-kinds Secret fails, and writes nothing, if a Secret is left after
+the filters; the error names each resource and its source. Both apply after
+the filters, also with --check.
+
 --static-dir reads the manifests of a directory (recursive, *.yaml and
 *.yml) as they are, like a directory given as an argument.
 

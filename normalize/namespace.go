@@ -464,6 +464,11 @@ func (o *Options) validate() error {
 		}
 	}
 
+	err := o.validateRejects()
+	if err != nil {
+		return err
+	}
+
 	return validateMetadataValues(o.SetLabels, o.SetAnnotations)
 }
 

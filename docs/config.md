@@ -67,6 +67,11 @@ keepFields:                    # never removed by removeFields or pruning
   - kind: Deployment
     fields:
       - metadata.annotations.configmanagement\.gke\.io/token
+
+rejectKinds:                   # norm fails if one of these is left (kind globs)
+  - Secret
+
+helmHooks: fail                # warn (default), fail, drop or keep
 ```
 
 - Matchers (`group`, `kind`, `namespace`, `name`) are globs; omitted means `*`.
@@ -159,6 +164,15 @@ keepFields:                    # never removed by removeFields or pruning
   before it. Lowercase letters, digits and `-`, starting with a letter,
   unique within the section of the file. Every rule of the common config has
   one.
+- `rejectKinds` lists kind globs (like `--kind`): `norm`, `diff` and
+  `--check` fail if a resource of such a kind is left after the filters, see
+  [Rejected kinds](norm.md#rejected-kinds). The lists of all config files
+  and `--reject-kinds` add up.
+- `helmHooks` sets what happens to Helm hooks (annotation `helm.sh/hook`):
+  `warn`, `fail`, `drop` or `keep`, see [Helm hooks](norm.md#helm-hooks).
+  The last config file that sets it wins; `--helm-hooks` overrides it.
+  Unlike `--helm-hooks=drop`, `helmHooks: drop` is a rule like
+  `skipResources`: `--check` fails for a hook.
 - The config is parsed strictly; unknown keys are an error.
 
 `--config FILE` (repeatable) adds your rules to the common config,

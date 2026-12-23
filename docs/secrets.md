@@ -6,7 +6,11 @@ nav_order: 1
 
 # Secrets
 
-Secret values are kept as they are: the files are your own input.
+Secret values are kept as they are: the files are your own input. To keep
+Secrets out of rendered manifests in git altogether, `--reject-kinds Secret`
+(or `rejectKinds: [Secret]` in `.kubenorm.yaml`) makes `norm` fail, and
+write nothing, if a Secret is left, see
+[Rejected kinds](norm.md#rejected-kinds).
 
 ## Redact (`--redact-secrets`)
 

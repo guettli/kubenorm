@@ -27,9 +27,15 @@ func podTemplatesOf(u map[string]any) []podselector.Template {
 // for a pod selector that matches no pod of the input.
 var ErrUnmatchedPodSelector = errors.New("pod selectors that match no pod of the input")
 
-// filterNormalizeAndCheck is filterAndNormalize, and checks the pod
-// selectors of the kept resources, see unmatchedPodSelectors.
+// filterNormalizeAndCheck is filterAndNormalize, and checks the kept
+// resources for rejected kinds and Helm hooks (see checkRejected) and their
+// pod selectors (see unmatchedPodSelectors).
 func (o *Options) filterNormalizeAndCheck(candidates []candidate) ([]Resource, []Skipped, error) {
+	err := o.checkRejected(candidates)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	if o.Warn == nil && !o.StrictPodSelectors {
 		return o.filterAndNormalize(candidates)
 	}

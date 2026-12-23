@@ -27,11 +27,15 @@ type Explanation struct {
 	// Dropped is the reason why the resource is not part of the output, or
 	// "" if it is kept.
 	Dropped string
-	Changes []Change
+	// Rejected is the reason why Process fails for the resource
+	// (RejectKinds, HelmHooksFail), or "". Explain does not fail for it.
+	Rejected string
+	Changes  []Change
 }
 
 // Explain processes the resources like Process and reports, per resource,
-// every change and the rule that made it.
+// every change and the rule that made it. Unlike Process it does not fail
+// for rejected kinds and Helm hooks, see Explanation.Rejected.
 func (o *Options) Explain(resources []Resource) ([]Explanation, error) {
 	_, _, explanations, err := o.process(resources, true)
 

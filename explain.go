@@ -28,7 +28,9 @@ rule or option that made it. Useful to write and debug your own config.
 The inputs are read like by norm: files, directories, stdin ("-"),
 --static-dir, --envsubst-dir, --template-dir with --template-values, and
 --patches. A pod selector that matches no pod and an unknown field are
-warnings, so the explanation is still shown.
+warnings, so the explanation is still shown. A resource that makes norm
+fail because of --reject-kinds or --helm-hooks=fail is shown with
+"rejected"; a Helm hook that --helm-hooks=drop drops with "dropped".
 
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml`,
@@ -124,6 +126,10 @@ func formatExplanations(explanations []normalize.Explanation) string {
 			fmt.Fprintf(&b, "  dropped: %s\n", e.Dropped)
 		case len(e.Changes) == 0:
 			b.WriteString("  unchanged\n")
+		}
+
+		if e.Rejected != "" {
+			fmt.Fprintf(&b, "  rejected, norm fails: %s\n", e.Rejected)
 		}
 
 		for _, c := range e.Changes {

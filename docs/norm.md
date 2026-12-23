@@ -131,8 +131,11 @@ but print a warning and will be removed with the next major version.
 `labels`/`annotations` maps: it only fails if normalization would change the
 content or drop a resource (for example a Pod, which the common config
 skips). Resources that `--namespaces`, `--kind`, `--exclude-kinds`,
-`--name-regex`, `--exclude-namespaces`, `--skip-name-glob` or `--skip-owned`
-drop are not checked.
+`--name-regex`, `--exclude-namespaces`, `--skip-name-glob`, `--skip-owned` or
+`--helm-hooks=drop` drop are not checked; `helmHooks: drop` in a config file
+is a rule like `skipResources`, so `--check` fails for a hook. A Helm hook
+with `--helm-hooks=fail` and a kind of `--reject-kinds` make `--check` fail
+with exit code 2, like `norm` without `--check`.
 
 ## Variables (`--envsubst-dir`)
 
@@ -542,6 +545,57 @@ Use it for `helm template` (rendering for review, diff or RMP), not for
 `helm install` / `helm upgrade`: the common config drops resources like bare
 Pods, which would then not be deployed.
 
+## Helm hooks
+
+`helm template` renders the hooks of a chart too: resources with the
+annotation `helm.sh/hook` (`pre-install`, `post-upgrade`, `test`, the
+`crd-install` of Helm 2, ...). Helm runs a hook at its point of the release
+and deletes it again, depending on `helm.sh/hook-delete-policy`. Flux, Argo
+CD with plain manifests and `kubectl apply` know nothing of that: they apply
+a hook once, together with everything else, and keep it. A migration Job
+then runs before the new Deployment exists, and a test Pod runs in
+production.
+
+`--helm-hooks` says what `norm` does with them:
+
+- `warn` (the default) keeps them and writes one warning per hook to stderr:
+  `Warning: Helm hook pre-install: Job app/migrate from stdin is kept as a
+  normal resource, ...`
+- `fail` fails with exit code 2 and writes nothing. The error lists every
+  hook with its source and hook types.
+- `drop` drops them like a filter (`kubenorm explain` shows
+  `dropped: --helm-hooks=drop: ...`, the skip summary of `kubenorm diff`
+  counts them).
+- `keep` keeps them without a warning.
+
+Hooks that a filter drops (`--kind`, a `skipResources` rule, ...) are not
+reported. `diff` and `explain` take the flag too; `explain` shows a hook
+that `fail` rejects as `rejected, norm fails: ...` instead of failing.
+`helmHooks:` in a [config file](config.md) sets the mode, the flag
+overrides it. Better than `drop` is not to render the hooks: `helm template
+--no-hooks` (and `--skip-tests` for test hooks), and `fail` makes sure that
+none comes back.
+
+## Rejected kinds
+
+`--reject-kinds KIND[,KIND]` (globs like `--kind`, repeatable) fails with
+exit code 2 and writes nothing if a resource of such a kind is left after the
+filters. The error lists every such resource with its source:
+
+```terminal
+$ helm template ./chart | kubenorm norm - --reject-kinds Secret -o zz_rendered
+Error: resources of a rejected kind:
+  Secret app/db from stdin (--reject-kinds Secret)
+Remove these resources from the input (a Secret: encrypt it with SOPS or use an external secret operator), or drop them with --exclude-kinds or a skipResources rule.
+```
+
+Use it for kinds that must never end up in git in plain text, like
+`Secret`. `rejectKinds:` in a [config file](config.md) adds kinds; a
+resource that `--exclude-kinds` or another filter drops is not rejected, so
+`kubenorm diff` of a cluster dump works with `--exclude-kinds Secret`
+despite `rejectKinds: [Secret]` in `.kubenorm.yaml`. SOPS-encrypted
+documents are never written and not checked.
+
 ## Namespaces of rendered charts
 
 Some charts rely on `helm --namespace` and do not set `metadata.namespace`.
@@ -625,7 +679,9 @@ helm template ./chart | kubenorm norm - --set-label team=platform -o zz_rendered
 
 Secret values are kept as they are (the files are your own input).
 `--redact-secrets` replaces them, also credentials outside of Secrets, and
-`--secrets-as-stringdata` makes them readable. See [Secrets](secrets.md).
+`--secrets-as-stringdata` makes them readable. `--reject-kinds Secret` makes
+a Secret an error, see [Rejected kinds](#rejected-kinds) and
+[Secrets](secrets.md).
 
 ## pre-commit / prek
 
