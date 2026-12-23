@@ -72,6 +72,110 @@ func TestWriteRendered(t *testing.T) {
 			rendered: normalize.Rendered{"ns/ConfigMap/new.yaml": []byte("# " + versionHeaderPrefix + "v2.0.0\nnew\n")},
 			errText:  "file exists with different content",
 		},
+		{
+			name: "kustomization in a new dir", mode: outDirMode{kustomization: true},
+			rendered: normalize.Rendered{"b/x.yaml": []byte("b\n"), "a/x.yaml": []byte("a\n"), versionFile: []byte("# v\n")},
+			want:     map[string]string{"a/x.yaml": "a\n", "b/x.yaml": "b\n", versionFile: "# v\n", kustomizationFile: wantKustomization("a/x.yaml", "b/x.yaml")},
+		},
+		{
+			name: "clean with kustomization lists the new tree only", setup: dirWithFile("stale.yaml"), mode: outDirMode{clean: true, kustomization: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			name: "clean replaces a kustomization", setup: dirWithFile(kustomizationFile), mode: outDirMode{clean: true, kustomization: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			name: "clean without kustomization removes it", setup: dirWithFile(kustomizationFile), mode: outDirMode{clean: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n"},
+		},
+		{
+			name: "clean with kustomization keeps the old tree on failure", setup: dirWithFile(kustomizationFile, "old\n"),
+			mode:     outDirMode{clean: true, kustomization: true},
+			rendered: normalize.Rendered{"a.yaml": []byte("a\n"), "a.yaml/b.yaml": []byte("b\n")},
+			errText:  "failed to create directory",
+		},
+		{
+			name: "allow existing kustomization lists old files", setup: dirWithFile("stale.yaml"), mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{"stale.yaml": "x\n", "ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml", "stale.yaml")},
+		},
+		{
+			name: "allow existing replaces its kustomization", setup: dirWithFile(kustomizationFile, kustomizationMarker+"\nresources: [gone.yaml]\n"),
+			mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			name: "allow existing refuses a kustomization of others", setup: dirWithFile(kustomizationFile),
+			mode: outDirMode{allowExisting: true, kustomization: true}, errText: "was not written by kubenorm",
+		},
+		{
+			name: "allow existing kustomization skips the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
+			mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{versionFile: versionFileOf("v1"), "ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			// --allow-existing-out-dir without the directory: a new tree.
+			name: "allow existing kustomization in a new dir", mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			// A subdirectory with a kustomization of kubenorm is listed as
+			// a directory, like Flux does; a ConfigMap "kustomization" is
+			// a resource; *.yml is not written by kubenorm.
+			name: "allow existing kustomization lists kustomized directories",
+			setup: dirWithFiles(map[string]string{
+				"sub/" + kustomizationFile:        wantKustomization("ns/ConfigMap/a.yaml"),
+				"sub/" + versionFile:              versionFileOf("v1"),
+				"sub/ns/ConfigMap/a.yaml":         "a\n",
+				"sub/deeper/" + kustomizationFile: wantKustomization(),
+				"ns/ConfigMap/kustomization.yaml": "cm\n",
+				"other.yml":                       "o\n",
+				"foreign/" + kustomizationFile:    "k\n",
+			}),
+			mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{
+				"sub/" + kustomizationFile:        wantKustomization("ns/ConfigMap/a.yaml"),
+				"sub/" + versionFile:              versionFileOf("v1"),
+				"sub/ns/ConfigMap/a.yaml":         "a\n",
+				"sub/deeper/" + kustomizationFile: wantKustomization(),
+				"ns/ConfigMap/kustomization.yaml": "cm\n",
+				"other.yml":                       "o\n",
+				"foreign/" + kustomizationFile:    "k\n",
+				"ns/ConfigMap/new.yaml":           "new\n",
+				kustomizationFile:                 wantKustomization("foreign/kustomization.yaml", "ns/ConfigMap/kustomization.yaml", "ns/ConfigMap/new.yaml", "sub"),
+			},
+		},
+		{
+			// --allow-empty: still a valid kustomization.
+			name: "empty kustomization", mode: outDirMode{kustomization: true}, rendered: normalize.Rendered{},
+			want: map[string]string{kustomizationFile: kustomizationMarker + "\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n"},
+		},
+		{
+			// Nothing else written: the version file of another version
+			// still names the version that wrote the files.
+			name: "allow existing keeps the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2"))},
+			want:     map[string]string{versionFile: versionFileOf("v1")},
+		},
+		{
+			name: "allow existing rewrites the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2")), "ns/ConfigMap/new.yaml": []byte("new\n")},
+			want:     map[string]string{versionFile: versionFileOf("v2"), "ns/ConfigMap/new.yaml": "new\n"},
+		},
+		{
+			name: "allow existing writes a missing version file", setup: mkdirOut,
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2"))},
+			want:     map[string]string{versionFile: versionFileOf("v2")},
+		},
+		{
+			name: "allow existing refuses a version file of others", setup: dirWithFile(versionFile),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2")), "ns/ConfigMap/new.yaml": []byte("new\n")},
+			errText:  "was not written by kubenorm",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -272,5 +376,36 @@ func TestOldTreeError(t *testing.T) {
 	err := error(&oldTreeError{path: "/x/.out.kubenorm-1/old", err: errors.New("rename failed")})
 	if got := err.Error(); got != "rename failed; the old tree is in /x/.out.kubenorm-1/old, move it back" {
 		t.Fatal(got)
+	}
+}
+
+// wantKustomization is the kustomizationFile of the resource files paths.
+func wantKustomization(paths ...string) string {
+	var b strings.Builder
+
+	b.WriteString(kustomizationMarker + "\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n")
+
+	for _, p := range paths {
+		b.WriteString("- " + p + "\n")
+	}
+
+	return b.String()
+}
+
+// versionFileOf is the versionFile of the kubenorm version.
+func versionFileOf(version string) string {
+	return "# " + versionHeaderPrefix + version + "\n# " + versionFileNote + "\n"
+}
+
+// dirWithFiles creates the directory with the files (slash-separated
+// relative paths) and their content.
+func dirWithFiles(files map[string]string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		mkdirOut(t, dir)
+
+		for name, content := range files {
+			writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), content)
+		}
 	}
 }

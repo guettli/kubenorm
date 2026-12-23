@@ -170,15 +170,6 @@ func addDocLinks(cmd *cobra.Command) {
 // versionHeaderPrefix starts the first header line of a written file.
 const versionHeaderPrefix = "https://github.com/guettli/kubenorm version: "
 
-func header(comment string) []string {
-	lines := []string{versionHeaderPrefix + getBuildVersion()}
-	if comment != "" {
-		lines = append(lines, comment)
-	}
-
-	return lines
-}
-
 func buildShowCommonConfigCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show-common-config",

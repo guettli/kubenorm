@@ -1619,7 +1619,7 @@ func TestSOPSNote(t *testing.T) {
 		args []string
 		note bool
 	}{
-		{[]string{"norm", dir}, true},
+		{[]string{"norm", "--allow-empty", dir}, true},
 		{[]string{"norm", "--check", dir}, true},
 		{[]string{"explain", dir}, true},
 		{[]string{"diff", dir, t.TempDir()}, true},
@@ -1756,7 +1756,7 @@ func TestStdoutWriteErrors(t *testing.T) {
 		{"", []string{"show-common-config"}},
 		{widgetCRDYAML, []string{"api-versions", "-"}},
 		{normalizedDeployment + "---\n" + normalizedDeployment, []string{"duplicates", "-"}},
-		{"", []string{"norm", "--no-config-discovery", "-"}},
+		{"", []string{"norm", "--no-config-discovery", "--allow-empty", "-"}},
 		{deploymentYAML, []string{"norm", "--no-config-discovery", "-"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

@@ -28,7 +28,7 @@ set -euo pipefail
   helm template cert-manager cert-manager --repo https://charts.jetstack.io \
     --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml |
     kubenorm norm - --add-namespace-if-missing cert-manager
-} | kubenorm norm --clean-out-dir -o zz_rendered - k8s/plain
+} | kubenorm norm --clean-out-dir --version-header=once -o zz_rendered - k8s/plain
 ```
 
 A chart that needs its own flags, like the namespace of the cert-manager
@@ -50,6 +50,18 @@ a directory `.zz_rendered.kubenorm-*` may be left next to `zz_rendered/`;
 it is skipped (with a warning) when its parent is read as input: remove it.
 `--clean-out-dir` refuses to replace the working directory or one of its
 parents.
+
+If no resource is left, `norm` fails and keeps the old tree: an empty
+`zz_rendered/` would make the GitOps tool prune everything. Pass
+`--allow-empty` only to a call whose result may really be empty, see
+[Empty output](norm.md#empty-output).
+
+`--version-header=once` writes the kubenorm version into
+`zz_rendered/_kubenorm.yaml` instead of into every file. Without it, every
+update of kubenorm changes every file of the tree; with it, a kubenorm
+update whose output is the same changes one line, and the pull request of
+Renovate can be merged automatically when CI passes. See
+[Version header](norm.md#version-header).
 
 Without `--clean-out-dir`, `-o` fails if the directory exists. Use
 `--allow-existing-out-dir` only if several calls must write into one
@@ -121,7 +133,12 @@ release, and an Argo CD Application per cluster.
   two of them define the same resource differently.
 
 Flux needs no `kustomization.yaml` in the tree, it generates one with every
-manifest below the path.
+manifest below the path. Where the tree is applied as a kustomization
+(`kubectl apply -k`, an Argo CD application of type Kustomize), add
+`--kustomization`: kubenorm then writes `kustomization.yaml` with every
+resource file, in the same atomic swap as the tree. Not for an Argo CD
+application of type directory, like the one above, see
+[Kustomization file](norm.md#kustomization-file).
 
 ## Update the versions with Renovate
 
@@ -176,7 +193,8 @@ jobs:
 ```
 
 Every written file starts with a header naming the kubenorm version, so a
-render with another version shows up in the diff.
+render with another version shows up in the diff; with
+`--version-header=once` only `zz_rendered/_kubenorm.yaml` changes.
 
 ## Migrate to the Rendered Manifests Pattern
 
@@ -215,7 +233,7 @@ them from `zz_rendered/crds`:
     --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml
   helm template traefik traefik --repo https://traefik.github.io/charts \
     --version 39.0.7 --namespace kube-system --include-crds -f values/traefik.yaml
-} | kubenorm norm - --kind CustomResourceDefinition --clean-out-dir -o zz_rendered/crds
+} | kubenorm norm - --kind CustomResourceDefinition --clean-out-dir --version-header=once -o zz_rendered/crds
 
 # Every other component, in any order or in parallel. Assign first: set -e
 # does not stop at a failed $(...) inside the arguments of helm.
@@ -223,8 +241,12 @@ api_versions=$(kubenorm api-versions zz_rendered/crds)
 helm template vmagent victoria-metrics-agent --repo https://victoriametrics.github.io/helm-charts \
   --version 0.51.0 --namespace monitoring -f values/vmagent.yaml --api-versions "$api_versions" |
   kubenorm norm - --crds zz_rendered/crds --exclude-kinds CustomResourceDefinition \
-    --add-namespace-if-missing monitoring --clean-out-dir -o zz_rendered/monitoring-vmagent
+    --add-namespace-if-missing monitoring --clean-out-dir --version-header=once -o zz_rendered/monitoring-vmagent
 ```
+
+A cluster without any CRD gets an empty `zz_rendered/crds`: pass
+`--allow-empty` to that call, otherwise `norm` fails because no resource is
+left (see [Empty output](norm.md#empty-output)).
 
 `kubenorm api-versions` prints the versions comma-separated, as
 `--api-versions` of helm takes them; `--separator ' '` changes that. If the
