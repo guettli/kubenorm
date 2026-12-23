@@ -41,9 +41,9 @@ where there is one.
 
 | Release | Change |
 | --- | --- |
-| v1.91.0 | A plain number that a float64 can't hold exactly, an integer beyond int64 like `123456789012345678901234567890` or a decimal with more than about 16 digits, is an error (#PR). Before, it silently changed (to `1.2345678901234568e+29`). Quote it to keep it as a string. |
-| v1.91.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file (#PR). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory. |
-| v1.91.0 | Symlinks to directories below an input directory are followed (#PR); before, they were skipped silently, and so were their manifests. A symlink to one of its own parent directories is an error. |
+| v1.91.0 | A plain number that a float64 can't hold exactly, an integer beyond int64 like `123456789012345678901234567890` or a decimal with more than about 16 digits, is an error (#104). Before, it silently changed (to `1.2345678901234568e+29`). Quote it to keep it as a string. |
+| v1.91.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory. |
+| v1.91.0 | Symlinks to directories below an input directory are followed (#104); before, they were skipped silently, and so were their manifests. A symlink to one of its own parent directories is an error. |
 | v1.90.0 | `explain`, `diff`, `duplicates` and `api-versions` fail like `norm` (since v1.88.0) if stdin has content but `-` is not among the inputs, instead of silently ignoring stdin (#101). Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), see below. |
 | v1.88.0 | `norm` fails if stdin has content but `-` is not among the inputs (#99), instead of silently ignoring stdin. Pass `-` to read it. Where stdin has unrelated content, redirect it from `/dev/null`, see below. |
 | v1.86.0 | `--template` renders only `*.yaml.j2` and `*.yml.j2` (#97): a plain `*.yaml` or `*.yml` file in a template directory, or a template file without that suffix, is an error. Rename the template to `*.yaml.j2`, or read a plain manifest with `--static-dir`. |
