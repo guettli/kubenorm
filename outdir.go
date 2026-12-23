@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/guettli/kubenorm/internal/walk"
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
 )
@@ -257,18 +258,14 @@ func withoutVersionHeader(data []byte) []byte {
 // directory or one of its parents: "-o ." would pull the directory away
 // under the shell that runs kubenorm.
 func checkNotWorkingDir(outDir, dir string) error {
-	resolved, err := filepath.EvalSymlinks(dir)
-	if err == nil {
-		resolved, err = filepath.Abs(resolved)
-	}
-
+	resolved, err := walk.Resolve(dir)
 	if err != nil {
 		return fmt.Errorf("failed to resolve output directory %q: %w", outDir, err)
 	}
 
 	wd, err := os.Getwd()
 	if err == nil {
-		wd, err = filepath.EvalSymlinks(wd)
+		wd, err = walk.Resolve(wd)
 	}
 
 	if err != nil {

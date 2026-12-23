@@ -21,7 +21,7 @@ func processWithPatches(t *testing.T, input string, patches ...string) ([]Resour
 	opts := &Options{}
 
 	for i, p := range patches {
-		parsed, err := ParseYAML([]byte(p), filepath.Join("patches", string(rune('a'+i))+".yaml"))
+		parsed, err := ParseYAML([]byte(p), "patches/"+string(rune('a'+i))+".yaml")
 		if err != nil {
 			t.Fatal(err)
 		}

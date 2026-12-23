@@ -221,14 +221,16 @@ func TestReadPaths_Symlinks(t *testing.T) {
 				const depth = 20
 
 				for i := range depth {
-					level := filepath.Join(dir, "levels", strconv.Itoa(i))
-					writeTestFileAll(t, filepath.Join(level, "cm.yaml"), cm("l"+strconv.Itoa(i)))
+					writeTestFileAll(t, filepath.Join(dir, "levels", strconv.Itoa(i), "cm.yaml"), cm("l"+strconv.Itoa(i)))
+				}
 
-					if i+1 < depth {
-						next := filepath.Join("..", strconv.Itoa(i+1))
-						symlink(t, next, filepath.Join(level, "x"))
-						symlink(t, next, filepath.Join(level, "y"))
-					}
+				// After the directories: on Windows a symlink to a
+				// directory that does not exist yet is a file symlink.
+				for i := range depth - 1 {
+					level := filepath.Join(dir, "levels", strconv.Itoa(i))
+					next := filepath.Join("..", strconv.Itoa(i+1))
+					symlink(t, next, filepath.Join(level, "x"))
+					symlink(t, next, filepath.Join(level, "y"))
 				}
 
 				return []string{filepath.Join(dir, "levels", "0")}

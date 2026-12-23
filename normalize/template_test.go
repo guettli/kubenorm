@@ -182,6 +182,8 @@ func TestRenderTemplate_Rejects(t *testing.T) {
 			}
 
 			for _, w := range tc.want {
+				// The error names template files by OS path.
+				w = filepath.FromSlash(w)
 				if !strings.Contains(err.Error(), w) {
 					t.Errorf("missing %q in: %v", w, err)
 				}

@@ -35,11 +35,7 @@ func Files(dir string, warn func(msg string), fn func(path string) error) error 
 		warn = func(string) {}
 	}
 
-	root, err := filepath.EvalSymlinks(dir)
-	if err == nil {
-		root, err = filepath.Abs(root)
-	}
-
+	root, err := Resolve(dir)
 	if err != nil {
 		return fmt.Errorf("failed to resolve %s: %w", dir, err)
 	}
@@ -70,6 +66,30 @@ func Files(dir string, warn func(msg string), fn func(path string) error) error 
 	}
 
 	return nil
+}
+
+// Resolve returns the absolute path of p with symlinks resolved.
+//
+// On Windows, filepath.EvalSymlinks drops the drive of a symlink to a
+// rooted path (a link to \ resolves to \ alone), and filepath.Abs would
+// then put the drive of the working directory in front. The OS follows
+// such a link on the drive of the link: Resolve does that too.
+func Resolve(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the callers name the path
+	}
+
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the callers name the path
+	}
+
+	if filepath.VolumeName(resolved) == "" && filepath.VolumeName(abs) != "" {
+		resolved = filepath.VolumeName(abs) + resolved
+	}
+
+	return filepath.Abs(resolved) //nolint:wrapcheck // the callers name the path
 }
 
 // Warnings returns the warnings of Files for every directory of paths
@@ -123,7 +143,7 @@ func (w *walker) walkReal(dir string) error {
 				continue
 			}
 
-			resolved, err := filepath.EvalSymlinks(p)
+			resolved, err := Resolve(p)
 			if err != nil {
 				return fmt.Errorf("failed to resolve %s: %w", p, err)
 			}
@@ -154,11 +174,7 @@ func (w *walker) follow(p string) (string, bool) {
 		return "", false
 	}
 
-	resolved, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		resolved, err = filepath.Abs(resolved)
-	}
-
+	resolved, err := Resolve(p)
 	if err != nil {
 		return "", false // removed meanwhile: nothing to read
 	}
