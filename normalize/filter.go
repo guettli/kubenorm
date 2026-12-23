@@ -24,7 +24,8 @@ const (
 )
 
 // Include reports whether the item passes all filters of o (skip rules,
-// excluded namespaces, kind/name/namespace filters and SkipOwned).
+// excluded namespaces, kind/name/namespace filters, SkipOwned and
+// HelmHooksDrop).
 // isNamespaced tells whether the resource is namespace-scoped. For resources
 // read from files, a resource is namespaced if metadata.namespace is set.
 func (o *Options) Include(item *unstructured.Unstructured, isNamespaced bool) bool {
@@ -62,7 +63,11 @@ func (o *Options) SkipReason(item *unstructured.Unstructured, isNamespaced bool)
 		return Skip{Reason: "--skip-owned: has ownerReference", Detail: detail}
 	}
 
-	return Skip{Reason: o.skipReason(item, isNamespaced)}
+	if reason := o.skipReason(item, isNamespaced); reason != "" {
+		return Skip{Reason: reason}
+	}
+
+	return o.helmHookSkip(item)
 }
 
 // skipReason is SkipReason without the owner references check, which

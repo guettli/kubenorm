@@ -131,8 +131,11 @@ but print a warning and will be removed with the next major version.
 `labels`/`annotations` maps: it only fails if normalization would change the
 content or drop a resource (for example a Pod, which the common config
 skips). Resources that `--namespaces`, `--kind`, `--exclude-kinds`,
-`--name-regex`, `--exclude-namespaces`, `--skip-name-glob` or `--skip-owned`
-drop are not checked.
+`--name-regex`, `--exclude-namespaces`, `--skip-name-glob`, `--skip-owned` or
+`--helm-hooks=drop` drop are not checked; `helmHooks: drop` in a config file
+is a rule like `skipResources`, so `--check` fails for a hook. A Helm hook
+with `--helm-hooks=fail` and a kind of `--reject-kinds` make `--check` fail
+with exit code 2, like `norm` without `--check`; see [Helm hooks](#helm-hooks).
 
 ## Variables (`--envsubst-dir`)
 
@@ -542,6 +545,85 @@ Use it for `helm template` (rendering for review, diff or RMP), not for
 `helm install` / `helm upgrade`: the common config drops resources like bare
 Pods, which would then not be deployed.
 
+## Helm hooks
+
+`helm template` renders the hooks of a chart too: resources with the
+annotation `helm.sh/hook` (`pre-install`, `post-upgrade`, `test`, the
+`crd-install` of Helm 2, ...). Helm runs a hook at its point of the release
+and deletes it again, depending on `helm.sh/hook-delete-policy`. Flux and
+`kubectl apply` know nothing of that: they apply a hook once, together with
+everything else, and keep it, so a migration Job runs before the new
+Deployment exists. Argo CD is different: it runs a resource with this
+annotation as a sync hook (except `crd-install`), whatever the source
+type, so with Argo CD use `--helm-hooks=keep`.
+
+`--helm-hooks` says what `norm` does with them:
+
+- `warn` (the default) keeps them and writes one short warning per hook to
+  stderr, then one hint:
+
+  ```text
+  Warning: Helm hook pre-install: app/batch_Job/migrate.yaml
+  Warning: Flux and kubectl apply Helm hooks like normal resources; --helm-hooks=drop, fail or keep (keep for Argo CD, which runs them as hooks)
+  ```
+
+- `fail` fails with exit code 2 and writes nothing. The error lists every
+  hook with its source and hook types. `--check` fails the same way.
+- `drop` drops them like a filter (`kubenorm explain` shows
+  `dropped: --helm-hooks=drop: Helm hook ...`, the skip summary of
+  `kubenorm diff` counts them).
+- `keep` keeps them without a warning.
+
+Hooks that a filter drops (`--kind`, a `skipResources` rule, a patch with
+`$patch: delete`, ...) are not reported. The check runs before
+normalization, so a `removeFields` rule that removes the annotation does
+not hide a hook. With `fail`, setting the annotation `helm.sh/hook` with
+`--set-annotation` or `setMetadata` is an error: it is set after the check.
+
+`helmHooks:` in a [config file](config.md) sets the mode, the flag
+overrides it. A message names where the mode comes from
+(`--helm-hooks=drop` or `helmHooks: drop in .kubenorm.yaml`).
+
+Instead of `drop`, you can leave the hooks out when rendering: `helm
+template --no-hooks` (and `--skip-tests` for test hooks), with `fail` to
+make sure none comes back. Check what the hooks of a chart do first: some
+charts create objects they need in hooks, for example the certificates of
+their webhooks in a hook Job. Without the hook, the chart does not work.
+
+`diff` and `explain` never fail because of Helm hooks, see
+[Rejected resources in diff and explain](#rejected-resources-in-diff-and-explain).
+
+## Rejected kinds
+
+`--reject-kinds KIND[,KIND]` (globs like `--kind`, repeatable) fails with
+exit code 2 and writes nothing if a resource of such a kind is left after the
+filters. The error lists every such resource with its source:
+
+```terminal
+$ helm template ./chart | kubenorm norm - --reject-kinds Secret -o zz_rendered
+Error: resources of a rejected kind:
+  Secret app/db from stdin (--reject-kinds Secret)
+a Secret belongs into git encrypted (SOPS) or not at all (an external secret operator)
+Remove these resources from the input, or drop them with --exclude-kinds or a skipResources rule.
+```
+
+Use it for kinds that must never end up in git in plain text, like
+`Secret`. `rejectKinds:` in a [config file](config.md) adds kinds. A
+resource that `--exclude-kinds` or another filter drops is not rejected.
+SOPS-encrypted documents are never written and not checked.
+
+## Rejected resources in diff and explain
+
+`diff` and `explain` write no manifests, so they never fail because of
+`--reject-kinds`, `rejectKinds`, `--helm-hooks=fail` or `helmHooks: fail`;
+`kubenorm diff` of a cluster dump works with `rejectKinds: [Secret]` in
+`.kubenorm.yaml`. `diff` writes one warning per rejected resource
+(`Warning: rejected: app/Secret/db.yaml (rejectKinds in .kubenorm.yaml:
+Secret)`), once even if both sides have it; `explain` shows
+`rejected, norm fails: ...` below the resource. Their default for Helm
+hooks is `keep`: they warn about hooks only with `--helm-hooks=warn` or
+`helmHooks: warn`. `drop` works as a filter, like in `norm`.
+
 ## Namespaces of rendered charts
 
 Some charts rely on `helm --namespace` and do not set `metadata.namespace`.
@@ -625,7 +707,9 @@ helm template ./chart | kubenorm norm - --set-label team=platform -o zz_rendered
 
 Secret values are kept as they are (the files are your own input).
 `--redact-secrets` replaces them, also credentials outside of Secrets, and
-`--secrets-as-stringdata` makes them readable. See [Secrets](secrets.md).
+`--secrets-as-stringdata` makes them readable. `--reject-kinds Secret` makes
+a Secret an error, see [Rejected kinds](#rejected-kinds) and
+[Secrets](secrets.md).
 
 ## pre-commit / prek
 

@@ -50,6 +50,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "A typo? Fix the field. If you cannot change the input (a chart), remove the field with a removeFields rule. If the cluster and kubenorm (or the CRD) differ in version, so that the cluster knows the field, use --allow-unknown-fields: it keeps the field.")
 		}
 
+		if errors.Is(err, normalize.ErrHelmHook) {
+			fmt.Fprintln(stderr, `Render without hooks ("helm template --no-hooks"; tests: --skip-tests) or use --helm-hooks=drop, but check what the hooks do first: some charts create objects they need in hooks, for example webhook certificates. --helm-hooks=keep keeps them (Argo CD runs them as hooks).`)
+		}
+
+		if errors.Is(err, normalize.ErrRejectedKind) {
+			fmt.Fprintln(stderr, "Remove these resources from the input, or drop them with --exclude-kinds or a skipResources rule.")
+		}
+
 		return exitError
 	}
 }

@@ -82,6 +82,18 @@ version or the APIs of your cluster, and `lookup` returns nothing:
   [Split the render by component](rmp.md#split-the-render-by-component).
 - If a chart uses `lookup` (for example to reuse an existing Secret), set the
   value in your values file instead.
+- Helm hooks (`helm.sh/hook`: migration Jobs, test Pods, ...) are rendered
+  too, and Flux applies them like normal resources (Argo CD runs them as
+  sync hooks, so keep them there: `helmHooks: keep`). With Flux, check what
+  the hooks of a chart do (some create objects the chart needs), pass
+  `--no-hooks` (and `--skip-tests`) to `helm template` where you can do
+  without them, and put `helmHooks: fail` into `.kubenorm.yaml` (or pass
+  `--helm-hooks=fail`), so a hook that slips through fails the render
+  instead of only warning, see [Helm hooks](norm.md#helm-hooks).
+- A chart that renders a Secret puts its values into git in plain text.
+  `rejectKinds: [Secret]` in `.kubenorm.yaml` (or `--reject-kinds Secret`)
+  fails the render, and lists the Secrets, before anything is written; see
+  [Rejected kinds](norm.md#rejected-kinds) and [Secrets](secrets.md).
 
 ## Several clusters
 

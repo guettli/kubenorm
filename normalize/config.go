@@ -33,7 +33,10 @@ func CommonConfig() []byte {
 // quantityFields (fields to canonicalize as quantities),
 // clusterScopedResources (kinds to treat as cluster-scoped), setMetadata
 // (labels and annotations to set), ownerHints (who manages a resource,
-// for kubenorm diff) and keepFields (fields no removeFields rule removes). The zero value (or nil) applies no rules.
+// for kubenorm diff), keepFields (fields no removeFields rule removes),
+// rejectKinds (kinds that must not be in the output, see
+// Options.RejectKinds) and helmHooks (see Options.HelmHooks). The zero
+// value (or nil) applies no rules.
 type Config struct {
 	removeRules       []removeRule
 	skipRules         []skipRule
@@ -45,6 +48,11 @@ type Config struct {
 	setMetadataRules     []setMetadataRule
 	ownerHints           []ownerHint
 	keepRules            []keepRule
+	rejectKinds          []rejectKind
+	// helmHooks is the mode of the last config that sets it, or "", and
+	// helmHooksOrigin names that config, for messages.
+	helmHooks       HelmHooks
+	helmHooksOrigin string
 	// crdSchemas are the openAPIV3Schema of the known CRDs, per version.
 	crdSchemas map[crdVersion]map[string]any
 }
@@ -148,6 +156,8 @@ type configFile struct {
 	SetMetadata       []setMetadataRuleFile `yaml:"setMetadata"`
 	OwnerHints        []ownerHint           `yaml:"ownerHints"`
 	KeepFields        []keepRuleFile        `yaml:"keepFields"`
+	RejectKinds       []string              `yaml:"rejectKinds"`
+	HelmHooks         string                `yaml:"helmHooks"`
 }
 
 // quantityRuleFile selects fields whose values are Kubernetes quantities
@@ -413,7 +423,7 @@ func ParseConfig(name string, data []byte) (*Config, error) {
 		return nil, err
 	}
 
-	return &Config{
+	return withRejectRules(name, cfg, &Config{
 		keepRules:            keepRules,
 		setMetadataRules:     setRules,
 		ownerHints:           cfg.OwnerHints,
@@ -422,7 +432,7 @@ func ParseConfig(name string, data []byte) (*Config, error) {
 		skipRules:            skips,
 		excludeNamespaces:    excludes,
 		clusterScopedPattern: clusterScoped,
-	}, nil
+	})
 }
 
 func compileRemoveRules(name string, files []removeRuleFile) ([]removeRule, error) {
@@ -740,7 +750,8 @@ func parseFieldPath(fieldPath string) ([]string, error) {
 	return segments, nil
 }
 
-// merge appends all rules of other to c.
+// merge appends all rules of other to c. helmHooks of other, if set,
+// replaces the one of c.
 func (c *Config) merge(other *Config) {
 	if other == nil {
 		return
@@ -754,6 +765,12 @@ func (c *Config) merge(other *Config) {
 	c.setMetadataRules = append(c.setMetadataRules, other.setMetadataRules...)
 	c.ownerHints = append(c.ownerHints, other.ownerHints...)
 	c.keepRules = append(c.keepRules, other.keepRules...)
+	c.rejectKinds = append(c.rejectKinds, other.rejectKinds...)
+
+	if other.helmHooks != "" {
+		c.helmHooks = other.helmHooks
+		c.helmHooksOrigin = other.helmHooksOrigin
+	}
 
 	if len(other.crdSchemas) > 0 {
 		c.crdSchemas = maps.Clone(c.crdSchemas)
