@@ -124,6 +124,115 @@ func TestOverwriteNamespace(t *testing.T) {
 	assertNamespaces(t, got, want)
 }
 
+// bySource returns an AddNamespaceIfMissingFunc that returns the namespace
+// of the source of a resource.
+func bySource(namespaces map[string]string) func(int, Resource) string {
+	return func(_ int, r Resource) string { return namespaces[r.Source] }
+}
+
+// AddNamespaceIfMissingFunc wins over AddNamespaceIfMissing for the
+// resources it returns a namespace for, and moves their empty references
+// only.
+func TestAddNamespaceIfMissingFunc(t *testing.T) {
+	t.Parallel()
+
+	const chart = `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: chart-deploy}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: chart-crb}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: r}
+subjects:
+- {kind: ServiceAccount, name: sa}
+`
+
+	const other = `
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: other-cm}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: other-in-x, namespace: x}
+`
+
+	for _, tc := range []struct {
+		name string
+		opts Options
+		want map[string]string
+	}{
+		{
+			name: "per source only",
+			opts: Options{AddNamespaceIfMissingFunc: bySource(map[string]string{"chart.yaml": "chart-ns"})},
+			want: map[string]string{"chart-deploy": "chart-ns", "chart-crb": "", "sa": "chart-ns", "other-cm": "", "other-in-x": "x"},
+		},
+		{
+			name: "per source wins over the default",
+			opts: Options{AddNamespaceIfMissing: "all", AddNamespaceIfMissingFunc: bySource(map[string]string{"chart.yaml": "chart-ns"})},
+			want: map[string]string{"chart-deploy": "chart-ns", "chart-crb": "", "sa": "chart-ns", "other-cm": "all", "other-in-x": "x"},
+		},
+		{
+			name: "unknown source",
+			opts: Options{AddNamespaceIfMissing: "all", AddNamespaceIfMissingFunc: bySource(map[string]string{"nothing.yaml": "chart-ns"})},
+			want: map[string]string{"chart-deploy": "all", "chart-crb": "", "sa": "all", "other-cm": "all", "other-in-x": "x"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var resources []Resource
+
+			for source, data := range map[string]string{"chart.yaml": chart, "other.yaml": other} {
+				parsed, err := ParseYAML([]byte(data), source)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				resources = append(resources, parsed...)
+			}
+
+			kept, err := tc.opts.Process(resources)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := map[string]string{}
+
+			for _, r := range kept {
+				u := r.Unstructured()
+				got[u.GetName()] = u.GetNamespace()
+
+				if u.GetKind() == "ClusterRoleBinding" {
+					subject, _ := u.Object["subjects"].([]any)[0].(map[string]any)
+					got["sa"], _ = subject["namespace"].(string)
+				}
+			}
+
+			assertNamespaces(t, got, tc.want)
+		})
+	}
+}
+
+// An invalid namespace of AddNamespaceIfMissingFunc is an error.
+func TestAddNamespaceIfMissingFunc_Invalid(t *testing.T) {
+	t.Parallel()
+
+	resources, err := ParseYAML([]byte(nsTestInput), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := Options{AddNamespaceIfMissingFunc: func(int, Resource) string { return "Bad_NS" }}
+
+	_, err = opts.Process(resources)
+	if err == nil || !strings.Contains(err.Error(), "invalid namespace") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestNoNamespaceFlagsKeepsNamespaces(t *testing.T) {
 	t.Parallel()
 
@@ -227,6 +336,8 @@ func TestValidate(t *testing.T) {
 		{Options{OverwriteNamespace: "Bad_NS"}, "invalid namespace"},
 		{Options{AddNamespaceIfMissing: strings.Repeat("a", 64)}, "invalid namespace"},
 		{Options{RedactSecrets: true, SecretsAsStringData: true}, "mutually exclusive"},
+		{Options{AddNamespaceIfMissing: "a", AddNamespaceIfMissingFunc: bySource(nil)}, ""},
+		{Options{OverwriteNamespace: "a", AddNamespaceIfMissingFunc: bySource(nil)}, "mutually exclusive"},
 	} {
 		err := tc.opts.validate()
 
@@ -479,9 +590,10 @@ subjects:
 `
 
 	for _, tc := range []struct {
-		name string
-		opts Options
-		want []string
+		name  string
+		opts  Options
+		extra string
+		want  []string
 	}{
 		{
 			name: "overwrite",
@@ -500,6 +612,26 @@ subjects:
 		},
 		{name: "no option", opts: Options{}},
 		{name: "target is default", opts: Options{AddNamespaceIfMissing: "default"}},
+		{
+			name:  "func target default is used",
+			opts:  Options{AddNamespaceIfMissingFunc: bySource(map[string]string{"test": "default"})},
+			extra: "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: no-ns}\n",
+		},
+		{
+			// No resource without namespace gets it: default stays unused.
+			name: "func target default is unused",
+			opts: Options{AddNamespaceIfMissingFunc: bySource(map[string]string{"test": "default"})},
+			want: []string{
+				"ClusterRoleBinding crb refers to namespace default, which no resource of the input uses. Rendered without helm template --namespace?",
+			},
+		},
+		{
+			name: "func",
+			opts: Options{AddNamespaceIfMissingFunc: bySource(map[string]string{"test": "new"})},
+			want: []string{
+				"ClusterRoleBinding crb refers to namespace default, which no resource of the input uses. Rendered without helm template --namespace?",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -508,7 +640,7 @@ subjects:
 
 			tc.opts.Warn = func(msg string) { got = append(got, msg) }
 
-			resources, err := ParseYAML([]byte(input), "test")
+			resources, err := ParseYAML([]byte(input+tc.extra), "test")
 			if err != nil {
 				t.Fatal(err)
 			}

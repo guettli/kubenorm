@@ -124,7 +124,7 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out 
 		return err
 	}
 
-	sides, err := readInputSets(cmd, inputs{args: []string{oldPath}}, inputs{args: []string{newPath}})
+	sides, _, err := readInputSets(cmd, inputs{args: []string{oldPath}}, inputs{args: []string{newPath}})
 	if err != nil {
 		return err
 	}

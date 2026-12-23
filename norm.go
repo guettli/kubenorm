@@ -9,12 +9,15 @@ import (
 )
 
 const normLong = `Normalize YAML manifests from files, directories (recursive) and stdin ("-").
-Several inputs are read together, stdin included. Stdin is read only if
-"-" is given. Without "-", norm fails if stdin has content (a pipe or a file)
-instead of silently ignoring it. This is best effort: it catches only content
-that is already there when the inputs are read, an empty pipe is fine. Redirect
-stdin from /dev/null to run norm without "-" where stdin has unrelated
-content, for example in a "while read" loop.
+Several inputs are read together, stdin included. Stdin is read if "-" is
+given, or if there is no other input and stdin is a file with content
+("kubenorm norm -o out < x.yaml"). A pipe is never read without "-": an
+empty file, /dev/null, a pipe and a terminal are no input, and norm without
+an input fails. With other inputs but without "-", norm fails if stdin has
+content instead of silently ignoring it. This is best effort: it
+catches only content that is already there when the inputs are read, an
+empty pipe is fine. Redirect stdin from /dev/null to run norm without "-"
+where stdin has unrelated content, for example in a "while read" loop.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by the path NAMESPACE/[GROUP_]KIND/NAME.yaml. With --out-dir
@@ -86,8 +89,26 @@ the template directory; name them for example _labels.j2 (not *.yaml, and
 *.yaml.j2 would be rendered on its own too). A template given as an
 argument or found in an input directory is an error: use --template-dir.
 
---static-dir, --envsubst-dir and --template-dir take directories only, and
-can be repeated.
+--normalized-dir reads a directory like --static-dir, but every resource
+in it must already be normalized: as norm would write it with the same
+flags, config and CRDs (comments, key order and the file layout are
+ignored, like by --check). Otherwise norm writes the diff to stderr, fails
+with exit code 2 (not 1 like --check: norm refuses to write, as for
+--reject-kinds) and writes nothing. Use it for hand-written manifests that are copied into
+the output, instead of a separate "norm --check" call.
+
+--static-dir, --envsubst-dir, --template-dir and --normalized-dir take
+directories only, and can be repeated.
+
+--input-namespace PATH=NS sets the namespace NS on the namespaced resources
+without namespace of one input, like --add-namespace-if-missing does for all
+inputs. PATH is an input as given: an argument, a directory of
+--static-dir, --envsubst-dir or --template-dir, or "-" (a trailing slash
+does not matter); another PATH is an error, and so is a --normalized-dir,
+whose manifests must have their namespace already. It wins over
+--add-namespace-if-missing, which applies to the other inputs, and excludes
+--overwrite-namespace. A file read via two inputs (a file and its directory,
+or a symlink) must get the same namespace from both. Repeatable.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -107,6 +128,7 @@ Examples:
   helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
   kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
+  helm template my-chart | kubenorm norm - --input-namespace -=my-ns --normalized-dir plain/ -o zz_rendered/
   CLUSTER=prod kubenorm norm --static-dir static-input/ --envsubst-dir envsubst-input/ -o zz_rendered/prod
   kubenorm norm --static-dir static-input/ --template-dir template-input/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/`
@@ -124,7 +146,7 @@ func buildNormCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]...",
+		Use:   "norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir|--normalized-dir DIR]...",
 		Short: "Normalize YAML manifests",
 		Long:  normLong,
 		Args:  dirs.minimumArgs,
@@ -142,6 +164,11 @@ func buildNormCmd() *cobra.Command {
 			}
 
 			in, err := dirs.resolve(args)
+			if err != nil {
+				return err
+			}
+
+			err = checkNamespaceFlags(&flags, in)
 			if err != nil {
 				return err
 			}
@@ -182,14 +209,16 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 		return err
 	}
 
-	resources, err := readInputs(cmd, in)
+	resources, origins, err := readInputsOrigins(cmd, in)
 	if err != nil {
 		return err
 	}
 
 	noteSOPS(cmd, resources)
 
+	opts = withInputNamespaces(opts, origins)
 	input := resources
+	check := newNormalizedCheck(normalizedOnly(input, origins), opts.RedactSecrets)
 
 	resources, err = opts.Process(input)
 	if err != nil {
@@ -197,6 +226,11 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 	}
 
 	warnUnmatchedNamespaces(cmd.ErrOrStderr(), opts, input)
+
+	err = checkNormalizedDirs(cmd, flags, check, resources)
+	if err != nil {
+		return err
+	}
 
 	err = out.checkNotEmpty(len(input), len(resources), outDir != "")
 	if err != nil {
@@ -223,4 +257,23 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 	}
 
 	return writeOutDir(cmd, resources, outDir, mode, out, verbose)
+}
+
+// checkNormalizedDirs fails if a resource of --normalized-dir is not
+// normalized, with the diff on stderr: stdout may be the output.
+func checkNormalizedDirs(cmd *cobra.Command, flags *normFlags, check normalizedCheck, kept []normalize.Resource) error {
+	if len(check.originals) == 0 {
+		return nil
+	}
+
+	notNormalized, err := check.compare(cmd.ErrOrStderr(), cmd.ErrOrStderr(), flags, kept)
+	if err != nil {
+		return err
+	}
+
+	if len(notNormalized) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("--normalized-dir: not normalized (see the diff above), nothing was written: %s", strings.Join(notNormalized, " "))
 }

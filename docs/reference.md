@@ -56,7 +56,8 @@ Use "kubenorm [command] --help" for more information about a command.
 
 ```text
 Read CustomResourceDefinitions from files, directories (recursive) and stdin
-("-") and print every API version they serve, as "group/version" and
+("-", or implicit if there is no argument and stdin is a file) and print
+every API version they serve, as "group/version" and
 "group/version/Kind", sorted and comma-separated, the format of
 helm template --api-versions. Other resources are ignored.
 
@@ -307,8 +308,9 @@ Flags:
 ## `kubenorm duplicates`
 
 ```text
-Read manifests from files, directories (recursive) and stdin ("-") and list
-every resource that is defined more than once, with the files that define
+Read manifests from files, directories (recursive) and stdin ("-", or
+implicit if there is no argument and stdin is a file) and list every
+resource that is defined more than once, with the files that define
 it. Exit 1 if there is a duplicate. The resources are not normalized. A
 resource is identified by group, kind, namespace and name, like in the
 api-server: the same resource in two API versions is a duplicate, and the
@@ -341,9 +343,11 @@ rule or option that made it. Useful to write and debug your own config.
 
   - removed field     + added field     ~ changed value
 
-The inputs are read like by norm: files, directories, stdin ("-"),
---static-dir, --envsubst-dir, --template-dir with --template-values, and
---patches. A pod selector that matches no pod and an unknown field are
+The inputs are read like by norm: files, directories, stdin ("-", or
+implicit if there is no other input and stdin is a file), --static-dir,
+--envsubst-dir, --template-dir with --template-values, --patches and
+--input-namespace. --normalized-dir is read like --static-dir: the
+explanation shows what is not normalized. A pod selector that matches no pod and an unknown field are
 warnings, so the explanation is still shown. A resource that makes norm
 fail because of --reject-kinds or --helm-hooks=fail is shown with
 "rejected"; a Helm hook that --helm-hooks=drop drops with "dropped".
@@ -356,7 +360,7 @@ Example:
 Documentation: https://guettli.github.io/kubenorm/diff.html#kubenorm-explain
 
 Usage:
-  kubenorm explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]... [flags]
+  kubenorm explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir|--normalized-dir DIR]... [flags]
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
@@ -369,6 +373,7 @@ Flags:
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --helm-hooks string                 What to do with Helm hooks (annotation helm.sh/hook): keep, warn (one warning per hook), drop, or fail, which only warns here (overrides helmHooks of the config) (default "keep")
   -h, --help                              help for explain
+      --input-namespace stringArray       PATH=NS: like --add-namespace-if-missing NS, but only for the resources of the input PATH (an argument, a directory of --static-dir, --envsubst-dir or --template-dir, or "-", as given); wins over --add-namespace-if-missing (repeatable)
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
@@ -376,6 +381,7 @@ Flags:
   -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
+      --normalized-dir stringArray        Read the manifests of this directory like --static-dir, but fail with exit code 2, and write nothing, if one is not normalized; the diff goes to stderr (repeatable)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)
       --redact-secrets                    Replace values of Secrets with REDACTED and drop the annotations holding a copy of them (last-applied-configuration, Fleet, kapp); also credentials outside of Secrets: Rancher tokens, Helm release ConfigMaps, env values with a credential name, private keys, JWTs, provider tokens and passwords in URLs
@@ -395,12 +401,15 @@ Flags:
 
 ```text
 Normalize YAML manifests from files, directories (recursive) and stdin ("-").
-Several inputs are read together, stdin included. Stdin is read only if
-"-" is given. Without "-", norm fails if stdin has content (a pipe or a file)
-instead of silently ignoring it. This is best effort: it catches only content
-that is already there when the inputs are read, an empty pipe is fine. Redirect
-stdin from /dev/null to run norm without "-" where stdin has unrelated
-content, for example in a "while read" loop.
+Several inputs are read together, stdin included. Stdin is read if "-" is
+given, or if there is no other input and stdin is a file with content
+("kubenorm norm -o out < x.yaml"). A pipe is never read without "-": an
+empty file, /dev/null, a pipe and a terminal are no input, and norm without
+an input fails. With other inputs but without "-", norm fails if stdin has
+content instead of silently ignoring it. This is best effort: it
+catches only content that is already there when the inputs are read, an
+empty pipe is fine. Redirect stdin from /dev/null to run norm without "-"
+where stdin has unrelated content, for example in a "while read" loop.
 
 Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by the path NAMESPACE/[GROUP_]KIND/NAME.yaml. With --out-dir
@@ -472,8 +481,26 @@ the template directory; name them for example _labels.j2 (not *.yaml, and
 *.yaml.j2 would be rendered on its own too). A template given as an
 argument or found in an input directory is an error: use --template-dir.
 
---static-dir, --envsubst-dir and --template-dir take directories only, and
-can be repeated.
+--normalized-dir reads a directory like --static-dir, but every resource
+in it must already be normalized: as norm would write it with the same
+flags, config and CRDs (comments, key order and the file layout are
+ignored, like by --check). Otherwise norm writes the diff to stderr, fails
+with exit code 2 (not 1 like --check: norm refuses to write, as for
+--reject-kinds) and writes nothing. Use it for hand-written manifests that are copied into
+the output, instead of a separate "norm --check" call.
+
+--static-dir, --envsubst-dir, --template-dir and --normalized-dir take
+directories only, and can be repeated.
+
+--input-namespace PATH=NS sets the namespace NS on the namespaced resources
+without namespace of one input, like --add-namespace-if-missing does for all
+inputs. PATH is an input as given: an argument, a directory of
+--static-dir, --envsubst-dir or --template-dir, or "-" (a trailing slash
+does not matter); another PATH is an error, and so is a --normalized-dir,
+whose manifests must have their namespace already. It wins over
+--add-namespace-if-missing, which applies to the other inputs, and excludes
+--overwrite-namespace. A file read via two inputs (a file and its directory,
+or a symlink) must get the same namespace from both. Repeatable.
 
 --patches applies the patches of a file or directory (recursive, sorted by
 path) to the input, after the namespace flags and before normalization. A
@@ -493,6 +520,7 @@ Examples:
   helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
   kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
+  helm template my-chart | kubenorm norm - --input-namespace -=my-ns --normalized-dir plain/ -o zz_rendered/
   CLUSTER=prod kubenorm norm --static-dir static-input/ --envsubst-dir envsubst-input/ -o zz_rendered/prod
   kubenorm norm --static-dir static-input/ --template-dir template-input/ --template-values prod.yaml -o zz_rendered/prod
   helm template my-chart | kubenorm norm - --patches patches/ -o zz_rendered/
@@ -500,7 +528,7 @@ Examples:
 Documentation: https://guettli.github.io/kubenorm/norm.html
 
 Usage:
-  kubenorm norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]... [flags]
+  kubenorm norm [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir|--normalized-dir DIR]... [flags]
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
@@ -518,6 +546,7 @@ Flags:
       --exclude-namespaces string         Drop these namespaces (globs, comma-separated): the Namespace object and everything inside
       --helm-hooks string                 What to do with Helm hooks (annotation helm.sh/hook), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config) (default "warn")
   -h, --help                              help for norm
+      --input-namespace stringArray       PATH=NS: like --add-namespace-if-missing NS, but only for the resources of the input PATH (an argument, a directory of --static-dir, --envsubst-dir or --template-dir, or "-", as given); wins over --add-namespace-if-missing (repeatable)
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
@@ -526,6 +555,7 @@ Flags:
   -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
       --no-config-discovery               Do not load .kubenorm.yaml from the current directory or its parents
+      --normalized-dir stringArray        Read the manifests of this directory like --static-dir, but fail with exit code 2, and write nothing, if one is not normalized; the diff goes to stderr (repeatable)
   -o, --out-dir string                    Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)
       --overwrite-namespace string        Set metadata.namespace on all namespaced resources, replacing existing values, and move references to the replaced namespaces
       --patches stringArray               Apply the patches of this file or directory (sorted by path) before normalizing, with ${NAME} replaced like --envsubst-dir; a patch that matches nothing is an error (repeatable)

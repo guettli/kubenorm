@@ -87,4 +87,5 @@ Using kubectl's libraries gives:
 
 The trade-off: comments are lost. This is fine for rendered manifests, but it
 means kubenorm does not rewrite hand-written files in place: `norm --check`
-reports, `norm -o` writes a new tree.
+(and `norm --normalized-dir` while rendering) reports, `norm -o` writes a
+new tree.

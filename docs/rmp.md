@@ -24,16 +24,25 @@ Rancher Fleet, ...) applies exactly these files:
 # render.sh: render all charts and manifests into zz_rendered/
 set -euo pipefail
 
-{
-  helm template cert-manager cert-manager --repo https://charts.jetstack.io \
-    --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml |
-    kubenorm norm - --add-namespace-if-missing cert-manager
-} | kubenorm norm --clean-out-dir --version-header=once -o zz_rendered - k8s/plain
+helm template cert-manager cert-manager --repo https://charts.jetstack.io \
+  --version v1.21.3 --namespace cert-manager -f values/cert-manager.yaml |
+  kubenorm norm - --input-namespace -=cert-manager --normalized-dir k8s/plain \
+    --clean-out-dir --version-header=once -o zz_rendered
 ```
 
-A chart that needs its own flags, like the namespace of the cert-manager
-chart, gets an inner `kubenorm norm` call that writes to stdout. The last call
-reads stdin and the plain manifests of `k8s/plain`, and writes the whole tree. `--clean-out-dir` replaces the old
+One call reads the output of the chart on stdin (`-`) and the plain
+manifests of `k8s/plain`, and writes the whole tree. `helm template
+--namespace` does not put the namespace on every resource of a chart:
+`--input-namespace -=cert-manager` sets it on the namespaced resources of
+stdin that have none, and only there (`--add-namespace-if-missing` would
+set it on the plain manifests too). `--normalized-dir` reads `k8s/plain`
+like `--static-dir`, but fails with exit code 2, and writes nothing, if a
+manifest there is not normalized; the diff on stderr shows what to fix. So
+the hand-written manifests stay in the form that is committed below
+`zz_rendered/`, checked with the same CRDs and flags, without a separate
+`kubenorm norm --check` call.
+
+`--clean-out-dir` replaces the old
 `zz_rendered/`, so every file is created from scratch. This is
 important: otherwise the files of deleted resources stay in `zz_rendered/`,
 the pull request does not show the deletion, and the GitOps tool keeps the
@@ -62,6 +71,24 @@ update of kubenorm changes every file of the tree; with it, a kubenorm
 update whose output is the same changes one line, and the pull request of
 Renovate can be merged automatically when CI passes. See
 [Version header](norm.md#version-header).
+
+Only one input can be stdin. With several charts, render each one into a
+file and give every file its namespace. The chart names and the values
+files below are placeholders: fill in your charts and your values.
+
+```bash
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# values/app-a.yaml and values/app-b.yaml: your values for the two charts.
+helm template app-a ./charts/app-a --namespace team-a -f values/app-a.yaml >"$tmp/app-a.yaml"
+helm template app-b ./charts/app-b --namespace team-b -f values/app-b.yaml >"$tmp/app-b.yaml"
+
+kubenorm norm "$tmp/app-a.yaml" "$tmp/app-b.yaml" \
+  --input-namespace "$tmp/app-a.yaml=team-a" \
+  --input-namespace "$tmp/app-b.yaml=team-b" \
+  --normalized-dir k8s/plain --clean-out-dir --version-header=once -o zz_rendered
+```
 
 Without `--clean-out-dir`, `-o` fails if the directory exists. Use
 `--allow-existing-out-dir` only if several calls must write into one

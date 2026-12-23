@@ -23,7 +23,18 @@ custom resource of a kind like `AllowList` has a name, so it is a resource
 even with a field `items`. `items` must be a list; `items: null` is an
 error.
 
-Stdin is read only if `-` is given. Without `-`, `norm` fails if stdin has
+Stdin is read if `-` is given. Without any input (no argument, no directory
+flag), stdin is also read if it is a file with content:
+`kubenorm norm -o out < all.yaml`. A pipe is never read without `-`, not even
+one with data in it: whether its writer has written yet when `norm` starts is
+a matter of timing (`helm template ... | kubenorm norm -o out` would fail
+now and then), and in a `while read` loop the pipe is the input of the loop.
+So with a pipe, an empty file, `/dev/null` or a terminal and no input,
+`norm` fails with "requires at least 1 arg", as before; pass `-`.
+`explain`, `duplicates` and `api-versions` read a file on stdin the same
+way; `diff` always needs both sides.
+
+With other inputs but without `-`, `norm` fails if stdin has
 content (a pipe, or a file with unread content) instead of silently
 ignoring it, so `helm template ... | kubenorm norm --static-dir DIR` (the
 `-` forgotten) does not lose the output of helm. The check is best effort:
@@ -138,13 +149,17 @@ kubenorm norm ./manifests
 
 # CI guard: exit 1 and show a diff if hand-written manifests are not normalized
 kubenorm norm --static-dir k8s/static-input --check
+
+# the same check, while rendering: fail and write nothing if k8s/plain is not normalized
+helm template my-release ./chart | kubenorm norm - --input-namespace -=my-ns --normalized-dir k8s/plain --clean-out-dir -o zz_rendered/
 ```
 
 Manifests come from arguments (files, directories, `-` for stdin) and from
-three directory flags, which take directories only and can be repeated:
+four directory flags, which take directories only and can be repeated:
 `--static-dir` (read as they are, like a directory argument),
-`--envsubst-dir` (`${NAME}` replaced, see below) and `--template-dir`
-(pongo2 templates, see below). The examples name the directories after the
+`--envsubst-dir` (`${NAME}` replaced, see below), `--template-dir`
+(pongo2 templates, see below) and `--normalized-dir` (read like
+`--static-dir`, but must already be normalized, see below). The examples name the directories after the
 flags: `static-input/`, `envsubst-input/` and `template-input/`.
 
 `--envsubst-dir` and `--template-dir` were called `--envsubst` and
@@ -252,6 +267,44 @@ does it. It replaces only a `kustomization.yaml` that kubenorm wrote (the
 first line above); for another one it fails before it writes anything.
 A namespace named `kustomization.yaml` or `_kubenorm.yaml` is an error
 with these flags.
+
+## Already normalized manifests (`--normalized-dir`)
+
+Hand-written manifests that are copied into the output should be in the
+form that `norm` writes, so that the committed copy and the source do not
+drift apart. `--normalized-dir DIR` reads `DIR` like `--static-dir`, and
+compares every resource in it with its normalized version, like `--check`,
+in the same call: with the same flags, config and CRDs (`--crds` and CRDs
+of the other inputs). If one differs, `norm` writes the diff to stderr
+(stdout may be the output), fails with exit code 2 and writes nothing.
+`--check` exits with 1 for a difference, but `norm` refuses to write here,
+as for `--reject-kinds` and `--helm-hooks=fail`, so it is an error:
+
+```text
+--- k8s/plain/cm.yaml
++++ normalized: ns/ConfigMap/ok.yaml
+@@ -3,5 +3,7 @@
+   a: "1"
+ kind: ConfigMap
+ metadata:
++  labels:
++    team: a
+   name: ok
+   namespace: ns
+Error: --normalized-dir: not normalized (see the diff above), nothing was written: k8s/plain/cm.yaml
+```
+
+Like `--check`, it ignores comments, key order and the file layout, and a
+resource that the config drops (a Pod) is not normalized. The flags that
+change resources apply to it too: with `--set-label team=a`, the label must
+be in the file; `--add-namespace-if-missing` needs the namespace in the
+file (use `--input-namespace` for the other inputs instead); a patch of
+`--patches` that matches it must already be applied. With `--check`,
+`--normalized-dir` is an input like `--static-dir`. `explain` reads it like
+`--static-dir`, so it shows what is not normalized. A file that is read
+both via `--normalized-dir` and another input (the same directory, or a
+symlink to it) is checked. The check runs before the one for
+[empty output](#empty-output).
 
 ## Variables (`--envsubst-dir`)
 
@@ -752,6 +805,30 @@ namespace, `--overwrite-namespace NS` sets it on all namespaced resources.
 helm template liqo liqo/liqo --namespace liqo | kubenorm norm - --add-namespace-if-missing liqo -o out/
 ```
 
+`--input-namespace PATH=NS` (repeatable) does the same as
+`--add-namespace-if-missing NS`, but only for the resources of one input,
+so one call can read several charts with different namespaces and plain
+manifests that already have theirs, without a kustomize step per chart:
+
+```terminal
+helm template liqo liqo/liqo --namespace liqo |
+  kubenorm norm - --input-namespace -=liqo --static-dir k8s/plain -o out/
+```
+
+`PATH` is an input as given: an argument, a directory of `--static-dir`,
+`--envsubst-dir` or `--template-dir`, or `-` for stdin. `dir` and `dir/`
+are the same input, `dir` and `/abs/dir` are not. A `PATH` that is not an
+input, or that is given twice, is an error, and so is an invalid
+namespace. A `--normalized-dir` is an error too: its manifests must have
+their namespace already, and a namespace set by `norm` would make them not
+normalized. `--input-namespace` wins over `--add-namespace-if-missing`,
+which applies to the other inputs, and it excludes `--overwrite-namespace`
+(checked before stdin is read). A file that is read via two inputs (a
+directory and a file in it, a directory below another one, or a symlink)
+must get the same namespace from both, otherwise `norm` fails: read it via
+one input only. `--check` and `explain` (shown as
+`[--input-namespace]`) apply it like `norm`.
+
 kubenorm has no api-server to ask whether a kind is cluster-scoped. It uses,
 in this order:
 
@@ -778,13 +855,14 @@ References to namespaces inside objects move along:
 `--overwrite-namespace` rewrites a reference if it points to a namespace of a
 resource in the input (these resources move, so the reference has to move
 too). References to other namespaces, like `kube-system`, stay.
-`--add-namespace-if-missing` only fills empty references. An empty ServiceAccount
+`--add-namespace-if-missing` and `--input-namespace` only fill empty
+references (`--input-namespace` those of its input). An empty ServiceAccount
 namespace in a RoleBinding means the namespace of the RoleBinding and stays
 empty. `kubenorm explain` shows every change.
 
 kubenorm warns on stderr if a `Namespace` object of the input is left behind by
 `--overwrite-namespace`, and if a reference points to `default` although no
-resource of the input is in `default`: usually the chart was rendered without
+resource of the input is in `default` (also not after `--input-namespace`): usually the chart was rendered without
 `helm template --namespace`, which charts use for references.
 
 Compared to the namespace transformer of kustomize: kubenorm knows cluster-scoped

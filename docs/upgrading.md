@@ -94,6 +94,14 @@ done <clusters.txt
 The same applies to a script that is itself called with a pipe or a file
 as stdin.
 
+Since v1.96.0, `norm`, `explain`, `duplicates` and `api-versions` without
+any input read stdin if it is a file with content
+(`kubenorm norm -o out < all.yaml`), where they failed with "requires at
+least 1 arg" before. A pipe is never read without `-`, so with a pipe (also
+in a `while read` loop), an empty file, `/dev/null` or a terminal they
+still fail. A call with an input, like the one in the loop above, is not
+affected.
+
 ## New warnings
 
 Since v1.92.0, `norm` writes one warning per Helm hook (a resource with the

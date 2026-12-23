@@ -601,7 +601,11 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 
 	o = o.withCRDRules(resources)
 	scope := o.scopeResolver(append(slices.Clone(o.crds), resources...))
-	move := o.namespaceMove(resources, scope)
+
+	move, err := o.namespaceMove(resources, scope)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 
 	var (
 		explanations []*Explanation
@@ -610,7 +614,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 
 	candidates := make([]candidate, 0, len(resources))
 
-	for _, r := range resources {
+	for i, r := range resources {
 		c := candidate{resource: r}
 		if explain {
 			c.tracer = &tracer{}
@@ -630,7 +634,7 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 			continue
 		}
 
-		o.applyNamespace(r.Unstructured(), scope, move, c.tracer)
+		o.applyNamespace(r.Unstructured(), scope, move.of(i), c.tracer)
 
 		candidates = append(candidates, c)
 	}
@@ -645,12 +649,17 @@ func (o *Options) process(resources []Resource, explain bool) ([]Resource, []Ski
 		return nil, nil, nil, err
 	}
 
+	return kept, slices.Concat(sops, deleted, skipped), derefExplanations(explanations), nil
+}
+
+// derefExplanations returns the explanations as values.
+func derefExplanations(explanations []*Explanation) []Explanation {
 	result := make([]Explanation, 0, len(explanations))
 	for _, e := range explanations {
 		result = append(result, *e)
 	}
 
-	return kept, slices.Concat(sops, deleted, skipped), result, nil
+	return result
 }
 
 // filterAndNormalize drops the candidates that a filter skips and
