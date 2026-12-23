@@ -56,7 +56,8 @@ for want in "$repo"/testdata/golden/*/want.yaml; do
 	name=$(basename "$(dirname "$want")")
 
 	# Install the CRDs of the case, so its custom resources are checked, too.
-	"$work/kubenorm" norm --no-config-discovery --kind CustomResourceDefinition "$want" >"$work/$name-crds.yaml"
+	# Most cases have none: --allow-empty.
+	"$work/kubenorm" norm --no-config-discovery --allow-empty --kind CustomResourceDefinition "$want" >"$work/$name-crds.yaml"
 	if grep -q '^kind:' "$work/$name-crds.yaml"; then
 		kubectl apply -f "$work/$name-crds.yaml" >/dev/null
 		kubectl wait --for condition=established --timeout=60s -f "$work/$name-crds.yaml" >/dev/null
