@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/guettli/kubenorm/internal/walk"
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
 )
@@ -173,9 +174,9 @@ func readInputSets(cmd *cobra.Command, sets ...inputs) ([][]normalize.Resource, 
 }
 
 // warnSkippedDirs warns about the directories that reading paths skips,
-// see normalize.WalkWarnings.
+// see walk.Files.
 func warnSkippedDirs(w io.Writer, paths []string) {
-	for _, msg := range normalize.WalkWarnings(slices.Compact(slices.Sorted(slices.Values(paths)))) {
+	for _, msg := range walk.Warnings(slices.Compact(slices.Sorted(slices.Values(paths)))) {
 		fmt.Fprintln(w, "Warning: "+msg)
 	}
 }

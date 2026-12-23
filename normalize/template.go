@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/flosch/pongo2/v6"
+	"github.com/guettli/kubenorm/internal/walk"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -180,7 +181,7 @@ func collectTemplateFiles(path string, readElsewhere map[string]bool) ([]string,
 		plain []string
 	)
 
-	err = walkFiles(path, func(p string) error {
+	err = walk.Files(path, nil, func(p string) error {
 		switch {
 		case isTemplateFile(p):
 			files = append(files, p)

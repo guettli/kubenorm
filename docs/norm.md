@@ -9,7 +9,9 @@ nav_order: 4
 Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
 any combination. Symlinks to directories are followed. A directory that is
 read already in the same input (a symlink loop like `self -> .`, or a second
-link to one directory) is skipped with a warning on stderr, and so is a
+link to one directory: real directories are read before symlinked ones) is
+skipped with a warning on stderr, and so is a link to the input directory or
+one of its parents (`up -> ..`, `root -> /`), which would leave the input, and a
 directory `.NAME.kubenorm-*`: an interrupted `norm --clean-out-dir` leaves
 it next to the output directory; delete it. A file given twice, also by
 another path (`dir` and `$PWD/dir`, or a symlink to it), is read once.
@@ -44,7 +46,8 @@ make a resource cluster-scoped. Documents with neither `kind` nor
 Like kubectl, kubenorm reads an unquoted integer as a 64-bit integer and
 every other number as a float64. An integer that does not fit, like
 `123456789012345678901234567890` (it would become
-`1.2345678901234568e+29`) or `0xFFFFFFFFFFFFFFFF`, is an error that names
+`1.2345678901234568e+29`), `9223372036854775808` (written as
+`9223372036854776000`) or `0xFFFFFFFFFFFFFFFF`, is an error that names
 the document and the line in the file: quote it to keep it as a string.
 Decimals and exponents (`3.14159265358979323846`, `1e-400`) are float64 as
 for kubectl and the api-server, and are written in their shortest form. Errors count documents like a reader does, a document with only

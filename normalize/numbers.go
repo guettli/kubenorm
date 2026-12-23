@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"strconv"
+	"strings"
 
 	yamlv3 "go.yaml.in/yaml/v3"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -67,8 +67,8 @@ func checkNodeNumbers(n *yamlv3.Node) error {
 
 // changedInteger decodes the plain scalar value like ParseYAML does. If it
 // is an integer (decimal, 0x, 0o, 0b or a leading 0 for octal, with
-// optional _) that changes in decoding, it returns the decoded number and
-// true.
+// optional _) beyond int64, which changes in decoding, it returns the
+// decoded number and true.
 func changedInteger(value string) (string, bool) {
 	if !mayHaveBigInteger([]byte(value)) {
 		return "", false
@@ -88,19 +88,24 @@ func changedInteger(value string) (string, bool) {
 
 	number := json.Number(bytes.TrimSpace(jsonValue))
 
-	i, err := number.Int64()
-	if err == nil {
-		return strconv.FormatInt(i, 10), want.Cmp(big.NewInt(i)) != 0
-	}
-
 	f, err := number.Float64()
 	if err != nil {
 		return "", false // a string, not a number
 	}
 
-	got, _ := new(big.Float).SetFloat64(f).Int(nil)
+	if want.IsInt64() {
+		return "", false
+	}
 
-	return strconv.FormatFloat(f, 'g', -1, 64), got.Cmp(want) != 0
+	// Beyond int64, the decoder makes it a float64, which is written in
+	// another form (9223372036854775808 as 9223372036854776000), even if
+	// the value happens to be the same. Show it as the encoder writes it.
+	written, err := marshalYAML(map[string]any{"x": f})
+	if err != nil {
+		return number.String(), true
+	}
+
+	return strings.TrimSpace(strings.TrimPrefix(string(written), "x:")), true
 }
 
 // mayHaveBigInteger is a fast check whether data may contain an integer

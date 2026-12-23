@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/guettli/kubenorm/internal/walk"
 )
 
 // onceReader fails if it is read again after it returned io.EOF.
@@ -166,9 +168,48 @@ func TestReadPaths_Symlinks(t *testing.T) {
 				return []string{filepath.Join(dir, "in")}
 			},
 			want: []string{"a", "b"},
-			// a/to-b is walked as b, so b/to-a is a/to-b/to-a there, and b
-			// itself is read already.
-			warnings: []string{"in/a/to-b/to-a: it is the directory", "in/b: it is the directory"},
+			// The real directories are read first: the links are skipped.
+			warnings: []string{"in/a/to-b: it is the directory", "in/b/to-a: it is the directory"},
+		},
+		{
+			// An alias of a real directory: the warning names the link,
+			// not the real directory, also if the link comes first.
+			name: "link to a real directory is skipped, not the directory",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "s", "sub", "a.yaml"), cm("a"))
+				symlink(t, "sub", filepath.Join(dir, "s", "alias"))
+
+				return []string{filepath.Join(dir, "s")}
+			},
+			want:     []string{"a"},
+			warnings: []string{"s/alias: it is the directory"},
+		},
+		{
+			// "up -> .." would read the parent tree of the input.
+			name: "link to a parent of the input is skipped",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "outside.yaml"), cm("outside"))
+				writeTestFileAll(t, filepath.Join(dir, "p", "a.yaml"), cm("a"))
+				symlink(t, "..", filepath.Join(dir, "p", "up"))
+
+				return []string{filepath.Join(dir, "p")}
+			},
+			want:     []string{"a"},
+			warnings: []string{"p/up: it is the directory"},
+		},
+		{
+			name: "link to the file system root is skipped",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "esc", "a.yaml"), cm("a"))
+				symlink(t, string(filepath.Separator), filepath.Join(dir, "esc", "root"))
+
+				return []string{filepath.Join(dir, "esc")}
+			},
+			want:     []string{"a"},
+			warnings: []string{"esc/root: it is the directory"},
 		},
 		{
 			// Every level links twice to the next one: without the
@@ -269,7 +310,7 @@ func TestReadPaths_Symlinks(t *testing.T) {
 				t.Fatalf("got %v, want %v (%d)", got, tc.want, tc.wantCount)
 			}
 
-			assertWarnings(t, WalkWarnings(paths), tc.warnings, tc.warnCount)
+			assertWarnings(t, walk.Warnings(paths), tc.warnings, tc.warnCount)
 		})
 	}
 }

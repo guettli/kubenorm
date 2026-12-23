@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/guettli/kubenorm/internal/walk"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -523,7 +524,7 @@ func findYAMLFiles(dirPath string) ([]string, error) {
 
 	var yamlFiles []string
 
-	err = walkFiles(dirPath, func(currentPath string) error {
+	err = walk.Files(dirPath, nil, func(currentPath string) error {
 		if isTemplateFile(currentPath) {
 			// Skipping it would drop its resources silently, for example
 			// if --template-dir was forgotten.
@@ -825,4 +826,22 @@ func (r Rendered) sortedPaths() []string {
 	sort.Strings(paths)
 
 	return paths
+}
+
+// fileKey identifies a file: its absolute path with symlinks resolved, so
+// "dir/a.yaml", "$PWD/dir/a.yaml" and a symlink to it are one file. A path
+// that can't be resolved (a broken symlink) keeps its absolute path; reading
+// it reports the error.
+func fileKey(f string) (string, error) {
+	abs, err := filepath.Abs(f)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the callers name the file
+	}
+
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return abs, nil //nolint:nilerr // see above
+	}
+
+	return resolved, nil
 }

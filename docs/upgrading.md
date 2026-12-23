@@ -42,8 +42,8 @@ where there is one.
 | Release | Change |
 | --- | --- |
 | v1.93.0 | A plain integer that does not fit in an int64, like `123456789012345678901234567890` or `0xFFFFFFFFFFFFFFFF`, is an error that names the line (#104). Before, it silently became a float64 (`1.2345678901234568e+29`). Quote it to keep it as a string. Decimals and exponents are float64 for kubectl too and are accepted as before. |
-| v1.93.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file, a symlink (also written `PATH/`), or the working directory or one of its parents (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory, and `-o .` replaced the working directory. |
-| v1.93.0 | A `List` whose `items` is not a list, like `items: null`, is an error that says so (#104). Before, it failed with "metadata.name is missing". Write `items: []` for an empty List. |
+| v1.93.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file, a symlink (also written `PATH/`), or the working directory or one of its parents (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory, and an absolute path to the working directory (`-o "$PWD"`) replaced it; `-o .` already failed. |
+| v1.93.0 | A `List` whose `items` is not a list, like `items: null`, is an error that says so (#104). Before, it depended on `metadata`: without it, the document was dropped silently; with a `metadata.name`, it was written as a resource of kind `List`; with other metadata, it failed with "metadata.name is missing". Write `items: []` for an empty List. |
 | v1.90.0 | `explain`, `diff`, `duplicates` and `api-versions` fail like `norm` (since v1.88.0) if stdin has content but `-` is not among the inputs, instead of silently ignoring stdin (#101). Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), see below. |
 | v1.88.0 | `norm` fails if stdin has content but `-` is not among the inputs (#99), instead of silently ignoring stdin. Pass `-` to read it. Where stdin has unrelated content, redirect it from `/dev/null`, see below. |
 | v1.86.0 | `--template` renders only `*.yaml.j2` and `*.yml.j2` (#97): a plain `*.yaml` or `*.yml` file in a template directory, or a template file without that suffix, is an error. Rename the template to `*.yaml.j2`, or read a plain manifest with `--static-dir`. |
@@ -58,7 +58,8 @@ Since v1.93.0 (#104), two changes can change the output:
 - Symlinks to directories below an input directory are followed. Before,
   they were skipped silently, and so were their manifests. A directory that
   is read already in the same input (a loop like `self -> .`, or a second
-  link to one directory) is skipped with a warning, and so is a temporary
+  link to one directory) is skipped with a warning, and so is a link to the
+  input directory or one of its parents (`up -> ..`, `root -> /`) and a temporary
   directory `.NAME.kubenorm-*` that an interrupted `norm --clean-out-dir`
   left behind: delete it.
 - A custom resource of a kind that ends with `List`, with a field `items`

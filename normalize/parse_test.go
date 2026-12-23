@@ -44,6 +44,11 @@ func TestParseYAML_Errors(t *testing.T) {
 		{name: "hex beyond int64", source: "in.yaml", doc: cm + "spec: {n: 0xFFFFFFFFFFFFFFFF}\n", want: "line 4: the integer 0xFFFFFFFFFFFFFFFF would change to 1.8446744073709552e+19"},
 		{name: "octal beyond int64", source: "in.yaml", doc: cm + "spec: {n: 01777777777777777777777}\n", want: "the integer 01777777777777777777777 would change"},
 		{name: "binary beyond int64", source: "in.yaml", doc: cm + "spec: {n: 0b" + strings.Repeat("1", 64) + "}\n", want: "the integer 0b1111"},
+		// Just beyond int64: the float64 has the same value, but is
+		// written as 9223372036854776000.
+		{name: "int64 max plus one", source: "in.yaml", doc: cm + "spec: {n: 9223372036854775808}\n", want: "the integer 9223372036854775808 would change to 9223372036854776000"},
+		{name: "int64 max plus one with sign", source: "in.yaml", doc: cm + "spec: {n: +9223372036854775808}\n", want: "the integer +9223372036854775808 would change"},
+		{name: "hex int64 max plus one", source: "in.yaml", doc: cm + "spec: {n: 0x8000000000000000}\n", want: "the integer 0x8000000000000000 would change"},
 		{name: "big integer in a list", source: "in.yaml", doc: cm + "spec: {n: [1, 99999999999999999999]}\n", want: "the integer 99999999999999999999 would change"},
 		{name: "CRLF line endings", source: "in.yaml", doc: strings.ReplaceAll("# c\n---\n"+cm+"spec:\n  n: 99999999999999999999\n", "\n", "\r\n"), want: "document 2 in in.yaml: line 7: the integer"},
 	} {
