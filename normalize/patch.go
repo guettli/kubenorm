@@ -243,6 +243,10 @@ func (p compiledPatch) withBody(body map[string]any) (compiledPatch, error) {
 
 	p.body = body
 
+	if where := findKey(body, "", func(k string) bool { return k == jsonPatchKey }); where != "" {
+		return compiledPatch{}, fmt.Errorf("%s is only allowed at the top level, next to the target, not at %s", jsonPatchKey, where)
+	}
+
 	// "$patch: delete" at the top drops the resource.
 	if directive, ok := body[patchDirective]; ok {
 		if directive != "delete" || len(body) != 1 {
@@ -397,26 +401,32 @@ func patchObject(c *candidate, p compiledPatch) error {
 
 // isDirective reports whether key is a strategic merge patch directive.
 func isDirective(key string) bool {
-	return key == patchDirective || key == "$retainKeys" ||
+	return key == patchDirective || key == jsonPatchKey || key == "$retainKeys" ||
 		strings.HasPrefix(key, "$setElementOrder/") || strings.HasPrefix(key, "$deleteFromPrimitiveList/")
 }
 
 // findDirective returns the path of the first directive in v, or "".
 func findDirective(v any, at string) string {
+	return findKey(v, at, isDirective)
+}
+
+// findKey returns the path of the first key in v for which match is true,
+// or "".
+func findKey(v any, at string, match func(string) bool) string {
 	switch v := v.(type) {
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(v)) {
-			if isDirective(k) {
+			if match(k) {
 				return joinPath(at, k)
 			}
 
-			if where := findDirective(v[k], joinPath(at, k)); where != "" {
+			if where := findKey(v[k], joinPath(at, k), match); where != "" {
 				return where
 			}
 		}
 	case []any:
 		for i, child := range v {
-			if where := findDirective(child, fmt.Sprintf("%s[%d]", at, i)); where != "" {
+			if where := findKey(child, fmt.Sprintf("%s[%d]", at, i), match); where != "" {
 				return where
 			}
 		}

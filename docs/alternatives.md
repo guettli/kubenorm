@@ -73,3 +73,43 @@ JSON 6902 patches (including `test`) of rendered charts, with `${NAME}`
 variables and an error for a patch that matches nothing. kustomize has more:
 patches selected by labels, generators, components and replacements. Compared to the namespace transformer
 of kustomize, see [Namespaces of rendered charts](norm.md#namespaces-of-rendered-charts).
+
+A kustomization that only patches rendered manifests maps to `--patches`
+files, one document per patch:
+
+| kustomization.yaml `patches:` | kubenorm patch document |
+| --- | --- |
+| `target.group`/`target.version` | `apiVersion` (only the group is compared) |
+| `target.kind`, `target.name` | `kind`, `metadata.name` |
+| `target.namespace` | `metadata.namespace` (required for namespaced kinds; a glob, `"*"` for all) |
+| `patch: \|-` with a list of operations (JSON 6902) | the same list as YAML under `$jsonPatch:` |
+| `patch: \|-` with a partial resource (strategic merge) | the partial resource itself, with the target fields |
+| `target.labelSelector`, `annotationSelector`, regex names | no equivalent: one patch per resource, or a namespace glob |
+
+For example
+
+```yaml
+# kustomization.yaml
+patches:
+- target: {group: example.com, version: v1, kind: Widget, name: w, namespace: demo}
+  patch: |-
+    - op: replace
+      path: /spec/replicas
+      value: 2
+```
+
+becomes
+
+```yaml
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: w
+  namespace: demo
+$jsonPatch:
+- op: replace
+  path: /spec/replicas
+  value: 2
+```
+
+Unlike kustomize, a patch that matches nothing is an error.

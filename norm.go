@@ -66,7 +66,8 @@ merge patch (like kubectl patch), other kinds a JSON merge patch (lists are
 replaced); "$patch: delete" alone drops the resource. A patch with a
 "$jsonPatch" list instead applies JSON patch operations (RFC 6902: add,
 remove, replace, move, copy, test) to any kind; a failing test is an error.
-${NAME} is replaced in patches like in --envsubst-dir. A patch that matches no resource is an error.
+${NAME} is replaced in patches like in --envsubst-dir. A patch that matches
+no resource is an error.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/

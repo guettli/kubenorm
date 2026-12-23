@@ -466,16 +466,22 @@ The rules:
         memory: 256Mi
   ```
 
-  The operations are applied in order. A failing `test`, a path that does
-  not exist (also for `replace`, which `kubectl patch` would add), a
-  negative list index and an unknown field of an operation are errors
-  that name the file, the document and the operation, like `patch from
+  The operations are applied in order. `add` needs the parent: `add
+  /metadata/labels/team` fails if the resource has no labels, add
+  `/metadata/labels` with `{team: x}` instead. `test` compares numbers by
+  value (`1` equals `1.0`) and `null` is a value. A failing `test`, a path
+  that does not exist (also for `replace`, which `kubectl patch` would
+  add), a negative list index or one with a leading zero (`01`), `-` for
+  an existing item (`remove /spec/list/-`) and an unknown field of an
+  operation are errors that name the file, the document and the operation,
+  like `patch from
   patches/x.yaml document 2 for Widget demo/w from in.yaml:
   $jsonPatch[0] (test "/spec/template/spec/initContainers/1/name"): test
   failed: ... is "init-db", want "init-config"`. `$jsonPatch` can't be
-  combined with other fields (write a second document for a merge patch),
-  and an operation must not change `apiVersion`, `kind`, `metadata.name`
-  or `metadata.namespace`, which select the target. The key starts with
+  combined with other fields (write a second document for a merge patch)
+  and is only allowed at the top level. An operation must not change the
+  group of `apiVersion`, `kind`, `metadata.name` or `metadata.namespace`,
+  which select the target. The key starts with
   `$`, so it can't clash with a field of a resource: Kubernetes field names
   are identifiers, and `$` marks the directives of patches.
 - Patches are applied in order: the `--patches` flags in the order given, a
@@ -486,7 +492,10 @@ The rules:
 - `${NAME}` is replaced with the environment variable `NAME` in every patch,
   with the strict rules of [`--envsubst-dir`](#variables---envsubst-dir): a
   variable that is not set is an error. `$patch` and `$jsonPatch` are not
-  touched.
+  touched. The value is inserted as text: in a JSON pointer, a `/` in the
+  value adds a level, so write keys with `/` as `~1`
+  (`/metadata/annotations/example.com~1team`) and use variables in
+  pointers only for values without `/`.
 - Patches are applied after `--add-namespace-if-missing` and
   `--overwrite-namespace`, so they target the final namespace, and before
   the filters and the normalization, so their result is normalized too.
