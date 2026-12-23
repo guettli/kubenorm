@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -118,9 +119,12 @@ func TestReadPaths_Symlinks(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// setup creates the input below dir and returns the input paths.
-		setup   func(t *testing.T, dir string) []string
-		want    []string // names of the resources read
-		errText string
+		setup     func(t *testing.T, dir string) []string
+		want      []string // names of the resources read
+		wantCount int      // number of resources, if want is nil
+		warnings  []string // parts of the warnings of WalkWarnings, in order
+		warnCount int      // number of warnings, if warnings is nil
+		errText   string
 	}{
 		{
 			// A symlinked subdirectory was skipped silently.
@@ -136,15 +140,73 @@ func TestReadPaths_Symlinks(t *testing.T) {
 			want: []string{"b", "a"},
 		},
 		{
-			name: "symlink to a parent directory is an error",
+			// Skipped with a warning: such trees worked before symlinks
+			// were followed.
+			name: "symlink to the directory itself is skipped",
 			setup: func(t *testing.T, dir string) []string {
 				t.Helper()
 				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
+				symlink(t, ".", filepath.Join(dir, "in", "self"))
 				symlink(t, "..", filepath.Join(dir, "in", "sub", "loop"))
 
 				return []string{filepath.Join(dir, "in")}
 			},
-			errText: "is a symlink to its parent directory",
+			want:     []string{"a"},
+			warnings: []string{"in/self: it is the directory", "in/sub/loop: it is the directory"},
+		},
+		{
+			name: "symlink cycle between two directories is skipped",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "in", "a", "a.yaml"), cm("a"))
+				writeTestFileAll(t, filepath.Join(dir, "in", "b", "b.yaml"), cm("b"))
+				symlink(t, filepath.Join("..", "b"), filepath.Join(dir, "in", "a", "to-b"))
+				symlink(t, filepath.Join("..", "a"), filepath.Join(dir, "in", "b", "to-a"))
+
+				return []string{filepath.Join(dir, "in")}
+			},
+			want: []string{"a", "b"},
+			// a/to-b is walked as b, so b/to-a is a/to-b/to-a there, and b
+			// itself is read already.
+			warnings: []string{"in/a/to-b/to-a: it is the directory", "in/b: it is the directory"},
+		},
+		{
+			// Every level links twice to the next one: without the
+			// visited set the walk would take 2^20 steps.
+			name: "directories reached twice are walked once",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+
+				const depth = 20
+
+				for i := range depth {
+					level := filepath.Join(dir, "levels", strconv.Itoa(i))
+					writeTestFileAll(t, filepath.Join(level, "cm.yaml"), cm("l"+strconv.Itoa(i)))
+
+					if i+1 < depth {
+						next := filepath.Join("..", strconv.Itoa(i+1))
+						symlink(t, next, filepath.Join(level, "x"))
+						symlink(t, next, filepath.Join(level, "y"))
+					}
+				}
+
+				return []string{filepath.Join(dir, "levels", "0")}
+			},
+			wantCount: 20,
+			warnCount: 19,
+		},
+		{
+			// Left by a killed "norm --clean-out-dir" next to the out-dir.
+			name: "temporary directory of norm is skipped",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "in", "out", "a.yaml"), cm("a"))
+				writeTestFileAll(t, filepath.Join(dir, "in", ".out.kubenorm-123", "new", "a.yaml"), cm("a"))
+
+				return []string{filepath.Join(dir, "in")}
+			},
+			want:     []string{"a"},
+			warnings: []string{"in/.out.kubenorm-123: a temporary directory of an interrupted \"kubenorm norm --clean-out-dir\", delete it"},
 		},
 		{
 			name: "file and symlink to it are read once",
@@ -183,7 +245,9 @@ func TestReadPaths_Symlinks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			resources, err := ReadPaths(tc.setup(t, t.TempDir()), nil)
+			paths := tc.setup(t, t.TempDir())
+
+			resources, err := ReadPaths(paths, nil)
 			if tc.errText != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.errText) {
 					t.Fatalf("got %v, want %q", err, tc.errText)
@@ -201,9 +265,11 @@ func TestReadPaths_Symlinks(t *testing.T) {
 				got = append(got, r.Unstructured().GetName())
 			}
 
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-				t.Fatalf("got %v, want %v", got, tc.want)
+			if tc.want == nil && len(got) != tc.wantCount || tc.want != nil && strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("got %v, want %v (%d)", got, tc.want, tc.wantCount)
 			}
+
+			assertWarnings(t, WalkWarnings(paths), tc.warnings, tc.warnCount)
 		})
 	}
 }
@@ -232,4 +298,20 @@ func writeTestFileAll(t *testing.T, path, content string) {
 	}
 
 	writeTestFile(t, path, content)
+}
+
+// assertWarnings checks that every warning contains the part of want at its
+// index, or, without want, the number of warnings.
+func assertWarnings(t *testing.T, warnings, want []string, count int) {
+	t.Helper()
+
+	if len(warnings) != max(len(want), count) {
+		t.Fatalf("warnings: got %q, want %q", warnings, want)
+	}
+
+	for i, w := range want {
+		if !strings.Contains(filepath.ToSlash(warnings[i]), w) {
+			t.Fatalf("warning %d: got %q, want %q", i, warnings[i], w)
+		}
+	}
 }

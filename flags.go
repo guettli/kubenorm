@@ -165,6 +165,8 @@ func (f *normFlags) options(stderr io.Writer) (*normalize.Options, error) {
 			return nil, err
 		}
 
+		warnSkippedDirs(stderr, f.crdPaths)
+
 		opts = opts.WithCRDs(crds)
 	}
 

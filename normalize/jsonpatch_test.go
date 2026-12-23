@@ -226,9 +226,8 @@ $jsonPatch: [{op: replace, path: /spec/extra/k, value: changed}]
 	}
 }
 
-// A document with only comments is not counted. The parallel fix of the
-// document numbers (splitDocuments) may change this to the physical
-// number, 2: then update the test.
+// A document with only comments counts, like a reader counts: the patch
+// is document 2.
 func TestJSONPatchDocumentNumberAfterComments(t *testing.T) {
 	t.Parallel()
 
@@ -246,7 +245,7 @@ func TestJSONPatchDocumentNumberAfterComments(t *testing.T) {
 	}
 
 	_, err = (&Options{Patches: patches}).Process(resources)
-	if err == nil || !strings.Contains(err.Error(), "p.yaml document 1 for") {
+	if err == nil || !strings.Contains(err.Error(), "p.yaml document 2 for") {
 		t.Fatalf("got %v", err)
 	}
 }

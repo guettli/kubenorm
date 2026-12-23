@@ -95,9 +95,8 @@ func CloneResources(resources []Resource) []Resource {
 // documents are skipped. Like the api-server it rejects resources whose
 // apiVersion, kind, metadata.name, metadata.namespace,
 // metadata.generateName or label and annotation values are not strings
-// (unquoted "namespace: n" is the boolean false in YAML 1.1). A number
-// that would change in decoding (an integer beyond int64, a decimal with
-// more digits than a float64 holds) is an error too. Errors number the
+// (unquoted "namespace: n" is the boolean false in YAML 1.1). A plain
+// integer that would change in decoding (beyond int64) is an error too. Errors number the
 // documents like a reader does, documents with only comments included.
 func ParseYAML(data []byte, source string) ([]Resource, error) {
 	docs, docNums, err := splitDocuments(data, source)
@@ -109,15 +108,26 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 }
 
 // isList reports whether m is a List, like the output of kubectl get -o
-// yaml: a kind that ends with "List", a field items and no metadata.name.
-// A custom resource of a kind like "AllowList" with a field items has a
-// name: it is a resource, not a List.
+// yaml: "apiVersion: v1, kind: List" with a field items, as for kubectl,
+// or another kind that ends with "List" (a typed list like SecretList)
+// with a field items and no metadata.name. A custom resource of a kind
+// like "AllowList" with a field items has a name: it is a resource, not a
+// List.
 func isList(m map[string]any) bool {
 	kind, _ := m[fieldKind].(string)
 	_, hasItems := m["items"]
+
+	if !hasItems || !strings.HasSuffix(kind, "List") {
+		return false
+	}
+
+	if kind == "List" && m[fieldAPIVersion] == "v1" {
+		return true
+	}
+
 	metadata, _ := m[fieldMetadata].(map[string]any)
 
-	return hasItems && strings.HasSuffix(kind, "List") && isEmptyField(metadata[fieldName])
+	return isEmptyField(metadata[fieldName])
 }
 
 // listItems returns the items of the List m (see isList), or an error if
@@ -372,6 +382,11 @@ func splitDocuments(data []byte, source string) ([]map[string]any, []int, error)
 		_, hasMetadata := m[fieldMetadata]
 		if hasMetadata || isList(m) {
 			err = checkNumbers(doc)
+			if numErr, ok := errors.AsType[*numberError](err); ok {
+				// The line in the file, not in the document.
+				numErr.line += docStartLine(data, i) - 1
+			}
+
 			if err != nil {
 				return nil, nil, fmt.Errorf("document %d in %s: %w", i, label, err)
 			}

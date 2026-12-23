@@ -162,7 +162,22 @@ func readInputSets(cmd *cobra.Command, sets ...inputs) ([][]normalize.Resource, 
 		}
 	}
 
+	var dirs []string
+	for _, in := range sets {
+		dirs = slices.Concat(dirs, in.args, in.envsubst, in.templates, in.patches)
+	}
+
+	warnSkippedDirs(cmd.ErrOrStderr(), dirs)
+
 	return out, nil
+}
+
+// warnSkippedDirs warns about the directories that reading paths skips,
+// see normalize.WalkWarnings.
+func warnSkippedDirs(w io.Writer, paths []string) {
+	for _, msg := range normalize.WalkWarnings(slices.Compact(slices.Sorted(slices.Values(paths)))) {
+		fmt.Fprintln(w, "Warning: "+msg)
+	}
 }
 
 // readSet reads the inputs, the --envsubst-dir paths (see

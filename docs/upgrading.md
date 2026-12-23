@@ -41,9 +41,9 @@ where there is one.
 
 | Release | Change |
 | --- | --- |
-| v1.91.0 | A plain number that a float64 can't hold exactly, an integer beyond int64 like `123456789012345678901234567890` or a decimal with more than about 16 digits, is an error (#104). Before, it silently changed (to `1.2345678901234568e+29`). Quote it to keep it as a string. |
-| v1.91.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory. |
-| v1.91.0 | Symlinks to directories below an input directory are followed (#104); before, they were skipped silently, and so were their manifests. A symlink to one of its own parent directories is an error. |
+| v1.93.0 | A plain integer that does not fit in an int64, like `123456789012345678901234567890` or `0xFFFFFFFFFFFFFFFF`, is an error that names the line (#104). Before, it silently became a float64 (`1.2345678901234568e+29`). Quote it to keep it as a string. Decimals and exponents are float64 for kubectl too and are accepted as before. |
+| v1.93.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file, a symlink (also written `PATH/`), or the working directory or one of its parents (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory, and `-o .` replaced the working directory. |
+| v1.93.0 | A `List` whose `items` is not a list, like `items: null`, is an error that says so (#104). Before, it failed with "metadata.name is missing". Write `items: []` for an empty List. |
 | v1.90.0 | `explain`, `diff`, `duplicates` and `api-versions` fail like `norm` (since v1.88.0) if stdin has content but `-` is not among the inputs, instead of silently ignoring stdin (#101). Pass `-`, or redirect stdin from `/dev/null` (`kubenorm diff a b </dev/null`), see below. |
 | v1.88.0 | `norm` fails if stdin has content but `-` is not among the inputs (#99), instead of silently ignoring stdin. Pass `-` to read it. Where stdin has unrelated content, redirect it from `/dev/null`, see below. |
 | v1.86.0 | `--template` renders only `*.yaml.j2` and `*.yml.j2` (#97): a plain `*.yaml` or `*.yml` file in a template directory, or a template file without that suffix, is an error. Rename the template to `*.yaml.j2`, or read a plain manifest with `--static-dir`. |
@@ -52,6 +52,19 @@ where there is one.
 | v1.75.0 | Invalid label keys and values are an error (#86). |
 | v1.59.0 | Non-string `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, `metadata.generateName`, labels and annotations are an error (#69, also in [Earlier output changes](#earlier-output-changes)). Quote the value. |
 | v1.49.0 | Reverts v1.48.0 (#58), which let `norm -o DIR` write into an existing `DIR`: as before v1.48.0, an existing `DIR` is an error (#59). Use `--allow-existing-out-dir` or `--clean-out-dir`. |
+
+Since v1.93.0 (#104), two changes can change the output:
+
+- Symlinks to directories below an input directory are followed. Before,
+  they were skipped silently, and so were their manifests. A directory that
+  is read already in the same input (a loop like `self -> .`, or a second
+  link to one directory) is skipped with a warning, and so is a temporary
+  directory `.NAME.kubenorm-*` that an interrupted `norm --clean-out-dir`
+  left behind: delete it.
+- A custom resource of a kind that ends with `List`, with a field `items`
+  and a `metadata.name`, is written as a resource. Before, it was read like
+  a `List`: its items were written instead. `apiVersion: v1, kind: List`
+  is always a `List`, like for kubectl.
 
 Since v1.88.0, a `norm` call without `-` (and since v1.90.0 a call of
 `explain`, `diff`, `duplicates` or `api-versions`) fails in a `while read` loop as

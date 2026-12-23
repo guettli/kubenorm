@@ -1768,3 +1768,23 @@ func TestStdoutWriteErrors(t *testing.T) {
 		})
 	}
 }
+
+// A temporary directory left by a killed "norm --clean-out-dir" next to the
+// out-dir is not read back as input, and the user is told to delete it.
+func TestNorm_SkipsTemporaryOutDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "in", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a, namespace: ns}\n")
+	writeFile(t, filepath.Join(dir, "in", ".zz.kubenorm-1", "new", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b, namespace: ns}\n")
+
+	code, out, errOut := runCLI(t, "", "norm", filepath.Join(dir, "in"))
+	if code != 0 || strings.Contains(out, "name: b") || !strings.Contains(out, "name: a") {
+		t.Fatalf("exit %d, stdout:\n%s\nstderr: %s", code, out, errOut)
+	}
+
+	want := "Warning: skipped " + filepath.Join(dir, "in", ".zz.kubenorm-1") + `: a temporary directory of an interrupted "kubenorm norm --clean-out-dir", delete it` + "\n"
+	if errOut != want {
+		t.Fatalf("stderr: got %q, want %q", errOut, want)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
@@ -63,9 +64,15 @@ func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir stri
 // so a failure (a full disk, two names that are one file on a
 // case-insensitive file system) leaves outDir as it was.
 func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) error {
-	info, err := os.Lstat(outDir)
+	// "ln/" would make Lstat follow the symlink ln.
+	trimmed := outDir
+	for len(trimmed) > 1 && os.IsPathSeparator(trimmed[len(trimmed)-1]) {
+		trimmed = trimmed[:len(trimmed)-1]
+	}
+
+	info, err := os.Lstat(trimmed)
 	if errors.Is(err, fs.ErrNotExist) {
-		return replaceDir(rendered, outDir, false)
+		return replaceDir(rendered, trimmed, false)
 	}
 
 	if err != nil {
@@ -79,7 +86,12 @@ func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) 
 			return err
 		}
 
-		return replaceDir(rendered, outDir, true)
+		err = checkNotWorkingDir(outDir, trimmed)
+		if err != nil {
+			return err
+		}
+
+		return replaceDir(rendered, trimmed, true)
 	case mode.allowExisting:
 		// A symlink to a directory is fine here: nothing is removed.
 		info, err = os.Stat(outDir)
@@ -98,8 +110,8 @@ func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) 
 }
 
 // replaceDir writes rendered to a temporary directory next to outDir and
-// renames it to outDir. If exists, the old outDir is moved aside first and
-// removed at the end.
+// renames it to outDir. If exists, it swaps the old outDir with the new
+// tree (see swapDirs) and removes the old one at the end.
 func replaceDir(rendered normalize.Rendered, outDir string, exists bool) error {
 	abs, err := filepath.Abs(outDir)
 	if err != nil {
@@ -121,8 +133,14 @@ func replaceDir(rendered normalize.Rendered, outDir string, exists bool) error {
 		return fmt.Errorf("failed to create a temporary directory next to %q: %w", outDir, err)
 	}
 
-	// Best effort: the result is in place.
-	defer os.RemoveAll(tmp)
+	keepTmp := false
+
+	defer func() {
+		if !keepTmp {
+			// Best effort: the result is in place.
+			_ = os.RemoveAll(tmp)
+		}
+	}()
 
 	// A directory of its own in tmp, which MkdirTemp creates with mode
 	// 0700: newDir gets the usual mode (0755 minus umask).
@@ -147,21 +165,63 @@ func replaceDir(rendered normalize.Rendered, outDir string, exists bool) error {
 		return nil
 	}
 
-	oldDir := filepath.Join(tmp, "old")
+	err = swapDirs(newDir, abs, filepath.Join(tmp, "old"))
 
-	err = os.Rename(abs, oldDir)
+	if _, lost := errors.AsType[*oldTreeError](err); lost {
+		keepTmp = true
+	}
+
+	return err
+}
+
+// oldTreeError is a failed swap that left the old tree at path, outside of
+// the output directory.
+type oldTreeError struct {
+	path string
+	err  error
+}
+
+func (e *oldTreeError) Error() string {
+	return fmt.Sprintf("%v; the old tree is in %s, move it back", e.err, e.path)
+}
+
+func (e *oldTreeError) Unwrap() error {
+	return e.err
+}
+
+// swapDirs puts newDir in place of the existing directory outDir. Where
+// the OS can exchange two paths atomically (Linux, see exchangeDirs),
+// outDir is never missing and the old tree ends up at newDir. Elsewhere
+// outDir is moved to oldDir first: between the two renames, outDir is
+// missing, and if kubenorm is killed then, the old tree stays in oldDir.
+func swapDirs(newDir, outDir, oldDir string) error {
+	err := exchangeDirs(newDir, outDir)
+	if !errors.Is(err, errExchangeUnsupported) {
+		if err != nil {
+			return fmt.Errorf("failed to swap the new tree with %q: %w", outDir, err)
+		}
+
+		return nil
+	}
+
+	err = os.Rename(outDir, oldDir)
 	if err != nil {
 		return fmt.Errorf("failed to move the old tree %q aside: %w", outDir, err)
 	}
 
-	err = os.Rename(newDir, abs)
-	if err != nil {
-		restoreErr := os.Rename(oldDir, abs)
-
-		return errors.Join(fmt.Errorf("failed to move the new tree to %q: %w", outDir, err), restoreErr)
+	err = os.Rename(newDir, outDir)
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	err = fmt.Errorf("failed to move the new tree to %q: %w", outDir, err)
+
+	restoreErr := os.Rename(oldDir, outDir)
+	if restoreErr != nil {
+		return &oldTreeError{path: oldDir, err: errors.Join(err, restoreErr)}
+	}
+
+	return err
 }
 
 // writeInto writes rendered into the existing directory outDir
@@ -193,6 +253,36 @@ func withoutVersionHeader(data []byte) []byte {
 	return rest
 }
 
+// checkNotWorkingDir refuses to replace dir if it is the working
+// directory or one of its parents: "-o ." would pull the directory away
+// under the shell that runs kubenorm.
+func checkNotWorkingDir(outDir, dir string) error {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err == nil {
+		resolved, err = filepath.Abs(resolved)
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to resolve output directory %q: %w", outDir, err)
+	}
+
+	wd, err := os.Getwd()
+	if err == nil {
+		wd, err = filepath.EvalSymlinks(wd)
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to resolve the working directory: %w", err)
+	}
+
+	rel, err := filepath.Rel(resolved, wd)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("--clean-out-dir %s: refusing to replace the working directory or one of its parents, write to a directory below it", outDir)
+	}
+
+	return nil
+}
+
 // checkRemovable makes sure that dir (info from Lstat) looks like output of
 // kubenorm: a directory, not a symlink, with only directories and *.yaml
 // files. A typo like "--clean-out-dir -o ~" or "-o values.yaml" must not
@@ -219,3 +309,7 @@ func checkRemovable(dir string, info fs.FileInfo) error {
 
 	return fmt.Errorf("--clean-out-dir %s: %w", dir, err)
 }
+
+// errExchangeUnsupported: the OS or file system can't swap two paths
+// atomically.
+var errExchangeUnsupported = errors.New("atomic exchange is not supported")

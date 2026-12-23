@@ -39,11 +39,17 @@ important: otherwise the files of deleted resources stay in `zz_rendered/`,
 the pull request does not show the deletion, and the GitOps tool keeps the
 resources. To protect you from a typo, kubenorm removes only a directory that
 contains nothing but `*.yaml` files, never a file or a symlink. The new tree is
-written to a temporary directory next to `zz_rendered/` and then renamed into
-place, so a failure (a full disk, two names that are one file on a
+written to a temporary directory next to `zz_rendered/` and then swapped
+into place, so a failure (a full disk, two names that are one file on a
 case-insensitive file system like the default one of macOS) leaves the old tree as
-it was. If kubenorm is killed while it writes, a directory
-`.zz_rendered.kubenorm-*` may be left next to `zz_rendered/`; remove it.
+it was. On Linux the swap is atomic. Elsewhere (or on a file system without
+`renameat2` exchange) the old tree is moved aside first: if kubenorm is
+killed between the two renames, `zz_rendered/` is missing and the old tree
+is in `.zz_rendered.kubenorm-*/old`. If kubenorm is killed while it writes,
+a directory `.zz_rendered.kubenorm-*` may be left next to `zz_rendered/`;
+it is skipped (with a warning) when its parent is read as input: remove it.
+`--clean-out-dir` refuses to replace the working directory or one of its
+parents.
 
 Without `--clean-out-dir`, `-o` fails if the directory exists. Use
 `--allow-existing-out-dir` only if several calls must write into one

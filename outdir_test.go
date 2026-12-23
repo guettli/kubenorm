@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ func TestWriteRendered(t *testing.T) {
 		name string
 		// outName is the name of dir, "out" if empty.
 		outName string
+		// suffix is appended to dir for the call, like "/".
+		suffix string
 		// setup prepares dir, which does not exist yet.
 		setup    func(t *testing.T, dir string)
 		rendered normalize.Rendered
@@ -41,6 +44,9 @@ func TestWriteRendered(t *testing.T) {
 		// file with a directory.
 		{name: "clean refuses a YAML file", outName: "values.yaml", setup: asFile, mode: outDirMode{clean: true}, errText: "it is not a directory"},
 		{name: "clean refuses a symlink", setup: asSymlinkToDir, mode: outDirMode{clean: true}, errText: "it is not a directory"},
+		// With a trailing slash, Lstat follows the symlink.
+		{name: "clean refuses a symlink with a slash", setup: asSymlinkToDir, suffix: "/", mode: outDirMode{clean: true}, errText: "it is not a directory"},
+		{name: "clean with a slash", setup: dirWithFile("stale.yaml"), suffix: "/", mode: outDirMode{clean: true}, want: map[string]string{"ns/ConfigMap/new.yaml": "new\n"}},
 		{
 			// The second file can't be created below the first one: the
 			// old tree must stay, without a half-written new one.
@@ -89,7 +95,7 @@ func TestWriteRendered(t *testing.T) {
 				rendered = newFile
 			}
 
-			err := writeRendered(rendered, dir, tc.mode)
+			err := writeRendered(rendered, dir+tc.suffix, tc.mode)
 
 			switch {
 			case tc.errText != "":
@@ -220,5 +226,38 @@ func TestWithoutVersionHeader(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("withoutVersionHeader(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestCheckNotWorkingDir(t *testing.T) {
+	t.Parallel()
+
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range []string{".", "..", wd, filepath.Dir(wd)} {
+		err := checkNotWorkingDir(dir, dir)
+		if err == nil || !strings.Contains(err.Error(), "refusing to replace the working directory") {
+			t.Errorf("%s: got %v", dir, err)
+		}
+	}
+
+	for _, dir := range []string{t.TempDir(), "testdata"} {
+		err := checkNotWorkingDir(dir, dir)
+		if err != nil {
+			t.Errorf("%s: %v", dir, err)
+		}
+	}
+}
+
+// A failed swap that can't restore the old tree names where it is.
+func TestOldTreeError(t *testing.T) {
+	t.Parallel()
+
+	err := error(&oldTreeError{path: "/x/.out.kubenorm-1/old", err: errors.New("rename failed")})
+	if got := err.Error(); got != "rename failed; the old tree is in /x/.out.kubenorm-1/old, move it back" {
+		t.Fatal(got)
 	}
 }

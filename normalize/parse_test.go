@@ -33,15 +33,19 @@ func TestParseYAML_Errors(t *testing.T) {
 			want: `document 1 in in.yaml (List): items is null, not a list of resources: write "items: []" for an empty List`,
 		},
 		{name: "List with items a map", source: "in.yaml", doc: "apiVersion: v1\nkind: List\nitems: {a: b}\n", want: "items is a map, not a list of resources"},
-		// Numbers that float64 can't hold changed silently.
+		// Integers beyond int64 changed silently. The line is the one in
+		// the file, not in the document.
 		{
-			name: "big integer", source: "in.yaml", doc: cm + "data:\n  x: 1\n---\n" + cm + "spec:\n  n: 123456789012345678901234567890\n",
-			want: "document 2 in in.yaml: line 5: the number 123456789012345678901234567890 would change to 1.2345678901234568e+29, a float64 can't hold it exactly: quote it",
+			name: "big integer", source: "in.yaml", doc: "# c\n" + cm + "data:\n  x: 1\n---\n" + cm + "spec:\n  n: 123456789012345678901234567890\n",
+			want: "document 2 in in.yaml: line 12: the integer 123456789012345678901234567890 would change to 1.2345678901234568e+29, it does not fit in an int64: quote it to keep it as a string",
 		},
-		{name: "integer beyond int64", source: "in.yaml", doc: cm + "spec: {n: 18446744073709551615}\n", want: "the number 18446744073709551615 would change to 1.8446744073709552e+19"},
-		{name: "long decimal", source: "in.yaml", doc: cm + "spec: {n: 3.14159265358979323846}\n", want: "the number 3.14159265358979323846 would change to 3.141592653589793"},
-		{name: "underflow", source: "in.yaml", doc: cm + "spec: {n: 1e-400}\n", want: "the number 1e-400 would change to 0"},
-		{name: "big number in a list", source: "in.yaml", doc: cm + "spec: {n: [1, 99999999999999999999]}\n", want: "the number 99999999999999999999 would change"},
+		{name: "integer beyond int64", source: "in.yaml", doc: cm + "spec: {n: 18446744073709551615}\n", want: "the integer 18446744073709551615 would change to 1.8446744073709552e+19"},
+		{name: "negative integer beyond int64", source: "in.yaml", doc: cm + "spec: {n: -9223372036854775809}\n", want: "the integer -9223372036854775809 would change"},
+		{name: "hex beyond int64", source: "in.yaml", doc: cm + "spec: {n: 0xFFFFFFFFFFFFFFFF}\n", want: "line 4: the integer 0xFFFFFFFFFFFFFFFF would change to 1.8446744073709552e+19"},
+		{name: "octal beyond int64", source: "in.yaml", doc: cm + "spec: {n: 01777777777777777777777}\n", want: "the integer 01777777777777777777777 would change"},
+		{name: "binary beyond int64", source: "in.yaml", doc: cm + "spec: {n: 0b" + strings.Repeat("1", 64) + "}\n", want: "the integer 0b1111"},
+		{name: "big integer in a list", source: "in.yaml", doc: cm + "spec: {n: [1, 99999999999999999999]}\n", want: "the integer 99999999999999999999 would change"},
+		{name: "CRLF line endings", source: "in.yaml", doc: strings.ReplaceAll("# c\n---\n"+cm+"spec:\n  n: 99999999999999999999\n", "\n", "\r\n"), want: "document 2 in in.yaml: line 7: the integer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -66,6 +70,14 @@ spec:
   negative: -9223372036854775808
   float: 0.1
   exponent: 1e3
+  # Decimals and exponents are float64 for kubectl too: accepted.
+  longDecimal: 3.14159265358979323846
+  generated: 0.10000000000000001
+  denormal: 4.9e-324
+  underflow: 1e-400
+  bigExponent: 12345678901234567890e-5
+  bigDecimal: 123456789012345678901234567890.5
+  int53: 9007199254740993
   short: 1.5e-300
   hex: 0x7FFFFFFFFFFFFFFF
   octal: 0777777777777777777777
@@ -101,6 +113,8 @@ func TestIsList(t *testing.T) {
 	}{
 		{"apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}}\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: b}}\n", "ConfigMap a,ConfigMap b"},
 		{"apiVersion: v1\nkind: List\nmetadata: {resourceVersion: \"\"}\nitems: []\n", ""},
+		// "v1 List" is a List even with a name, like for kubectl.
+		{"apiVersion: v1\nkind: List\nmetadata: {name: x}\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}}\n", "ConfigMap a"},
 		// A custom resource whose kind ends with List and that has a
 		// field items was expanded as a List.
 		{"apiVersion: example.com/v1\nkind: AllowList\nmetadata: {name: a, namespace: ns}\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: b}}\n", "AllowList a"},
