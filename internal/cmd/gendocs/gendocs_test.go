@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -49,10 +50,22 @@ func TestDocsExamplesUpToDate(t *testing.T) {
 			t.Fatalf("%s: %v", page, err)
 		}
 
-		if string(out) != string(data) {
+		if !sameExamples(string(out), string(data)) {
 			t.Errorf("%s: the examples are not up to date, run: go run ./internal/cmd/gendocs", page)
 		}
 	}
+}
+
+// sameExamples compares generated docs. The docs show the output on Linux:
+// on Windows kubenorm names the files of an input directory with "\"
+// (patches\010-resources.yaml), so there the separators don't count.
+func sameExamples(got, want string) bool {
+	if runtime.GOOS == "windows" {
+		got = strings.ReplaceAll(got, `\`, "/")
+		want = strings.ReplaceAll(want, `\`, "/")
+	}
+
+	return got == want
 }
 
 // docs/reference.md matches the help texts of the current kubenorm.
