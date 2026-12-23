@@ -210,8 +210,21 @@ func asSymlinkToDir(t *testing.T, dir string) {
 
 	err := os.Symlink("target", dir)
 	if err != nil {
-		t.Skip("symlinks not supported:", err)
+		skipOrFail(t, "symlinks not supported:", err)
 	}
+}
+
+// skipOrFail skips a test that needs what the system can't do, like
+// symlinks without the privilege on Windows, but fails in CI, where a skip
+// would go unnoticed.
+func skipOrFail(t *testing.T, args ...any) {
+	t.Helper()
+
+	if os.Getenv("CI") != "" {
+		t.Fatal(args...)
+	}
+
+	t.Skip(args...)
 }
 
 func TestWithoutVersionHeader(t *testing.T) {

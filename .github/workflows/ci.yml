@@ -31,6 +31,43 @@ jobs:
         # Fails if a hook changed files (go mod tidy, docs/reference.md).
         run: prek run --all-files --show-diff-on-failure
 
+  test:
+    # go test on every OS a release binary is built for; with the race
+    # detector on linux, where parsing, normalizing and rendering run in
+    # parallel. (prek above runs the plain go test on linux.)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            flags: -race
+          - os: windows-latest
+            flags: ''
+          - os: macos-latest
+            flags: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # Only go: the other tools of mise.toml are not needed for the tests.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: go
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/AppData/Local/go-build
+            ~/Library/Caches/go-build
+          key: go-test-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
+          restore-keys: go-test-${{ runner.os }}-
+
+      - name: go test
+        shell: bash
+        run: go test ${{ matrix.flags }} ./...
+
   defaults:
     # Checks the default rules against a real kube-apiserver (envtest
     # binaries, no container runtime needed).

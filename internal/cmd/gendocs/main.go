@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -64,7 +65,11 @@ func buildKubenorm(root string) (bin string, cleanup func(), err error) {
 	}
 
 	cleanup = func() { _ = os.RemoveAll(dir) }
+	// os/exec finds a program on Windows only with its .exe suffix.
 	bin = filepath.Join(dir, toolName)
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 
 	build := exec.CommandContext(context.Background(), "go", "build", "-o", bin, ".")
 	build.Dir = root

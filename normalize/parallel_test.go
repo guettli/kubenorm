@@ -3,8 +3,10 @@ package normalize
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestParallelFor(t *testing.T) {
@@ -31,11 +33,28 @@ func TestParallelFor(t *testing.T) {
 
 			var calls atomic.Int64
 
+			// The worker of a failing index might be preempted between
+			// the return of fn and marking the failure, while the others
+			// take all indices (it happened on a macOS runner): after the
+			// lowest failure, every later index takes a while, so the
+			// early stop does not depend on the scheduler.
+			lowest := slices.Min(append([]int{n}, tc.failAt...))
+			failing := make(chan struct{})
+
 			err := parallelFor(n, func(i int) error {
 				calls.Add(1)
 
+				if i == lowest {
+					close(failing)
+				}
+
 				if fail[i] {
 					return fmt.Errorf("index %d", i)
+				}
+
+				if i > lowest {
+					<-failing
+					time.Sleep(100 * time.Microsecond)
 				}
 
 				return nil

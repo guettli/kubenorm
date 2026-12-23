@@ -323,7 +323,10 @@ type templateLoader struct {
 }
 
 func (l *templateLoader) Abs(base, name string) string {
-	if filepath.IsAbs(name) {
+	// "/etc/x" is absolute on every OS: on Windows it is not
+	// filepath.IsAbs (no drive), but rooted, so Get rejects it instead of
+	// reading tpl/etc/x. So is a name with a drive, like C:x.
+	if filepath.IsAbs(name) || strings.HasPrefix(filepath.ToSlash(name), "/") || filepath.VolumeName(name) != "" {
 		return filepath.Clean(name)
 	}
 

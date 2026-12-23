@@ -497,7 +497,8 @@ func TestDiff_OneSideOnly(t *testing.T) {
 	writeFile(t, dumped, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: demo\n  managedFields:\n    - manager: kubectl-edit\n      operation: Update\n")
 
 	code, out, _ = runCLI(t, changed, "diff", filepath.Join(b, "demo"), "-")
-	if want := "Only in old: " + dumped + " managed by: manager kubectl-edit\n"; code != 1 || !strings.Contains(out, want) {
+	// diff names files with "/" on every OS, like in its patch headers.
+	if want := "Only in old: " + filepath.ToSlash(dumped) + " managed by: manager kubectl-edit\n"; code != 1 || !strings.Contains(out, want) {
 		t.Fatalf("expected %q, got %d:\n%s", want, code, out)
 	}
 }
@@ -942,7 +943,9 @@ func TestDiff_FullAppliesToOutDir(t *testing.T) {
 	// A repository of its own: git apply resolves --directory against the
 	// top of the repository.
 	for _, args := range [][]string{{"init", "-q"}, {"apply", "--directory=main/old", "p.diff"}} {
-		cmd := exec.CommandContext(t.Context(), git, args...)
+		// core.autocrlf=true, the default of Git for Windows, would write
+		// the patched files with CRLF.
+		cmd := exec.CommandContext(t.Context(), git, append([]string{"-c", "core.autocrlf=false"}, args...)...)
 		// Without the GIT_* variables of a hook (GIT_DIR, GIT_INDEX_FILE):
 		// in a commit hook git init would re-initialize the repository of
 		// kubenorm itself, as bare in a worktree.
@@ -961,7 +964,7 @@ func TestDiff_FullAppliesToOutDir(t *testing.T) {
 
 	for _, rel := range []string{"ns/ConfigMap/changed.yaml", "ns/ConfigMap/added.yaml"} {
 		if got, want := read("main/old", rel), read("new", rel); got != want {
-			t.Errorf("%s: got:\n%s\nwant:\n%s", rel, got, want)
+			t.Errorf("%s: got:\n%q\nwant:\n%q", rel, got, want)
 		}
 	}
 

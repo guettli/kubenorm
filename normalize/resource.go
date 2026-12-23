@@ -838,7 +838,7 @@ func fileKey(f string) (string, error) {
 		return "", err //nolint:wrapcheck // the callers name the file
 	}
 
-	resolved, err := filepath.EvalSymlinks(abs)
+	resolved, err := walk.Resolve(abs)
 	if err != nil {
 		return abs, nil //nolint:nilerr // see above
 	}

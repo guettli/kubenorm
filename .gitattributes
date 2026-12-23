@@ -1,2 +1,10 @@
+# Check out text files with LF on every OS (also with core.autocrlf on
+# Windows): the docs tests, the generated-code check and gendocs compare
+# bytes, and kubenorm itself writes LF.
+* text=auto eol=lf
+
 # Golden files compare byte by byte: never convert line endings.
+# testdata/** matches only the top-level testdata/, not
+# normalize/testdata/fuzz: the fuzz corpus is read by go test as text
+# ("go test fuzz v1" files), LF is right there too.
 testdata/** -text

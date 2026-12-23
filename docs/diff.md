@@ -12,7 +12,9 @@ Resources are paired by identity, not by file name, so differently organized
 trees, single files and streams can be compared. Each side may contain a
 resource only once (identical copies are fine): compare one cluster at a
 time. The `---`/`+++` headers name the files a changed resource was read
-from (`<file>/<path>` for stdin or a file with several resources).
+from (`<file>/<path>` for stdin or a file with several resources). Files
+are named with `/` on every OS, also on Windows, like `git apply` and
+`patch` expect; so are the files in the lines below and in the JSON output.
 
 A resource that exists on one side only is reported with one line instead
 of its whole content. It names the file the resource was read from (plus

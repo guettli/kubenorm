@@ -41,6 +41,8 @@ where there is one.
 
 | Release | Change |
 | --- | --- |
+| v1.94.0 | On Windows, a pipe with content as stdin without `-` among the inputs is an error, like on Linux and macOS since v1.88.0 (#106). Before, only a file as stdin was checked on Windows. Pass `-`, or redirect stdin from `NUL` (`<NUL` in cmd, `</dev/null` in Git Bash). |
+| v1.94.0 | On Windows, a template name that starts with `/`, like `/x` in an `include`, `extends` or `import` tag, is an error, like on Linux and macOS: the name is absolute, outside of the template directory (#106). Before, it read `x` next to the including template. Write the name relative to the including template. |
 | v1.93.0 | A plain integer that does not fit in an int64, like `123456789012345678901234567890` or `0xFFFFFFFFFFFFFFFF`, is an error that names the line (#104). Before, it silently became a float64 (`1.2345678901234568e+29`). Quote it to keep it as a string. Decimals and exponents are float64 for kubectl too and are accepted as before. |
 | v1.93.0 | `norm --clean-out-dir -o PATH` fails if `PATH` is a file, a symlink (also written `PATH/`), or the working directory or one of its parents (#104). Before, a file named `*.yaml`, like `values.yaml`, was replaced by a directory, and an absolute path to the working directory (`-o "$PWD"`) replaced it; `-o .` already failed. |
 | v1.93.0 | A `List` whose `items` is not a list, like `items: null`, is an error that says so (#104). Before, it depended on `metadata`: without it, the document was dropped silently; with a `metadata.name`, it was written as a resource of kind `List`; with other metadata, it failed with "metadata.name is missing". Write `items: []` for an empty List. |
@@ -52,6 +54,14 @@ where there is one.
 | v1.75.0 | Invalid label keys and values are an error (#86). |
 | v1.59.0 | Non-string `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, `metadata.generateName`, labels and annotations are an error (#69, also in [Earlier output changes](#earlier-output-changes)). Quote the value. |
 | v1.49.0 | Reverts v1.48.0 (#58), which let `norm -o DIR` write into an existing `DIR`: as before v1.48.0, an existing `DIR` is an error (#59). Use `--allow-existing-out-dir` or `--clean-out-dir`. |
+
+Since v1.94.0 (#106), a symlink to a directory below a relative input
+directory, like `in/alias -> real` read with `--static-dir in`, is skipped
+with a warning (`skipped in/alias: it is the directory ..., which is read
+already as in/real`), on every OS. In v1.93.0 such a link was read a second
+time without a warning, and its resources were deduplicated; with an
+absolute input path it was skipped already. The output is the same, there
+is a new warning on stderr.
 
 Since v1.93.0 (#104), two changes can change the output:
 

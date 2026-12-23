@@ -35,11 +35,7 @@ func Files(dir string, warn func(msg string), fn func(path string) error) error 
 		warn = func(string) {}
 	}
 
-	root, err := filepath.EvalSymlinks(dir)
-	if err == nil {
-		root, err = filepath.Abs(root)
-	}
-
+	root, err := Resolve(dir)
 	if err != nil {
 		return fmt.Errorf("failed to resolve %s: %w", dir, err)
 	}
@@ -123,7 +119,7 @@ func (w *walker) walkReal(dir string) error {
 				continue
 			}
 
-			resolved, err := filepath.EvalSymlinks(p)
+			resolved, err := Resolve(p)
 			if err != nil {
 				return fmt.Errorf("failed to resolve %s: %w", p, err)
 			}
@@ -154,11 +150,7 @@ func (w *walker) follow(p string) (string, bool) {
 		return "", false
 	}
 
-	resolved, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		resolved, err = filepath.Abs(resolved)
-	}
-
+	resolved, err := Resolve(p)
 	if err != nil {
 		return "", false // removed meanwhile: nothing to read
 	}
