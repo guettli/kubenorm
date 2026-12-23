@@ -406,9 +406,12 @@ Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by the path NAMESPACE/[GROUP_]KIND/NAME.yaml. With --out-dir
 every resource is written to its own file at that path. The directory must
 not exist, unless --clean-out-dir or --allow-existing-out-dir is given.
+--clean-out-dir writes the tree to a temporary directory next to it and
+renames it into place, so a failure leaves the old tree as it was.
 
 With --allow-existing-out-dir a file that is already there must have
-identical content, otherwise nothing is written. Files of resources that are
+identical content (the version header of kubenorm does not count), otherwise
+nothing is written. Files of resources that are
 no longer in the input are kept; use --clean-out-dir to start from an empty
 directory.
 
@@ -482,11 +485,11 @@ Usage:
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
-      --allow-existing-out-dir            Write into an existing --out-dir; existing files must have identical content, stale files are kept
+      --allow-existing-out-dir            Write into an existing --out-dir; existing files must have identical content (apart from the version header), stale files are kept
       --allow-unknown-fields              Warn and keep the field instead of failing when a resource has a field that its type does not have (built-in kinds, custom resources whose CRD is known): for a cluster of another version than kubenorm or the CRD, which knows the field
       --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
       --check                             Do not write; exit 1 and show a diff if the input is not normalized
-      --clean-out-dir                     Remove --out-dir before writing (only if it contains nothing but *.yaml files)
+      --clean-out-dir                     Replace --out-dir (only a directory that contains nothing but *.yaml files)
       --comment string                    Additional comment line at the top of each output file
   -c, --config stringArray                YAML config with removeFields/skipResources/excludeNamespaces/quantityFields/clusterScopedResources/setMetadata/ownerHints/keepFields rules (repeatable; merged with the common config)
       --crds stringArray                  Also read CustomResourceDefinitions from this file or directory (repeatable; other resources there are ignored): their quantity fields, schema defaults and scope are used like CRDs in the input

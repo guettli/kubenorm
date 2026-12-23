@@ -19,10 +19,14 @@ func pipeBuffered(f *os.File) int {
 
 	n := 0
 
+	// A variable of its own: rc.Control's nil error must not overwrite
+	// the error of the ioctl.
+	var ioctlErr error
+
 	err = rc.Control(func(fd uintptr) {
-		n, err = unix.IoctlGetInt(int(fd), fionread)
+		n, ioctlErr = unix.IoctlGetInt(int(fd), fionread)
 	})
-	if err != nil {
+	if err != nil || ioctlErr != nil {
 		return 0
 	}
 

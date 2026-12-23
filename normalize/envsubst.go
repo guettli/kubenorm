@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/guettli/simplesub"
 )
@@ -67,7 +66,7 @@ func checkNoOverlapFiles(inputFiles, files []string, how string) error {
 	seen := make(map[string]bool, len(inputFiles))
 
 	for _, f := range inputFiles {
-		abs, err := filepath.Abs(f)
+		abs, err := fileKey(f)
 		if err != nil {
 			return fmt.Errorf("failed to resolve %s: %w", f, err)
 		}
@@ -76,7 +75,7 @@ func checkNoOverlapFiles(inputFiles, files []string, how string) error {
 	}
 
 	for _, f := range files {
-		abs, err := filepath.Abs(f)
+		abs, err := fileKey(f)
 		if err != nil {
 			return fmt.Errorf("failed to resolve %s: %w", f, err)
 		}
@@ -174,26 +173,28 @@ func ReadPatches(patchPaths, otherPaths []string, lookup func(string) (string, b
 // with a typo in "metadata" must not be ignored. SOPS-encrypted patches
 // are an error too.
 func parsePatches(data []byte, source string) ([]Resource, error) {
-	docs, err := splitDocuments(data, source)
+	docs, docNums, err := splitDocuments(data, source)
 	if err != nil {
 		return nil, err
 	}
 
+	label := SourceLabel(source)
+
 	for i, doc := range docs {
 		if _, ok := doc[fieldMetadata].(map[string]any); !ok {
-			return nil, fmt.Errorf("document %d in %s: a patch needs apiVersion, kind and metadata with name", i+1, source)
+			return nil, fmt.Errorf("document %d in %s: a patch needs apiVersion, kind and metadata with name", docNums[i], label)
 		}
 
-		if _, ok := listItems(doc); ok {
-			return nil, fmt.Errorf("document %d in %s: a List is not a patch, write one document per patch", i+1, source)
+		if isList(doc) {
+			return nil, fmt.Errorf("document %d in %s: a List is not a patch, write one document per patch", docNums[i], label)
 		}
 
 		if isSOPSEncrypted(doc) {
-			return nil, fmt.Errorf("document %d in %s: SOPS-encrypted patches are not supported", i+1, source)
+			return nil, fmt.Errorf("document %d in %s: SOPS-encrypted patches are not supported", docNums[i], label)
 		}
 	}
 
 	// Every document is a resource now: parseDocuments neither skips nor
 	// expands one.
-	return parseDocuments(docs, source)
+	return parseDocuments(docs, docNums, source)
 }

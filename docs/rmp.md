@@ -33,16 +33,28 @@ set -euo pipefail
 
 A chart that needs its own flags, like the namespace of the cert-manager
 chart, gets an inner `kubenorm norm` call that writes to stdout. The last call
-reads stdin and the plain manifests of `k8s/plain`, and writes the whole tree. `--clean-out-dir` deletes the old
-`zz_rendered/` first, so every file is created from scratch. This is
+reads stdin and the plain manifests of `k8s/plain`, and writes the whole tree. `--clean-out-dir` replaces the old
+`zz_rendered/`, so every file is created from scratch. This is
 important: otherwise the files of deleted resources stay in `zz_rendered/`,
 the pull request does not show the deletion, and the GitOps tool keeps the
 resources. To protect you from a typo, kubenorm removes only a directory that
-contains nothing but `*.yaml` files.
+contains nothing but `*.yaml` files, never a file or a symlink. The new tree is
+written to a temporary directory next to `zz_rendered/` and then swapped
+into place, so a failure (a full disk, two names that are one file on a
+case-insensitive file system like the default one of macOS) leaves the old tree as
+it was. On Linux the swap is atomic. Elsewhere (or on a file system without
+`renameat2` exchange) the old tree is moved aside first: if kubenorm is
+killed between the two renames, `zz_rendered/` is missing and the old tree
+is in `.zz_rendered.kubenorm-*/old`. If kubenorm is killed while it writes,
+a directory `.zz_rendered.kubenorm-*` may be left next to `zz_rendered/`;
+it is skipped (with a warning) when its parent is read as input: remove it.
+`--clean-out-dir` refuses to replace the working directory or one of its
+parents.
 
 Without `--clean-out-dir`, `-o` fails if the directory exists. Use
 `--allow-existing-out-dir` only if several calls must write into one
-directory: a file that is already there must have identical content,
+directory: a file that is already there must have identical content
+(apart from the version header, so a tree of an older kubenorm is fine),
 otherwise the call fails and writes nothing, and the files of deleted
 resources are kept, so the problem above comes back. Prefer one
 `--clean-out-dir` directory per call, see

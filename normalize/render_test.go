@@ -440,3 +440,60 @@ func TestWriteDir_DirectoryAtTarget(t *testing.T) {
 		t.Fatalf("expected read error, got %v", err)
 	}
 }
+
+// A failed write must not leave a partial file, which a later
+// --allow-existing-out-dir run would take for its own output.
+func TestFillNewFile_RemovesFileOnError(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "a.yaml")
+
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Writing to a closed file fails like writing to a full disk.
+	err = f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = fillNewFile(f, path, []byte("data\n"))
+	if err == nil || !strings.Contains(err.Error(), "failed to write") {
+		t.Fatalf("expected write error, got %v", err)
+	}
+
+	_, err = os.Stat(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial file is left: %v", err)
+	}
+}
+
+// The keys of Rendered are slash-separated on every OS: they are labels in
+// diffs, JSON and the sort order, and WriteDir converts them for the file
+// system. filepath.Join would use backslashes on Windows.
+func TestRender_SlashSeparatedPaths(t *testing.T) {
+	t.Parallel()
+
+	rendered := renderYAML(t, cmA+"---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: r}\n")
+
+	want := []string{"_cluster/rbac.authorization.k8s.io_ClusterRole/r.yaml", "ns/ConfigMap/a.yaml"}
+	if got := rendered.sortedPaths(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+
+	dir := t.TempDir()
+
+	err := rendered.WriteDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, rel := range want {
+		_, err = os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

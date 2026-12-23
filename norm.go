@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
@@ -19,9 +20,12 @@ Without --out-dir the result is written to stdout as one multi-document YAML
 stream, sorted by the path NAMESPACE/[GROUP_]KIND/NAME.yaml. With --out-dir
 every resource is written to its own file at that path. The directory must
 not exist, unless --clean-out-dir or --allow-existing-out-dir is given.
+--clean-out-dir writes the tree to a temporary directory next to it and
+renames it into place, so a failure leaves the old tree as it was.
 
 With --allow-existing-out-dir a file that is already there must have
-identical content, otherwise nothing is written. Files of resources that are
+identical content (the version header of kubenorm does not count), otherwise
+nothing is written. Files of resources that are
 no longer in the input are kept; use --clean-out-dir to start from an empty
 directory.
 
@@ -128,10 +132,10 @@ func buildNormCmd() *cobra.Command {
 
 	flags.register(cmd)
 	cmd.Flags().StringVarP(&outDir, "out-dir", "o", "", "Write one file per resource into this directory (must not exist, see --clean-out-dir and --allow-existing-out-dir)")
-	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Remove --out-dir before writing (only if it contains nothing but *.yaml files)")
+	cmd.Flags().BoolVar(&cleanOutDir, "clean-out-dir", false, "Replace --out-dir (only a directory that contains nothing but *.yaml files)")
 	cmd.Flags().BoolVarP(&cleanOutDir, "remove-out-dir", "r", false, "")
 	_ = cmd.Flags().MarkDeprecated("remove-out-dir", "it will be removed, use --clean-out-dir (also instead of -r)")
-	cmd.Flags().BoolVar(&allowExists, "allow-existing-out-dir", false, "Write into an existing --out-dir; existing files must have identical content, stale files are kept")
+	cmd.Flags().BoolVar(&allowExists, "allow-existing-out-dir", false, "Write into an existing --out-dir; existing files must have identical content (apart from the version header), stale files are kept")
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
 	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
@@ -176,12 +180,17 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 			return err
 		}
 
-		out := cmd.OutOrStdout()
+		var head strings.Builder
 		for _, line := range header(comment) {
-			fmt.Fprintf(out, "# %s\n", line)
+			fmt.Fprintf(&head, "# %s\n", line)
 		}
 
-		return rendered.WriteStream(out)
+		err = writeStdout(cmd, head.String())
+		if err != nil {
+			return err
+		}
+
+		return rendered.WriteStream(cmd.OutOrStdout())
 	}
 
 	return writeOutDir(cmd, resources, outDir, mode, comment, verbose)

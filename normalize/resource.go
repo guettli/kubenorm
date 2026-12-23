@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/guettli/kubenorm/internal/walk"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -96,40 +96,74 @@ func CloneResources(resources []Resource) []Resource {
 // documents are skipped. Like the api-server it rejects resources whose
 // apiVersion, kind, metadata.name, metadata.namespace,
 // metadata.generateName or label and annotation values are not strings
-// (unquoted "namespace: n" is the boolean false in YAML 1.1).
+// (unquoted "namespace: n" is the boolean false in YAML 1.1). A plain
+// integer that would change in decoding (beyond int64) is an error too. Errors number the
+// documents like a reader does, documents with only comments included.
 func ParseYAML(data []byte, source string) ([]Resource, error) {
-	docs, err := splitDocuments(data, source)
+	docs, docNums, err := splitDocuments(data, source)
 	if err != nil {
 		return nil, err
 	}
 
-	return parseDocuments(docs, source)
+	return parseDocuments(docs, docNums, source)
 }
 
-// listItems returns the items of m if m is a List, like the output of
-// kubectl get -o yaml: its items are the resources.
-func listItems(m map[string]any) ([]any, bool) {
+// isList reports whether m is a List, like the output of kubectl get -o
+// yaml: "apiVersion: v1, kind: List" with a field items, as for kubectl,
+// or another kind that ends with "List" (a typed list like SecretList)
+// with a field items and no metadata.name. A custom resource of a kind
+// like "AllowList" with a field items has a name: it is a resource, not a
+// List.
+func isList(m map[string]any) bool {
+	kind, _ := m[fieldKind].(string)
+	_, hasItems := m["items"]
+
+	if !hasItems || !strings.HasSuffix(kind, "List") {
+		return false
+	}
+
+	if kind == "List" && m[fieldAPIVersion] == "v1" {
+		return true
+	}
+
+	metadata, _ := m[fieldMetadata].(map[string]any)
+
+	return isEmptyField(metadata[fieldName])
+}
+
+// listItems returns the items of the List m (see isList), or an error if
+// they are not a list.
+func listItems(m map[string]any) ([]any, error) {
 	items, ok := m["items"].([]any)
+	if ok {
+		return items, nil
+	}
 
-	return items, ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List")
+	if m["items"] == nil {
+		return nil, errors.New(`items is null, not a list of resources: write "items: []" for an empty List`)
+	}
+
+	return nil, fmt.Errorf("items is a %s, not a list of resources", yamlTypeName(m["items"]))
 }
 
-// parseDocuments is ParseYAML after splitDocuments.
-func parseDocuments(docs []map[string]any, source string) ([]Resource, error) {
+// parseDocuments is ParseYAML after splitDocuments; docNums[i] is the
+// number of docs[i] in the stream.
+func parseDocuments(docs []map[string]any, docNums []int, source string) ([]Resource, error) {
 	resources := make([]Resource, 0, len(docs))
 
-	// docNums: the 1-based number of the document of docs[i] in the
-	// stream (the List for its items).
-	docNums := make([]int, 0, len(docs))
-	for i := range docs {
-		docNums = append(docNums, i+1)
-	}
+	// Items of Lists are appended below, with the number of their List.
+	docNums = slices.Clone(docNums)
 
 	// Index loop: items of Lists are appended to docs while iterating.
 	for i := 0; i < len(docs); i++ {
 		m := docs[i]
 
-		if items, ok := listItems(m); ok {
+		if isList(m) {
+			items, err := listItems(m)
+			if err != nil {
+				return nil, fmt.Errorf("document %d in %s%s: %w", docNums[i], SourceLabel(source), describeDoc(m), err)
+			}
+
 			for _, item := range items {
 				if obj, ok := item.(map[string]any); ok {
 					setItemTypeFromList(obj, m)
@@ -306,25 +340,31 @@ func isEmptyField(value any) bool {
 	return value == nil || value == ""
 }
 
-// splitDocuments decodes every non-empty document into a map.
-func splitDocuments(data []byte, source string) ([]map[string]any, error) {
+// splitDocuments decodes every non-empty document into a map. It also
+// returns the 1-based number of each in the stream: documents that hold
+// only comments count, so the number is the one a reader counts.
+func splitDocuments(data []byte, source string) ([]map[string]any, []int, error) {
 	reader := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(data)))
+	label := SourceLabel(source)
 
-	var docs []map[string]any
+	var (
+		docs []map[string]any
+		nums []int
+	)
 
 	for i := 1; ; i++ {
 		doc, err := reader.Read()
 		if errors.Is(err, io.EOF) {
-			return docs, nil
+			return docs, nums, nil
 		}
 
 		if err != nil {
-			return nil, fmt.Errorf("failed to read document %d in %s: %w", i, source, err)
+			return nil, nil, fmt.Errorf("failed to read document %d in %s: %w", i, label, err)
 		}
 
 		jsonDoc, err := yaml.YAMLToJSONStrict(doc)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse document %d in %s: %w", i, source, err)
+			return nil, nil, fmt.Errorf("failed to parse document %d in %s: %w", i, label, err)
 		}
 
 		if bytes.Equal(bytes.TrimSpace(jsonDoc), []byte("null")) {
@@ -335,10 +375,26 @@ func splitDocuments(data []byte, source string) ([]map[string]any, error) {
 
 		err = utiljson.Unmarshal(jsonDoc, &m)
 		if err != nil {
-			return nil, fmt.Errorf("document %d in %s is not a YAML map: %w", i, source, err)
+			return nil, nil, fmt.Errorf("document %d in %s is not a YAML map: %w", i, label, err)
+		}
+
+		// Documents without metadata, like kustomization.yaml, are
+		// skipped later: their numbers do not matter.
+		_, hasMetadata := m[fieldMetadata]
+		if hasMetadata || isList(m) {
+			err = checkNumbers(doc)
+			if numErr, ok := errors.AsType[*numberError](err); ok {
+				// The line in the file, not in the document.
+				numErr.line += docStartLine(data, i) - 1
+			}
+
+			if err != nil {
+				return nil, nil, fmt.Errorf("document %d in %s: %w", i, label, err)
+			}
 		}
 
 		docs = append(docs, m)
+		nums = append(nums, i)
 	}
 }
 
@@ -411,7 +467,8 @@ func readFiles(files []string, readStdin bool, stdin io.Reader) ([]Resource, err
 }
 
 // collectFiles expands directories to their YAML files and drops files
-// that are given twice.
+// that are given twice, also by another path to the same file (see
+// fileKey).
 func collectFiles(inputPaths []string) ([]string, error) {
 	var files []string
 
@@ -437,8 +494,14 @@ func collectFiles(inputPaths []string) ([]string, error) {
 		}
 
 		for _, f := range found {
-			if !seen[filepath.Clean(f)] {
-				seen[filepath.Clean(f)] = true
+			key, err := fileKey(f)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve %s: %w", f, err)
+			}
+
+			if !seen[key] {
+				seen[key] = true
+
 				files = append(files, f)
 			}
 		}
@@ -447,19 +510,8 @@ func collectFiles(inputPaths []string) ([]string, error) {
 	return files, nil
 }
 
-// walkRoot returns dir with a trailing separator, so that filepath.WalkDir
-// follows dir if it is a symlink to a directory (it does not follow
-// symlinks, the root included, and would see one file and nothing below).
-// The paths below stay the same: dir/name.
-func walkRoot(dir string) string {
-	if strings.HasSuffix(dir, string(filepath.Separator)) {
-		return dir
-	}
-
-	return dir + string(filepath.Separator)
-}
-
 // findYAMLFiles returns all *.yaml / *.yml files below dirPath, sorted.
+// Symlinks to directories are followed, see walkFiles.
 func findYAMLFiles(dirPath string) ([]string, error) {
 	info, err := os.Stat(dirPath)
 	if err != nil {
@@ -472,18 +524,14 @@ func findYAMLFiles(dirPath string) ([]string, error) {
 
 	var yamlFiles []string
 
-	err = filepath.WalkDir(walkRoot(dirPath), func(currentPath string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-
-		if !d.IsDir() && isTemplateFile(currentPath) {
+	err = walk.Files(dirPath, nil, func(currentPath string) error {
+		if isTemplateFile(currentPath) {
 			// Skipping it would drop its resources silently, for example
 			// if --template-dir was forgotten.
 			return templateInputError(currentPath)
 		}
 
-		if !d.IsDir() && isYAMLFile(currentPath) {
+		if isYAMLFile(currentPath) {
 			yamlFiles = append(yamlFiles, currentPath)
 		}
 
@@ -690,7 +738,8 @@ func describe(r Resource) string {
 // content map to the same path.
 var errDuplicate = errors.New("two resources map to the same file")
 
-// Rendered maps the relative output path (see RelPath) to the encoded YAML.
+// Rendered maps the relative output path (see RelPath, slash-separated on
+// every OS) to the encoded YAML.
 type Rendered map[string][]byte
 
 // Render encodes each resource. Two resources with the same path and the
@@ -777,4 +826,22 @@ func (r Rendered) sortedPaths() []string {
 	sort.Strings(paths)
 
 	return paths
+}
+
+// fileKey identifies a file: its absolute path with symlinks resolved, so
+// "dir/a.yaml", "$PWD/dir/a.yaml" and a symlink to it are one file. A path
+// that can't be resolved (a broken symlink) keeps its absolute path; reading
+// it reports the error.
+func fileKey(f string) (string, error) {
+	abs, err := filepath.Abs(f)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the callers name the file
+	}
+
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return abs, nil //nolint:nilerr // see above
+	}
+
+	return resolved, nil
 }

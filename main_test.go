@@ -1733,3 +1733,58 @@ func consumedStdin(path string) func(t *testing.T) *os.File {
 		return f
 	}
 }
+
+// fullWriter fails every write, like stdout redirected to /dev/full.
+type fullWriter struct{}
+
+func (fullWriter) Write([]byte) (int, error) {
+	return 0, errors.New("no space left on device")
+}
+
+// A failed write to stdout must not exit 0 (or 1 for duplicates).
+func TestStdoutWriteErrors(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		stdin string
+		args  []string
+	}{
+		{"", []string{"version"}},
+		{"", []string{"show-common-config"}},
+		{widgetCRDYAML, []string{"api-versions", "-"}},
+		{normalizedDeployment + "---\n" + normalizedDeployment, []string{"duplicates", "-"}},
+		{"", []string{"norm", "--no-config-discovery", "-"}},
+		{deploymentYAML, []string{"norm", "--no-config-discovery", "-"}},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			t.Parallel()
+
+			var stderr bytes.Buffer
+
+			code := run(tc.args, strings.NewReader(tc.stdin), fullWriter{}, &stderr)
+			if code != exitError || !strings.Contains(stderr.String(), "no space left on device") {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, exitError, stderr.String())
+			}
+		})
+	}
+}
+
+// A temporary directory left by a killed "norm --clean-out-dir" next to the
+// out-dir is not read back as input, and the user is told to delete it.
+func TestNorm_SkipsTemporaryOutDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "in", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a, namespace: ns}\n")
+	writeFile(t, filepath.Join(dir, "in", ".zz.kubenorm-1", "new", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b, namespace: ns}\n")
+
+	code, out, errOut := runCLI(t, "", "norm", filepath.Join(dir, "in"))
+	if code != 0 || strings.Contains(out, "name: b") || !strings.Contains(out, "name: a") {
+		t.Fatalf("exit %d, stdout:\n%s\nstderr: %s", code, out, errOut)
+	}
+
+	want := "Warning: skipped " + filepath.Join(dir, "in", ".zz.kubenorm-1") + `: a temporary directory of an interrupted "kubenorm norm --clean-out-dir", delete it` + "\n"
+	if errOut != want {
+		t.Fatalf("stderr: got %q, want %q", errOut, want)
+	}
+}

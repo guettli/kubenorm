@@ -1,7 +1,7 @@
 package main
 
 import (
-	"path/filepath"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,7 +43,7 @@ func (e diffEntry) sortKey() string {
 // namespace of a namespaced resource, or the name of a Namespace object.
 // Other cluster-scoped resources belong to no namespace.
 func namespaceOf(rel string) (string, bool) {
-	parts := strings.Split(filepath.ToSlash(filepath.Clean(rel)), "/")
+	parts := strings.Split(path.Clean(rel), "/")
 	if len(parts) != 3 {
 		return "", false
 	}

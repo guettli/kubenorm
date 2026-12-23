@@ -43,9 +43,7 @@ Examples:
 				return nil
 			}
 
-			fmt.Fprintln(cmd.OutOrStdout(), strings.Join(versions, separator))
-
-			return nil
+			return writeStdout(cmd, strings.Join(versions, separator)+"\n")
 		},
 	}
 
