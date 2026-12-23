@@ -64,6 +64,15 @@ done <clusters.txt
 The same applies to a script that is itself called with a pipe or a file
 as stdin.
 
+## New warnings
+
+Since #103, `norm`, `diff` and `explain` write one warning per Helm hook
+(a resource with the annotation `helm.sh/hook`) to stderr, because Flux and
+`kubectl apply` apply hooks like normal resources. The output and the exit
+code do not change. `--helm-hooks=keep` (or `helmHooks: keep` in
+`.kubenorm.yaml`) silences it; better is `helm template --no-hooks` and
+`--helm-hooks=fail`, see [Helm hooks](norm.md#helm-hooks).
+
 ## Deprecated flags
 
 The old names still work, print a warning and will be removed with the
