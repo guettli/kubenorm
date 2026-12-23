@@ -123,7 +123,9 @@ type Options struct {
 	// "*" for every namespace; required unless the kind is cluster-scoped).
 	// Built-in kinds get a strategic merge patch, other kinds a JSON merge
 	// patch (RFC 7386). "$patch: delete" alone drops the resource. A patch
-	// that matches no resource is an error.
+	// with a "$jsonPatch" list of operations (RFC 6902) besides the target
+	// applies them instead; a failing "test" is an error. A patch that
+	// matches no resource is an error.
 	Patches []Resource
 
 	// StrictPodSelectors makes a selector of a pod affinity, pod

@@ -68,8 +68,8 @@ writes.
 
 kustomize builds manifests, kubenorm normalizes them:
 `kustomize build | kubenorm norm -`. kubenorm's
-[`--patches`](norm.md#patches---patches) covers strategic merge patches of
-rendered charts, with `${NAME}` variables and an error for a patch that
-matches nothing. kustomize has more: JSON 6902 patches, patches selected by
-labels, generators, components and replacements. Compared to the namespace transformer
+[`--patches`](norm.md#patches---patches) covers strategic merge patches and
+JSON 6902 patches (including `test`) of rendered charts, with `${NAME}`
+variables and an error for a patch that matches nothing. kustomize has more:
+patches selected by labels, generators, components and replacements. Compared to the namespace transformer
 of kustomize, see [Namespaces of rendered charts](norm.md#namespaces-of-rendered-charts).

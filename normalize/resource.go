@@ -43,6 +43,9 @@ type Resource struct {
 	// top-level "sops" map with a "mac"). Re-encoding such a document
 	// reorders keys and breaks the MAC, so Process skips it.
 	SOPSEncrypted bool
+	// document is the 1-based number of the document in Source, 0 if
+	// unknown. It names a patch in errors.
+	document int
 }
 
 func isSOPSEncrypted(obj map[string]any) bool {
@@ -155,7 +158,7 @@ func parseDocuments(docs []map[string]any, source string) ([]Resource, error) {
 			}
 		}
 
-		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: encrypted})
+		resources = append(resources, Resource{Object: m, Source: source, SOPSEncrypted: encrypted, document: docNums[i]})
 	}
 
 	return resources, nil

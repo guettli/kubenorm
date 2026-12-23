@@ -21,7 +21,9 @@ _ = rendered.WriteDir("out")
 
 Patches, like `kubenorm norm --patches`: `ReadPatches` reads them (with
 `${NAME}` replaced by the lookup function), `Options.Patches` applies them
-in `Process`, after the namespace options and before normalization.
+in `Process`, after the namespace options and before normalization. A
+patch document is a merge patch or, with a `$jsonPatch` list, JSON 6902
+operations, see [Patches](norm.md#patches---patches).
 
 ```go
 patches, err := normalize.ReadPatches([]string{"./patches"}, []string{"./manifests"}, os.LookupEnv)

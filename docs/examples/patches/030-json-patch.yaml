@@ -1,0 +1,14 @@
+# JSON patch (RFC 6902): fail if the first container is not web, then set
+# its image by list index. Works for custom resources too.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+$jsonPatch:
+- op: test
+  path: /spec/template/spec/containers/0/name
+  value: web
+- op: replace
+  path: /spec/template/spec/containers/0/image
+  value: nginx:1.28

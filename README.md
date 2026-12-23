@@ -62,8 +62,8 @@ kubenorm diff ../main/zz_rendered zz_rendered
 ```
 
 `kubenorm norm` can also set missing namespaces, replace `${VAR}`
-placeholders and apply strategic merge patches from a directory
-(`--patches`), for the changes a chart's values can't make.
+placeholders and apply strategic merge or JSON 6902 patches from a
+directory (`--patches`), for the changes a chart's values can't make.
 
 **Documentation: <https://guettli.github.io/kubenorm/>**, including
 related tools like [dumpall](https://github.com/guettli/dumpall).

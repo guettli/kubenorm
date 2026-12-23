@@ -133,7 +133,23 @@ type compiledPatch struct {
 	// metadata.namespace: they select the target and are not changed.
 	body   map[string]any
 	delete bool
-	source string
+	// ops are the operations of a $jsonPatch patch, body is nil then.
+	ops      []jsonPatchOp
+	source   string
+	document int
+}
+
+// from names the patch for an error: its file and document.
+func (p compiledPatch) from() string {
+	return patchFrom(p.source, p.document)
+}
+
+func patchFrom(source string, document int) string {
+	if document == 0 {
+		return SourceLabel(source)
+	}
+
+	return fmt.Sprintf("%s document %d", SourceLabel(source), document)
 }
 
 // compilePatches checks the patches and returns them in their order.
@@ -155,7 +171,7 @@ func compilePatches(patches []Resource, scope *scopeResolver) ([]compiledPatch, 
 func describePatch(p Resource) string {
 	u := p.Unstructured()
 
-	return fmt.Sprintf("%s %q from %s", u.GetKind(), u.GetName(), SourceLabel(p.Source))
+	return fmt.Sprintf("%s %q from %s", u.GetKind(), u.GetName(), patchFrom(p.Source, p.document))
 }
 
 func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
@@ -203,10 +219,29 @@ func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
 	}
 
 	c := compiledPatch{
-		target: patchTarget{gk: gk, name: name, namespace: namespace},
-		body:   body,
-		source: p.Source,
+		target:   patchTarget{gk: gk, name: name, namespace: namespace},
+		source:   p.Source,
+		document: p.document,
 	}
+
+	return c.withBody(body)
+}
+
+// withBody returns p with what it does: the operations of a $jsonPatch,
+// "$patch: delete" or a merge patch.
+func (p compiledPatch) withBody(body map[string]any) (compiledPatch, error) {
+	if _, ok := body[jsonPatchKey]; ok {
+		ops, err := compileJSONPatch(body)
+		if err != nil {
+			return compiledPatch{}, err
+		}
+
+		p.ops = ops
+
+		return p, nil
+	}
+
+	p.body = body
 
 	// "$patch: delete" at the top drops the resource.
 	if directive, ok := body[patchDirective]; ok {
@@ -214,10 +249,10 @@ func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
 			return compiledPatch{}, errors.New(`at the top level only "$patch: delete" is allowed, alone`)
 		}
 
-		c.delete = true
+		p.delete = true
 	}
 
-	return c, nil
+	return p, nil
 }
 
 // applyOptionPatches compiles Options.Patches and applies them, see
@@ -257,7 +292,7 @@ func applyPatches(candidates []candidate, sops []Skipped, patches []compiledPatc
 
 			err := patchObject(c, p)
 			if err != nil {
-				return nil, nil, fmt.Errorf("patch from %s for %s: %w", SourceLabel(p.source), describe(c.resource), err)
+				return nil, nil, fmt.Errorf("patch from %s for %s: %w", p.from(), describe(c.resource), err)
 			}
 		}
 
@@ -296,17 +331,18 @@ func deleteByPatch(c *candidate, p compiledPatch) Skipped {
 func noMatchError(p compiledPatch, sops []Skipped) error {
 	for _, s := range sops {
 		if p.target.matches(s.Resource.Unstructured()) {
-			return fmt.Errorf("patch from %s: its target %s is SOPS-encrypted and skipped", SourceLabel(p.source), p.target)
+			return fmt.Errorf("patch from %s: its target %s is SOPS-encrypted and skipped", p.from(), p.target)
 		}
 	}
 
-	return fmt.Errorf("patch from %s matches no resource: %s", SourceLabel(p.source), p.target)
+	return fmt.Errorf("patch from %s matches no resource: %s", p.from(), p.target)
 }
 
-// patchObject applies p to the object of c in place: a strategic merge
-// patch for the built-in kinds (with the patch strategies of their
-// preferred version, see patchMetaKinds), else a JSON merge patch (RFC
-// 7386), in which lists are replaced.
+// patchObject applies p to the object of c in place: the operations of a
+// $jsonPatch patch (RFC 6902), a strategic merge patch for the built-in
+// kinds (with the patch strategies of their preferred version, see
+// patchMetaKinds), else a JSON merge patch (RFC 7386), in which lists are
+// replaced.
 func patchObject(c *candidate, p compiledPatch) error {
 	obj := c.resource.Object
 	gk := c.resource.Unstructured().GroupVersionKind().GroupKind()
@@ -316,6 +352,13 @@ func patchObject(c *candidate, p compiledPatch) error {
 	typ, builtin := patchMetaKinds[gk]
 
 	switch {
+	case p.ops != nil:
+		result, err := applyJSONPatch(obj, p.ops)
+		if err != nil {
+			return err
+		}
+
+		patched = result
 	case builtin:
 		// StrategicMergeMapPatch changes and returns parts of the original,
 		// so it gets a copy.
