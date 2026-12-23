@@ -365,6 +365,24 @@ metadata:
     team: ${TEAM}
 ```
 
+<!-- gendocs: file patches/030-json-patch.yaml -->
+```yaml
+# JSON patch (RFC 6902): fail if the first container is not web, then set
+# its image by list index. Works for custom resources too.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+$jsonPatch:
+- op: test
+  path: /spec/template/spec/containers/0/name
+  value: web
+- op: replace
+  path: /spec/template/spec/containers/0/image
+  value: nginx:1.28
+```
+
 <!-- gendocs: session TEAM=platform kubenorm norm deploy.yaml --patches patches -->
 ```text
 $ TEAM=platform kubenorm norm deploy.yaml --patches patches
@@ -389,7 +407,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: nginx:1.27
+      - image: nginx:1.28
         name: web
         resources:
           limits:
@@ -423,6 +441,49 @@ The rules:
   without it.
 - A patch with only `$patch: delete` besides the target removes the
   resource.
+- A patch with a `$jsonPatch` list besides the target applies
+  [JSON patch](https://www.rfc-editor.org/rfc/rfc6902) operations instead
+  of a merge patch, to any kind: `add`, `remove`, `replace`, `move`, `copy`
+  and `test`, with JSON pointers (`/spec/containers/0/image`, `~1` for a
+  `/` in a key) and list indexes. Use it where a merge patch can't reach,
+  like one item of a list of a custom resource, and `test` to fail loudly
+  when a chart reorders a list:
+
+  ```yaml
+  apiVersion: example.com/v1
+  kind: Widget
+  metadata:
+    name: w
+    namespace: demo
+  $jsonPatch:
+  - op: test
+    path: /spec/template/spec/initContainers/1/name
+    value: init-config
+  - op: replace
+    path: /spec/template/spec/initContainers/1/resources
+    value:
+      limits:
+        memory: 256Mi
+  ```
+
+  The operations are applied in order. `add` needs the parent: `add
+  /metadata/labels/team` fails if the resource has no labels, add
+  `/metadata/labels` with `{team: x}` instead. `test` compares numbers by
+  value (`1` equals `1.0`) and `null` is a value. A failing `test`, a path
+  that does not exist (also for `replace`, which `kubectl patch` would
+  add), a negative list index or one with a leading zero (`01`), `-` for
+  an existing item (`remove /spec/list/-`) and an unknown field of an
+  operation are errors that name the file, the document and the operation,
+  like `patch from
+  patches/x.yaml document 2 for Widget demo/w from in.yaml:
+  $jsonPatch[0] (test "/spec/template/spec/initContainers/1/name"): test
+  failed: ... is "init-db", want "init-config"`. `$jsonPatch` can't be
+  combined with other fields (write a second document for a merge patch)
+  and is only allowed at the top level. An operation must not change the
+  group of `apiVersion`, `kind`, `metadata.name` or `metadata.namespace`,
+  which select the target. The key starts with
+  `$`, so it can't clash with a field of a resource: Kubernetes field names
+  are identifiers, and `$` marks the directives of patches.
 - Patches are applied in order: the `--patches` flags in the order given, a
   directory recursively with its files sorted by path in byte order (like
   `LC_ALL=C sort`: `10-x.yaml` comes before `9-x.yaml`, so use `010-`,
@@ -430,7 +491,11 @@ The rules:
   overrides an earlier one.
 - `${NAME}` is replaced with the environment variable `NAME` in every patch,
   with the strict rules of [`--envsubst-dir`](#variables---envsubst-dir): a
-  variable that is not set is an error. `$patch` is not touched.
+  variable that is not set is an error. `$patch` and `$jsonPatch` are not
+  touched. The value is inserted as text: in a JSON pointer, a `/` in the
+  value adds a level, so write keys with `/` as `~1`
+  (`/metadata/annotations/example.com~1team`) and use variables in
+  pointers only for values without `/`.
 - Patches are applied after `--add-namespace-if-missing` and
   `--overwrite-namespace`, so they target the final namespace, and before
   the filters and the normalization, so their result is normalized too.
@@ -449,6 +514,7 @@ demo/apps_Deployment/web.yaml (from deploy.yaml)
   ~ spec.template.spec.containers[0].resources.limits.memory: "1024Mi" -> "2Gi"  [patch patches/010-resources.yaml]
   + spec.template.spec.containers[1]: {"image":"fluent/fluent-bit:4.0","name":"log-shipper"}  [patch patches/010-resources.yaml]
   + metadata.labels.team: "platform"  [patch patches/020-team.yaml]
+  ~ spec.template.spec.containers[0].image: "nginx:1.27" -> "nginx:1.28"  [patch patches/030-json-patch.yaml]
   ~ spec.template.spec.containers[0].resources.limits.cpu: "1000m" -> "1"  [quantityFields[apps-pod-template] in common config: ...*ontainers.resources.limits.*]
   - metadata.creationTimestamp: "2026-01-01T00:00:00Z"  [removeFields[server-metadata] in common config: metadata.creationTimestamp]
   - metadata.labels["helm.sh/chart"]: "web-1.2.3"  [removeFields[server-metadata] in common config: ...labels.helm\.sh/chart]
