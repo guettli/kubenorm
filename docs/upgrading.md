@@ -55,6 +55,14 @@ where there is one.
 | v1.59.0 | Non-string `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, `metadata.generateName`, labels and annotations are an error (#69, also in [Earlier output changes](#earlier-output-changes)). Quote the value. |
 | v1.49.0 | Reverts v1.48.0 (#58), which let `norm -o DIR` write into an existing `DIR`: as before v1.48.0, an existing `DIR` is an error (#59). Use `--allow-existing-out-dir` or `--clean-out-dir`. |
 
+Since v1.94.0 (#106), a symlink to a directory below a relative input
+directory, like `in/alias -> real` read with `--static-dir in`, is skipped
+with a warning (`skipped in/alias: it is the directory ..., which is read
+already as in/real`), on every OS. In v1.93.0 such a link was read a second
+time without a warning, and its resources were deduplicated; with an
+absolute input path it was skipped already. The output is the same, there
+is a new warning on stderr.
+
 Since v1.93.0 (#104), two changes can change the output:
 
 - Symlinks to directories below an input directory are followed. Before,

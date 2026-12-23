@@ -3,6 +3,7 @@ package normalize
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -144,10 +145,12 @@ func TestRenderTemplate_ExtendsImportNested(t *testing.T) {
 func TestRenderTemplate_Rejects(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct {
+	type rejectCase struct {
 		files map[string]string
 		want  []string
-	}{
+	}
+
+	cases := map[string]rejectCase{
 		"outside root": {
 			files: map[string]string{"tpl/main.yaml.j2": "{% include \"../secret\" %}", "secret": "x"},
 			want:  []string{"main.yaml.j2:1:", "is outside of the template directory"},
@@ -172,7 +175,16 @@ func TestRenderTemplate_Rejects(t *testing.T) {
 			},
 			want: []string{"tpl/sub/inner.tpl:3:"},
 		},
-	} {
+	}
+
+	if runtime.GOOS == "windows" {
+		cases["rooted with backslash"] = rejectCase{
+			files: map[string]string{"tpl/main.yaml.j2": "{% include \"\\\\Windows\\\\win.ini\" %}"},
+			want:  []string{"main.yaml.j2:1:", "is outside of the template directory"},
+		}
+	}
+
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 

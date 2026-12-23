@@ -269,7 +269,7 @@ func checkUnreadStdin(cmd *cobra.Command, stdin io.Reader) error {
 	}
 
 	return fmt.Errorf(`stdin has content, but "-" is not given, so stdin would be ignored: `+
-		`pass "-" to read stdin (for example "helm template ... | %s - DIR"), or redirect stdin from /dev/null`, cmd.CommandPath())
+		`pass "-" to read stdin (for example "helm template ... | %s - DIR"), or redirect stdin from %s`, cmd.CommandPath(), os.DevNull)
 }
 
 // hasUnreadContent reports whether f is a regular file with content after

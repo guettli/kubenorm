@@ -268,16 +268,18 @@ func TestReadPaths_Symlinks(t *testing.T) {
 			name: "relative and absolute path are read once",
 			setup: func(t *testing.T, dir string) []string {
 				t.Helper()
-				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
 
 				wd, err := os.Getwd()
 				if err != nil {
 					t.Fatal(err)
 				}
 
+				dir = relativeDir(t, wd, dir)
+				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
+
 				rel, err := filepath.Rel(wd, filepath.Join(dir, "in"))
 				if err != nil {
-					t.Skip("no relative path to the temp dir:", err)
+					t.Fatal(err)
 				}
 
 				return []string{rel, filepath.Join(dir, "in")}
@@ -327,8 +329,42 @@ func symlink(t *testing.T, target, link string) {
 
 	err = os.Symlink(target, link)
 	if err != nil {
-		t.Skip("symlinks not supported:", err)
+		skipOrFail(t, "symlinks not supported:", err)
 	}
+}
+
+// relativeDir returns dir, or, if dir has no path relative to wd, a new
+// temporary directory below wd. On the Windows runner the temporary
+// directories are on C:, the checkout on D:.
+func relativeDir(t *testing.T, wd, dir string) string {
+	t.Helper()
+
+	_, err := filepath.Rel(wd, dir)
+	if err == nil {
+		return dir
+	}
+
+	dir, err = os.MkdirTemp(wd, "testdir-") //nolint:usetesting // t.TempDir is the one on the other drive
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
+// skipOrFail skips a test that needs what the system can't do, like
+// symlinks without the privilege on Windows, but fails in CI, where a skip
+// would go unnoticed.
+func skipOrFail(t *testing.T, args ...any) {
+	t.Helper()
+
+	if os.Getenv("CI") != "" {
+		t.Fatal(args...)
+	}
+
+	t.Skip(args...)
 }
 
 // writeTestFileAll is writeTestFile, which creates the directory first.

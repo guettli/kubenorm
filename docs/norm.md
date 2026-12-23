@@ -29,9 +29,9 @@ ignoring it, so `helm template ... | kubenorm norm --static-dir DIR` (the
 `-` forgotten) does not lose the output of helm. The check is best effort:
 it sees only content that is there when the inputs are read; an empty pipe
 passes. Pipes are checked on Linux, macOS and (since v1.94.0) Windows. A
-terminal and `/dev/null` (`NUL` on Windows) are fine. Where stdin has unrelated content, for
-example in a `while read` loop, redirect it from `/dev/null`:
-`kubenorm norm --static-dir DIR -o out </dev/null`. See
+terminal and `/dev/null` (`NUL` on Windows) are fine. Where stdin has
+unrelated content, for example in a `while read` loop, redirect it from
+`/dev/null`: `kubenorm norm --static-dir DIR -o out </dev/null`. See
 [Upgrading](upgrading.md#stricter-checks).
 
 YAML is read with YAML 1.1 semantics, like kubectl: unquoted `y`, `n`, `yes`,
@@ -331,9 +331,9 @@ The rules:
 - `{% include %}`, `{% extends %}` and `{% import %}` resolve names relative
   to the including file. Only files below the template path (the
   directory given to `--template-dir`) can be
-  read; `{% ssi %}` is not available. A name that starts with `/` (or,
-  on Windows, with a drive like `C:`) is absolute on every OS, so it is
-  outside of the template path: an error.
+  read; `{% ssi %}` is not available. A name that starts with `/` is
+  absolute on every OS, so it is outside of the template path: an error.
+  On Windows, so is a name that starts with `\` or a drive like `C:`.
 - Directories are read recursively. Only `*.yaml.j2` and `*.yml.j2`
   (any case) are rendered as manifests. Name included files for example
   `_owner.j2`: a `*.yaml.j2` would be rendered on its own too.

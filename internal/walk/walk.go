@@ -68,30 +68,6 @@ func Files(dir string, warn func(msg string), fn func(path string) error) error 
 	return nil
 }
 
-// Resolve returns the absolute path of p with symlinks resolved.
-//
-// On Windows, filepath.EvalSymlinks drops the drive of a symlink to a
-// rooted path (a link to \ resolves to \ alone), and filepath.Abs would
-// then put the drive of the working directory in front. The OS follows
-// such a link on the drive of the link: Resolve does that too.
-func Resolve(p string) (string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err //nolint:wrapcheck // the callers name the path
-	}
-
-	resolved, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", err //nolint:wrapcheck // the callers name the path
-	}
-
-	if filepath.VolumeName(resolved) == "" && filepath.VolumeName(abs) != "" {
-		resolved = filepath.VolumeName(abs) + resolved
-	}
-
-	return filepath.Abs(resolved) //nolint:wrapcheck // the callers name the path
-}
-
 // Warnings returns the warnings of Files for every directory of paths
 // (files, directories and "-" for stdin), each once. A path that can't be
 // read is left to the reader, which reports the error.
