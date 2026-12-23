@@ -49,7 +49,29 @@ spec:
         name: web
 `
 
+// runCLI runs kubenorm with args and returns the exit code, stdout and
+// stderr. A command that discovers .kubenorm.yaml gets
+// --no-config-discovery, so a config above the checkout (or the test's
+// temporary directory) cannot change the result; runCLIWithDiscovery does
+// not add it.
 func runCLI(t *testing.T, stdin string, args ...string) (int, string, string) {
+	t.Helper()
+
+	return runCLIWithDiscovery(t, stdin, noDiscovery(args)...)
+}
+
+// noDiscovery adds --no-config-discovery to the args of a command that
+// discovers .kubenorm.yaml.
+func noDiscovery(args []string) []string {
+	if len(args) == 0 || !slices.Contains([]string{"norm", "diff", "explain"}, args[0]) || slices.Contains(args, "--no-config-discovery") {
+		return args
+	}
+
+	return slices.Concat(args[:1], []string{"--no-config-discovery"}, args[1:])
+}
+
+// runCLIWithDiscovery is runCLI without --no-config-discovery.
+func runCLIWithDiscovery(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
@@ -659,7 +681,7 @@ spec:
 
 	in := "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: ns}\nspec: {size: 2048Mi}\n"
 
-	code, out, errOut := runCLI(t, in, "norm", "-", "--no-config-discovery", "--crds", filepath.Join(dir, "crds"))
+	code, out, errOut := runCLI(t, in, "norm", "-", "--crds", filepath.Join(dir, "crds"))
 	if code != 0 || !strings.Contains(out, "size: 2Gi") || strings.Contains(out, "CustomResourceDefinition") {
 		t.Fatalf("exit %d: %s\n%s", code, errOut, out)
 	}
@@ -870,7 +892,7 @@ func TestDiff_OwnerHintsFromConfig(t *testing.T) {
 
 	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: demo\n  labels:\n    example.com/team: web\n"
 
-	code, out, errOut := runCLI(t, cm, "diff", "--no-config-discovery", "-c", config, t.TempDir(), "-")
+	code, out, errOut := runCLI(t, cm, "diff", "-c", config, t.TempDir(), "-")
 	if want := "Only in new: stdin (demo/ConfigMap/c.yaml) managed by: team web\n"; code != 1 || out != want {
 		t.Fatalf("want %q, got %d:\n%s%s", want, code, out, errOut)
 	}
@@ -881,7 +903,7 @@ func TestDiff_OwnerHintsFromConfig(t *testing.T) {
 	old := filepath.Join(dir, "old.yaml")
 	writeFile(t, old, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: demo\n  annotations:\n    example.com/tool: pulumi\n")
 
-	code, out, errOut = runCLI(t, "", "diff", "--no-config-discovery", "-c", config, old, t.TempDir())
+	code, out, errOut = runCLI(t, "", "diff", "-c", config, old, t.TempDir())
 	if want := "Only in old: " + filepath.ToSlash(old) + " managed by: example.com/tool pulumi\n"; code != 1 || out != want {
 		t.Fatalf("want %q, got %d:\n%s%s", want, code, out, errOut)
 	}
@@ -1307,13 +1329,20 @@ func testNormDirFlagsMore(t *testing.T, dir string) {
 		t.Fatalf("--check --static-dir: got %d: %s", code, errOut)
 	}
 
+	// A deprecated flag given twice warns once.
+	_, _, errOut = runCLI(t, "", "norm", "--envsubst", filepath.Join(dir, "envsubst-input"), "--envsubst", filepath.Join(dir, "static-input"))
+	if n := strings.Count(errOut, "Flag --envsubst has been deprecated"); n != 1 {
+		t.Fatalf("warned %d times:\n%s", n, errOut)
+	}
+
 	// The deprecated names still work, with files too, and warn.
 	code, stdout, errOut = runCLI(t, "", "norm",
 		"--envsubst", filepath.Join(dir, "envsubst-input", "cm.yaml"),
 		"--template", filepath.Join(dir, "template-input"))
 	if code != 0 || !strings.Contains(stdout, "name: env") || !strings.Contains(stdout, "name: tpl") ||
-		!strings.Contains(errOut, "--envsubst is deprecated and will be removed, use --envsubst-dir") ||
-		!strings.Contains(errOut, "--template is deprecated and will be removed, use --template-dir") {
+		!strings.Contains(errOut, "Flag --envsubst has been deprecated, it will be removed, use --envsubst-dir") ||
+		!strings.Contains(errOut, "Flag --template has been deprecated, it will be removed, use --template-dir") ||
+		strings.Contains(stdout, "deprecated") {
 		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
 	}
 }
@@ -1402,12 +1431,12 @@ func TestNormPatches(t *testing.T) {
 
 	stdin := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: demo}\nspec: {replicas: 1}\n"
 
-	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--patches", patches, "--no-config-discovery")
+	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--patches", patches)
 	if code != 0 || !strings.Contains(stdout, "replicas: 3") {
 		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 
-	code, stdout, _ = runCLI(t, stdin, "explain", "-", "--patches", patches, "--no-config-discovery")
+	code, stdout, _ = runCLI(t, stdin, "explain", "-", "--patches", patches)
 	if code != 0 || !strings.Contains(stdout, "~ spec.replicas: 1 -> 3  [patch "+filepath.Join(patches, "10-replicas.yaml")+"]") {
 		t.Fatalf("code %d, explain:\n%s", code, stdout)
 	}
@@ -1420,7 +1449,7 @@ func TestNormPatches(t *testing.T) {
 	// A patch that matches nothing stops norm before anything is written.
 	out := filepath.Join(dir, "out")
 
-	code, _, stderr = runCLI(t, strings.Replace(stdin, "name: web", "name: api", 2), "norm", "-", "--patches", patches, "-o", out, "--no-config-discovery")
+	code, _, stderr = runCLI(t, strings.Replace(stdin, "name: web", "name: api", 2), "norm", "-", "--patches", patches, "-o", out)
 	if code != exitError || !strings.Contains(stderr, "matches no resource: Deployment.apps demo/web") {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
@@ -1452,7 +1481,7 @@ spec:
 `
 
 	// An error, nothing is written.
-	code, _, stderr := runCLI(t, stdin, "norm", "-", "-o", out, "--no-config-discovery")
+	code, _, stderr := runCLI(t, stdin, "norm", "-", "-o", out)
 	if code != exitError || !strings.Contains(stderr, "Error: pod selectors that match no pod of the input:\n  Deployment demo/gw from stdin: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod") ||
 		!strings.Contains(stderr, "use --allow-unmatched-pod-selectors") {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
@@ -1464,20 +1493,20 @@ spec:
 	}
 
 	// A warning with --allow-unmatched-pod-selectors.
-	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--allow-unmatched-pod-selectors", "--no-config-discovery")
+	code, stdout, stderr := runCLI(t, stdin, "norm", "-", "--allow-unmatched-pod-selectors")
 	if code != 0 || !strings.Contains(stdout, "app: gw-intrn") ||
 		!strings.Contains(stderr, "Warning: Deployment demo/gw from stdin: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector (app=gw-intrn) matches no pod") {
 		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 
 	// explain shows the explanation, with a warning.
-	code, stdout, stderr = runCLI(t, stdin, "explain", "-", "--no-config-discovery")
+	code, stdout, stderr = runCLI(t, stdin, "explain", "-")
 	if code != 0 || !strings.Contains(stdout, "Deployment") || !strings.Contains(stderr, "Warning: Deployment demo/gw from stdin") {
 		t.Fatalf("code %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 
 	// Without the typo.
-	code, _, stderr = runCLI(t, strings.Replace(stdin, "gw-intrn", "gw-intern", 1), "norm", "-", "--no-config-discovery")
+	code, _, stderr = runCLI(t, strings.Replace(stdin, "gw-intrn", "gw-intern", 1), "norm", "-")
 	if code != 0 || stderr != "" {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
@@ -1520,7 +1549,7 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 
-			code := run(append([]string{"norm"}, tc.args...), tc.stdin(t), &stdout, &stderr)
+			code := run(noDiscovery(append([]string{"norm"}, tc.args...)), tc.stdin(t), &stdout, &stderr)
 
 			got := stdout.String()
 			if tc.wantCode != 0 {
@@ -1531,6 +1560,108 @@ func TestNormFailsOnUnreadStdin(t *testing.T) {
 				t.Fatalf("expected %d with %q, got %d:\nstdout:\n%s\nstderr:\n%s", tc.wantCode, tc.want, code, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+// Every command that reads inputs fails on unread stdin, not only norm.
+func TestUnreadStdinEveryCommand(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: static\n  namespace: demo\n")
+
+	piped := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: piped\n  namespace: demo\n"
+
+	for _, args := range [][]string{
+		{"norm", dir},
+		{"norm", "--check", dir},
+		{"explain", dir},
+		{"explain", "--static-dir", dir},
+		{"diff", dir, dir},
+		{"duplicates", dir},
+		{"api-versions", dir},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+
+			code := run(noDiscovery(args), pipeStdin(piped)(t), &stdout, &stderr)
+			if code != 2 || !strings.Contains(stderr.String(), `"-" is not given`) || !strings.Contains(stderr.String(), "| kubenorm "+args[0]+" - DIR") {
+				t.Fatalf("got %d:\nstdout:\n%s\nstderr:\n%s", code, stdout.String(), stderr.String())
+			}
+
+			// With "-" stdin is read: no error.
+			stdout.Reset()
+			stderr.Reset()
+
+			withStdin := append(slices.Clone(args), "-")
+			if args[0] == "diff" {
+				withStdin = []string{"diff", dir, "-"}
+			}
+
+			code = run(noDiscovery(withStdin), pipeStdin(piped)(t), &stdout, &stderr)
+			if code == 2 {
+				t.Fatalf("%v: got %d:\n%s", withStdin, code, stderr.String())
+			}
+		})
+	}
+}
+
+// The commands that normalize note skipped SOPS-encrypted documents; the
+// others do not skip them, so they do not note them either.
+func TestSOPSNote(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "secret.yaml"), "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  namespace: ns\ndata:\n  pw: ENC[x]\nsops:\n  mac: ENC[y]\n")
+
+	for _, tc := range []struct {
+		args []string
+		note bool
+	}{
+		{[]string{"norm", dir}, true},
+		{[]string{"norm", "--check", dir}, true},
+		{[]string{"explain", dir}, true},
+		{[]string{"diff", dir, t.TempDir()}, true},
+		{[]string{"duplicates", dir}, false},
+		{[]string{"api-versions", dir}, false},
+	} {
+		code, _, errOut := runCLI(t, "", tc.args...)
+		if code == 2 || strings.Contains(errOut, "Skipped SOPS-encrypted ns/Secret/s.yaml") != tc.note {
+			t.Errorf("%v: got %d, want note %v: %s", tc.args, code, tc.note, errOut)
+		}
+	}
+}
+
+// explain reads the directory flags like norm.
+func TestExplain_DirFlags(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "static-input", "deploy.yaml"), deploymentYAML)
+	writeFile(t, filepath.Join(dir, "envsubst-input", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: env, namespace: ns}\ndata: {k: '${KUBENORM_EXPLAIN_DIR}'}\n")
+	writeFile(t, filepath.Join(dir, "template-input", "cm.yaml.j2"), "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: tpl, namespace: ns}\ndata: {k: '{{ values.k }}'}\n")
+	writeFile(t, filepath.Join(dir, "values.yaml"), "k: from-values\n")
+	t.Setenv("KUBENORM_EXPLAIN_DIR", "v")
+
+	code, stdout, errOut := runCLI(t, "", "explain",
+		"--static-dir", filepath.Join(dir, "static-input"),
+		"--envsubst-dir", filepath.Join(dir, "envsubst-input"),
+		"--template-dir", filepath.Join(dir, "template-input"),
+		"--template-values", filepath.Join(dir, "values.yaml"))
+	if code != 0 || !containsAll(stdout, []string{"demo/apps_Deployment/web.yaml", "ns/ConfigMap/env.yaml", "ns/ConfigMap/tpl.yaml", "- status:"}) {
+		t.Fatalf("got %d:\n%s%s", code, stdout, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "explain")
+	if code != 2 || !strings.Contains(errOut, "requires at least 1 arg") {
+		t.Fatalf("explain without inputs: got %d: %s", code, errOut)
+	}
+
+	code, _, errOut = runCLI(t, "", "explain", "--envsubst-dir", filepath.Join(dir, "static-input", "deploy.yaml"))
+	if code != 2 || !strings.Contains(errOut, "not a directory") {
+		t.Fatalf("explain --envsubst-dir FILE: got %d: %s", code, errOut)
+	}
+
+	// The deprecated forms are norm only.
+	code, _, errOut = runCLI(t, "", "explain", "--envsubst", filepath.Join(dir, "envsubst-input"))
+	if code != 2 || !strings.Contains(errOut, "unknown flag: --envsubst") {
+		t.Fatalf("explain --envsubst: got %d: %s", code, errOut)
 	}
 }
 

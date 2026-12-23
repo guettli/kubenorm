@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
-// examplesDir holds the input files of the examples in the documentation.
-// Commands of the examples run in this directory.
+// examplesDir holds the input files of the examples in the documentation,
+// relative to the root of the repository. Commands of the examples run in
+// this directory.
 const examplesDir = "docs/examples"
 
 // Generated examples in docs/*.md. A marker comment is followed by a code
@@ -33,8 +33,8 @@ var (
 )
 
 // generateExamples updates the examples of every page in docs/.
-func generateExamples() error {
-	pages, err := filepath.Glob("docs/*.md")
+func (g generator) generateExamples() error {
+	pages, err := filepath.Glob(filepath.Join(g.root, "docs", "*.md"))
 	if err != nil {
 		return fmt.Errorf("listing docs: %w", err)
 	}
@@ -45,7 +45,7 @@ func generateExamples() error {
 			return fmt.Errorf("reading %s: %w", page, err)
 		}
 
-		out, err := replaceExamples(data)
+		out, err := g.replaceExamples(data)
 		if err != nil {
 			return fmt.Errorf("%s: %w", page, err)
 		}
@@ -63,7 +63,8 @@ func generateExamples() error {
 	return nil
 }
 
-func replaceExamples(data []byte) ([]byte, error) {
+// replaceExamples returns the page data with its examples updated.
+func (g generator) replaceExamples(data []byte) ([]byte, error) {
 	// A marker without a code block right after it would be skipped
 	// silently, and its example would go stale.
 	markers, blocks := len(anyMarker.FindAllIndex(data, -1)), len(exampleMarker.FindAllIndex(data, -1))
@@ -77,7 +78,7 @@ func replaceExamples(data []byte) ([]byte, error) {
 		sub := exampleMarker.FindSubmatch(match)
 		mode, arg := string(sub[1]), string(sub[2])
 
-		block, err := renderExample(mode, arg)
+		block, err := g.renderExample(mode, arg)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = fmt.Errorf("example %q: %w", arg, err)
@@ -93,9 +94,9 @@ func replaceExamples(data []byte) ([]byte, error) {
 }
 
 // renderExample returns the code block of one example.
-func renderExample(mode, arg string) (string, error) {
+func (g generator) renderExample(mode, arg string) (string, error) {
 	if mode == "file" {
-		content, err := os.ReadFile(filepath.Join(examplesDir, arg))
+		content, err := os.ReadFile(filepath.Join(g.root, examplesDir, arg))
 		if err != nil {
 			return "", fmt.Errorf("reading example input: %w", err)
 		}
@@ -105,7 +106,7 @@ func renderExample(mode, arg string) (string, error) {
 
 	env, words := splitEnv(arg)
 
-	output, err := runExample(env, words)
+	output, err := g.runExample(env, words)
 	if err != nil {
 		return "", err
 	}
@@ -137,77 +138,18 @@ func splitEnv(command string) (env, words []string) {
 // runExample runs a kubenorm command in examplesDir with the environment
 // assignments and returns stdout and stderr. Exit code 1 (differences) is
 // fine, 2 is an error.
-func runExample(env, words []string) (output string, err error) {
+func (g generator) runExample(env, words []string) (string, error) {
 	if len(words) == 0 || words[0] != toolName {
 		return "", errors.New("the command must start with " + toolName)
 	}
 
-	restore, err := setEnv(env)
+	output, err := g.output(env, words[1:]...)
 	if err != nil {
 		return "", err
 	}
-	defer restore()
-
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", fmt.Errorf("getting working directory: %w", err)
-	}
-
-	err = os.Chdir(examplesDir)
-	if err != nil {
-		return "", fmt.Errorf("changing to %s: %w", examplesDir, err)
-	}
-
-	defer func() {
-		cdErr := os.Chdir(wd)
-		if cdErr != nil && err == nil {
-			err = fmt.Errorf("changing back to %s: %w", wd, cdErr)
-		}
-	}()
-
-	buf := &bytes.Buffer{}
-
-	code := run(words[1:], strings.NewReader(""), buf, buf)
-	if code == exitError {
-		return "", fmt.Errorf("exit code %d:\n%s", code, buf)
-	}
 
 	// The version changes with every release.
-	return versionHeader.ReplaceAllString(buf.String(), "${1}vX.Y.Z"), nil
-}
-
-// setEnv sets NAME=value assignments and returns a function that restores
-// the previous environment.
-func setEnv(assignments []string) (func(), error) {
-	var undo []func()
-
-	// In reverse order, so NAME=1 NAME=2 restores the value before both.
-	restore := func() {
-		for _, u := range slices.Backward(undo) {
-			u()
-		}
-	}
-
-	for _, a := range assignments {
-		name, value, _ := strings.Cut(a, "=")
-		old, had := os.LookupEnv(name)
-
-		err := os.Setenv(name, value)
-		if err != nil {
-			restore()
-			return nil, fmt.Errorf("setting %s: %w", name, err)
-		}
-
-		undo = append(undo, func() {
-			if had {
-				_ = os.Setenv(name, old)
-			} else {
-				_ = os.Unsetenv(name)
-			}
-		})
-	}
-
-	return restore, nil
+	return versionHeader.ReplaceAllString(output, "${1}vX.Y.Z"), nil
 }
 
 func languageOf(file string) string {

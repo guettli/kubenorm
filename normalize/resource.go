@@ -81,7 +81,7 @@ func CloneResources(resources []Resource) []Resource {
 
 	for i, r := range resources {
 		out[i] = r
-		out[i].Object, _ = deepCopy(r.Object).(map[string]any)
+		out[i].Object = deepCopyMap(r.Object)
 	}
 
 	return out
@@ -100,6 +100,19 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 		return nil, err
 	}
 
+	return parseDocuments(docs, source)
+}
+
+// listItems returns the items of m if m is a List, like the output of
+// kubectl get -o yaml: its items are the resources.
+func listItems(m map[string]any) ([]any, bool) {
+	items, ok := m["items"].([]any)
+
+	return items, ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List")
+}
+
+// parseDocuments is ParseYAML after splitDocuments.
+func parseDocuments(docs []map[string]any, source string) ([]Resource, error) {
 	resources := make([]Resource, 0, len(docs))
 
 	// docNums: the 1-based number of the document of docs[i] in the
@@ -113,8 +126,7 @@ func ParseYAML(data []byte, source string) ([]Resource, error) {
 	for i := 0; i < len(docs); i++ {
 		m := docs[i]
 
-		// kubectl get -o yaml returns a List; its items are the resources.
-		if items, ok := m["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(m[fieldKind]), "List") {
+		if items, ok := listItems(m); ok {
 			for _, item := range items {
 				if obj, ok := item.(map[string]any); ok {
 					setItemTypeFromList(obj, m)
@@ -333,16 +345,30 @@ func splitDocuments(data []byte, source string) ([]map[string]any, error) {
 // "helm template". A file given twice (directly and via its directory) is
 // read once, and so is stdin. The resources from stdin come first.
 func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
-	readStdin := slices.Contains(inputPaths, StdinPath)
-	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
-
 	// Check the paths before reading stdin: a typo should fail at once, not
 	// after a slow "helm template" in front of kubenorm has finished.
-	files, err := collectFiles(paths)
+	files, readStdin, err := collectInputFiles(inputPaths)
 	if err != nil {
 		return nil, err
 	}
 
+	return readFiles(files, readStdin, stdin)
+}
+
+// collectInputFiles is collectFiles for inputs, which may include stdin
+// ("-"): it returns the files and whether stdin is one of the inputs.
+func collectInputFiles(inputPaths []string) ([]string, bool, error) {
+	readStdin := slices.Contains(inputPaths, StdinPath)
+	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
+
+	files, err := collectFiles(paths)
+
+	return files, readStdin, err
+}
+
+// readFiles reads stdin, if readStdin is set, and the files of
+// collectFiles. The resources from stdin come first.
+func readFiles(files []string, readStdin bool, stdin io.Reader) ([]Resource, error) {
 	var resources []Resource
 
 	if readStdin {
@@ -360,7 +386,7 @@ func ReadPaths(inputPaths []string, stdin io.Reader) ([]Resource, error) {
 	// Parsing dominates the runtime, so files are parsed in parallel.
 	perFile := make([][]Resource, len(files))
 
-	err = parallelFor(len(files), func(i int) error {
+	err := parallelFor(len(files), func(i int) error {
 		data, err := os.ReadFile(files[i])
 		if err != nil {
 			return fmt.Errorf("failed to read file %s: %w", files[i], err)
@@ -661,10 +687,6 @@ func describe(r Resource) string {
 // content map to the same path.
 var errDuplicate = errors.New("two resources map to the same file")
 
-// errFileDiffers is returned by WriteDir when a target file already exists
-// with other content, for example from an earlier run.
-var errFileDiffers = errors.New("file exists with different content")
-
 // Rendered maps the relative output path (see RelPath) to the encoded YAML.
 type Rendered map[string][]byte
 
@@ -723,57 +745,6 @@ func Render(resources []Resource, headerLines ...string) (Rendered, error) {
 	return out, nil
 }
 
-// WriteDir writes every file below dir, creating directories as needed. An
-// existing file with identical content is left alone; one with other content
-// is an error, never overwritten: on a case-insensitive file system "A.yaml"
-// and "a.yaml" are the same file. All targets are checked before the first
-// write, so a conflict leaves dir unchanged.
-func (r Rendered) WriteDir(dir string) error {
-	paths := r.sortedPaths()
-
-	for _, rel := range paths {
-		err := checkTarget(filepath.Join(dir, rel), r[rel])
-		if err != nil {
-			return err
-		}
-	}
-
-	for _, rel := range paths {
-		target := filepath.Join(dir, rel)
-
-		err := os.MkdirAll(filepath.Dir(target), 0o755)
-		if err != nil {
-			return fmt.Errorf("failed to create directory: %w", err)
-		}
-
-		err = writeNewFile(target, r[rel])
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// checkTarget reports an error unless path is missing or already holds
-// exactly data.
-func checkTarget(path string, data []byte) error {
-	existing, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to read existing %s: %w", path, err)
-	}
-
-	if !bytes.Equal(existing, data) {
-		return fmt.Errorf("%w: %s", errFileDiffers, path)
-	}
-
-	return nil
-}
-
 // WriteStream writes all documents as one multi-document YAML stream, sorted
 // by path. Every document starts with "---", so the output of several calls
 // can be concatenated into one stream.
@@ -803,35 +774,4 @@ func (r Rendered) sortedPaths() []string {
 	sort.Strings(paths)
 
 	return paths
-}
-
-// writeNewFile writes data to a file that must not exist yet, or that already
-// holds exactly data.
-func writeNewFile(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, fs.ErrExist) {
-		// Identical files passed checkTarget; on a case-insensitive file
-		// system two paths of this run can still hit the same file.
-		checkErr := checkTarget(path, data)
-		if checkErr != nil {
-			return checkErr
-		}
-
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to write %s: %w", path, err)
-	}
-
-	_, err = f.Write(data)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to write %s: %w", path, err)
-	}
-
-	return nil
 }

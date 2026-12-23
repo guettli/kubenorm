@@ -373,7 +373,7 @@ func newDiffSide(resources []normalize.Resource, opts *normalize.Options) (diffS
 		}
 
 		origins[rel] = origin{
-			source:   diffLabel(infos[i].source),
+			source:   normalize.SourceLabel(infos[i].source),
 			rel:      rel,
 			shared:   infos[i].source == normalize.StdinPath || perSource[infos[i].source] > 1,
 			stdin:    infos[i].source == normalize.StdinPath,

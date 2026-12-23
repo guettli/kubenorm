@@ -80,13 +80,39 @@ func TestNorm_DiscoversConfig(t *testing.T) {
 	writeFile(t, filepath.Join(dir, discoveredConfigName), "removeFields:\n  - kind: Deployment\n    fields:\n      - spec.replicas\n")
 	t.Chdir(dir)
 
-	_, out, errOut := runCLI(t, deploymentYAML, "norm", "-")
+	_, out, errOut := runCLIWithDiscovery(t, deploymentYAML, "norm", "-")
 	if strings.Contains(out, "replicas:") {
 		t.Fatalf("expected replicas to be removed by %s:\n%s%s", discoveredConfigName, out, errOut)
 	}
 
-	_, out, _ = runCLI(t, deploymentYAML, "norm", "-", "--no-config-discovery")
+	_, out, _ = runCLIWithDiscovery(t, deploymentYAML, "norm", "-", "--no-config-discovery")
 	if !strings.Contains(out, "replicas: 2") {
 		t.Fatalf("expected replicas with --no-config-discovery:\n%s", out)
+	}
+}
+
+// diff discovers the config too. Not parallel: changes the working
+// directory.
+func TestDiff_DiscoversConfig(t *testing.T) {
+	dir := t.TempDir()
+
+	err := os.Mkdir(filepath.Join(dir, ".git"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, filepath.Join(dir, discoveredConfigName), "removeFields:\n  - kind: Deployment\n    fields:\n      - spec.replicas\n")
+	writeFile(t, filepath.Join(dir, "old.yaml"), deploymentYAML)
+	writeFile(t, filepath.Join(dir, "new.yaml"), strings.Replace(deploymentYAML, "replicas: 2", "replicas: 3", 1))
+	t.Chdir(dir)
+
+	code, out, errOut := runCLIWithDiscovery(t, "", "diff", "old.yaml", "new.yaml")
+	if code != 0 {
+		t.Fatalf("expected no differences with %s, got %d:\n%s%s", discoveredConfigName, code, out, errOut)
+	}
+
+	code, _, _ = runCLI(t, "", "diff", "old.yaml", "new.yaml")
+	if code != 1 {
+		t.Fatalf("expected differences without config discovery, got %d", code)
 	}
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"flag"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +32,7 @@ func TestGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cliArgs := append([]string{"norm", filepath.Join(dir, "input.yaml"), "--no-config-discovery"}, strings.Fields(string(args))...)
+			cliArgs := append([]string{"norm", filepath.Join(dir, "input.yaml")}, strings.Fields(string(args))...)
 
 			code, stdout, stderr := runCLI(t, "", cliArgs...)
 			if code != 0 {
@@ -53,7 +55,7 @@ func TestGolden(t *testing.T) {
 			}
 
 			if got != string(want) {
-				t.Errorf("output differs from %s, run: go test -run TestGolden -update", wantFile)
+				t.Errorf("output differs from %s, run: go test -run TestGolden -update\n%s", wantFile, goldenDiff(wantFile, string(want), got))
 			}
 
 			// Idempotent: normalizing the output again changes nothing.
@@ -91,30 +93,68 @@ func TestGoldenDiff(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cliArgs := append([]string{"diff", "--no-config-discovery", "testdata/golden-diff/input/old", "testdata/golden-diff/input/new"}, strings.Fields(string(args))...)
+			cliArgs := append([]string{"diff", "testdata/golden-diff/input/old", "testdata/golden-diff/input/new"}, strings.Fields(string(args))...)
 
-			code, got, stderr := runCLI(t, "", cliArgs...)
+			code, stdout, stderr := runCLI(t, "", cliArgs...)
 			if code != 1 {
 				t.Fatalf("exit code %d, want 1: %s", code, stderr)
 			}
 
-			wantFile := filepath.Join(dir, "want.txt")
-
-			if *update {
-				err = os.WriteFile(wantFile, []byte(got), 0o600) //nolint:gosec // path comes from testdata/golden-diff
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			want, err := os.ReadFile(wantFile)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if got != string(want) {
-				t.Errorf("output differs from %s, run: go test -run TestGoldenDiff -update", wantFile)
-			}
+			// stderr (the skip summary) is part of the output too; most
+			// cases have none, so its file exists only if it is not empty.
+			checkGoldenFile(t, filepath.Join(dir, "want.txt"), stdout, false)
+			checkGoldenFile(t, filepath.Join(dir, "want-stderr.txt"), stderr, true)
 		})
 	}
+}
+
+// checkGoldenFile compares got with wantFile (rewriting it with -update).
+// With optional a missing file means empty output, and -update removes the
+// file instead of writing an empty one.
+func checkGoldenFile(t *testing.T, wantFile, got string, optional bool) {
+	t.Helper()
+
+	if *update {
+		updateGoldenFile(t, wantFile, got, optional)
+	}
+
+	want, err := os.ReadFile(wantFile)
+	if optional && errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got != string(want) {
+		t.Errorf("output differs from %s, run: go test -run TestGoldenDiff -update\n%s", wantFile, goldenDiff(wantFile, string(want), got))
+	}
+}
+
+// updateGoldenFile writes got to wantFile, or removes an optional file if
+// got is empty.
+func updateGoldenFile(t *testing.T, wantFile, got string, optional bool) {
+	t.Helper()
+
+	if !optional || got != "" {
+		err := os.WriteFile(wantFile, []byte(got), 0o600) //nolint:gosec // path comes from testdata/golden-diff
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return
+	}
+
+	err := os.Remove(wantFile)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+// goldenDiff returns a unified diff from the want file to the output.
+func goldenDiff(wantFile, want, got string) string {
+	return unifiedDiff(wantFile, statusModified, []byte(want), []byte(got), func(string) (string, string) {
+		return wantFile, "got"
+	})
 }

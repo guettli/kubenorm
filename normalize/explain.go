@@ -80,15 +80,11 @@ func (t *tracer) stepRedacted(obj map[string]any, reason string, fn func()) {
 	}
 }
 
+// deepCopy copies the maps and lists of a decoded YAML or JSON value.
 func deepCopy(v any) any {
 	switch typed := v.(type) {
 	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for k, val := range typed {
-			out[k] = deepCopy(val)
-		}
-
-		return out
+		return deepCopyMap(typed)
 	case []any:
 		out := make([]any, len(typed))
 		for i, val := range typed {
@@ -256,4 +252,14 @@ func joinPath(path, key string) string {
 	}
 
 	return path + "." + key
+}
+
+// deepCopyMap is deepCopy for a map. A nil map gives an empty one.
+func deepCopyMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, val := range m {
+		out[k] = deepCopy(val)
+	}
+
+	return out
 }

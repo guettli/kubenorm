@@ -13,61 +13,77 @@ const explainValueLen = 60
 
 func buildExplainCmd() *cobra.Command {
 	var (
-		flags   normFlags
-		patches []string
+		flags normFlags
+		dirs  inputDirs
 	)
 
 	cmd := &cobra.Command{
-		Use:   "explain <file|dir|->...",
+		Use:   "explain [<file|dir|->...] [--static-dir|--envsubst-dir|--template-dir DIR]...",
 		Short: "Show which rule changes or drops what",
 		Long: `Normalize like "norm" and print, for every resource, each change and the
 rule or option that made it. Useful to write and debug your own config.
 
   - removed field     + added field     ~ changed value
 
+The inputs are read like by norm: files, directories, stdin ("-"),
+--static-dir, --envsubst-dir, --template-dir with --template-values, and
+--patches. A pod selector that matches no pod and an unknown field are
+warnings, so the explanation is still shown.
+
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml`,
-		Args: cobra.MinimumNArgs(1),
+		Args: dirs.minimumArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts, err := flags.options(cmd.ErrOrStderr())
-			if err != nil {
-				return err
-			}
-
-			// explain is for debugging: a pod selector that matches no pod
-			// and an unknown field are warnings, so the explanation is
-			// still shown.
-			opts.StrictPodSelectors = false
-			opts.StrictUnknownFields = false
-
-			opts, err = withPatches(opts, normInputs{args: args, patches: patches})
-			if err != nil {
-				return err
-			}
-
-			resources, err := readInputs(cmd, args...)
-			if err != nil {
-				return err
-			}
-
-			explanations, err := opts.Explain(resources)
-			if err != nil {
-				return err
-			}
-
-			_, err = fmt.Fprint(cmd.OutOrStdout(), formatExplanations(explanations))
-			if err != nil {
-				return fmt.Errorf("writing output: %w", err)
-			}
-
-			return nil
+			return runExplain(cmd, &flags, &dirs, args)
 		},
 	}
 
 	flags.register(cmd)
-	registerPatchesFlag(cmd, &patches)
+	dirs.register(cmd)
 
 	return cmd
+}
+
+// runExplain implements "kubenorm explain".
+func runExplain(cmd *cobra.Command, flags *normFlags, dirs *inputDirs, args []string) error {
+	in, err := dirs.resolve(args)
+	if err != nil {
+		return err
+	}
+
+	opts, err := flags.options(cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+
+	// explain is for debugging: a pod selector that matches no pod and an
+	// unknown field are warnings, so the explanation is still shown.
+	opts.StrictPodSelectors = false
+	opts.StrictUnknownFields = false
+
+	opts, err = withPatches(opts, in)
+	if err != nil {
+		return err
+	}
+
+	resources, err := readInputs(cmd, in)
+	if err != nil {
+		return err
+	}
+
+	noteSOPS(cmd, resources)
+
+	explanations, err := opts.Explain(resources)
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprint(cmd.OutOrStdout(), formatExplanations(explanations))
+	if err != nil {
+		return fmt.Errorf("writing output: %w", err)
+	}
+
+	return nil
 }
 
 func formatChange(c normalize.Change) string {

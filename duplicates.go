@@ -29,7 +29,7 @@ Example:
   kubenorm duplicates zz_rendered`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resources, err := normalize.ReadPaths(args, cmd.InOrStdin())
+			resources, err := readInputs(cmd, inputs{args: args})
 			if err != nil {
 				return err
 			}

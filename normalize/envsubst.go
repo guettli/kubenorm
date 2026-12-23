@@ -6,8 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/guettli/simplesub"
 )
@@ -30,7 +28,12 @@ func ReadPathsEnvsubst(inputPaths, envsubstPaths []string, lookup func(string) (
 		return nil, err
 	}
 
-	err = checkNoOverlap(inputPaths, substFiles)
+	inputFiles, readStdin, err := collectInputFiles(inputPaths)
+	if err != nil {
+		return nil, err
+	}
+
+	err = checkNoOverlapFiles(inputFiles, substFiles, "via envsubst")
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +43,7 @@ func ReadPathsEnvsubst(inputPaths, envsubstPaths []string, lookup func(string) (
 		return nil, err
 	}
 
-	resources, err := ReadPaths(inputPaths, stdin)
+	resources, err := readFiles(inputFiles, readStdin, stdin)
 	if err != nil {
 		return nil, err
 	}
@@ -48,22 +51,19 @@ func ReadPathsEnvsubst(inputPaths, envsubstPaths []string, lookup func(string) (
 	return append(resources, substituted...), nil
 }
 
-// checkNoOverlap fails if one of substFiles is also one of the files of
-// inputPaths.
-func checkNoOverlap(inputPaths, substFiles []string) error {
-	return checkNoOverlapWith(inputPaths, substFiles, "via envsubst")
-}
-
 // checkNoOverlapWith fails if one of files is also one of the files of
 // inputPaths; how names the way files are read, for the error.
 func checkNoOverlapWith(inputPaths, files []string, how string) error {
-	paths := slices.DeleteFunc(slices.Clone(inputPaths), func(p string) bool { return p == StdinPath })
-
-	inputFiles, err := collectFiles(paths)
+	inputFiles, _, err := collectInputFiles(inputPaths)
 	if err != nil {
 		return err
 	}
 
+	return checkNoOverlapFiles(inputFiles, files, how)
+}
+
+// checkNoOverlapFiles fails if one of files is also one of inputFiles.
+func checkNoOverlapFiles(inputFiles, files []string, how string) error {
 	seen := make(map[string]bool, len(inputFiles))
 
 	for _, f := range inputFiles {
@@ -184,7 +184,7 @@ func parsePatches(data []byte, source string) ([]Resource, error) {
 			return nil, fmt.Errorf("document %d in %s: a patch needs apiVersion, kind and metadata with name", i+1, source)
 		}
 
-		if items, ok := doc["items"].([]any); ok && strings.HasSuffix(fmt.Sprint(doc[fieldKind]), "List") && items != nil {
+		if _, ok := listItems(doc); ok {
 			return nil, fmt.Errorf("document %d in %s: a List is not a patch, write one document per patch", i+1, source)
 		}
 
@@ -193,14 +193,7 @@ func parsePatches(data []byte, source string) ([]Resource, error) {
 		}
 	}
 
-	resources, err := ParseYAML(data, source)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(resources) != len(docs) {
-		return nil, fmt.Errorf("%s: a List is not a patch, write one document per patch", source)
-	}
-
-	return resources, nil
+	// Every document is a resource now: parseDocuments neither skips nor
+	// expands one.
+	return parseDocuments(docs, source)
 }

@@ -189,7 +189,7 @@ func compilePatch(p Resource, scope *scopeResolver) (compiledPatch, error) {
 		}
 	}
 
-	body := deepCopy(p.Object).(map[string]any) //nolint:forcetypeassert // deepCopy keeps the type
+	body := deepCopyMap(p.Object)
 	delete(body, "apiVersion")
 	delete(body, "kind")
 
@@ -319,8 +319,8 @@ func patchObject(c *candidate, p compiledPatch) error {
 	case builtin:
 		// StrategicMergeMapPatch changes and returns parts of the original,
 		// so it gets a copy.
-		original := deepCopy(obj).(map[string]any) //nolint:forcetypeassert // deepCopy keeps the type
-		body := deepCopy(p.body).(map[string]any)  //nolint:forcetypeassert // deepCopy keeps the type
+		original := deepCopyMap(obj)
+		body := deepCopyMap(p.body)
 
 		result, err := strategicpatch.StrategicMergeMapPatchUsingLookupPatchMeta(original, body, tableMeta{typ: typ})
 		if err != nil {
@@ -341,7 +341,7 @@ func patchObject(c *candidate, p compiledPatch) error {
 			return fmt.Errorf("the directive at %s needs a built-in kind, %s is patched with a JSON merge patch", where, gk)
 		}
 
-		patched = mergePatch(deepCopy(obj).(map[string]any), p.body) //nolint:forcetypeassert // deepCopy keeps the type
+		patched = mergePatch(deepCopyMap(obj), p.body)
 	}
 
 	c.tracer.step(obj, "patch "+SourceLabel(p.source), func() {

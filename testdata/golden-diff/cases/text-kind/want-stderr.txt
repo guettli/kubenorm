@@ -1,0 +1,4 @@
+Skipped resources    old  new
+  --kind: kind does not match
+    Deployment.apps    1    1
+    Namespace          0    1
