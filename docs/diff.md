@@ -208,7 +208,7 @@ added or removed item is one line, and a new order of the items is
 reported as `(order)`. `kubenorm explain --patches DIR` also shows the
 changes of [patches](norm.md#patches---patches), see there for an example.
 `explain` reads its inputs like `norm`, including `--static-dir`,
-`--envsubst-dir` and `--template-dir` (since the release of #101).
+`--envsubst-dir` and `--template-dir` (since v1.90.0).
 
 <!-- gendocs: session kubenorm explain manifests.yaml -->
 ```text

@@ -124,6 +124,9 @@ func runDiff(cmd *cobra.Command, flags *normFlags, oldPath, newPath string, out 
 		return err
 	}
 
+	noteSOPS(cmd, sides[0])
+	noteSOPS(cmd, sides[1])
+
 	oldSide, err := newDiffSide(sides[0], opts)
 	if err != nil {
 		return err

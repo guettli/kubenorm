@@ -1,10 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
@@ -103,7 +100,7 @@ func buildNormCmd() *cobra.Command {
 				return err
 			}
 
-			in, err := dirs.inputs(args)
+			in, err := dirs.resolve(args)
 			if err != nil {
 				return err
 			}
@@ -149,6 +146,8 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 		return err
 	}
 
+	noteSOPS(cmd, resources)
+
 	input := resources
 
 	resources, err = opts.Process(input)
@@ -172,56 +171,5 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 		return rendered.WriteStream(out)
 	}
 
-	rendered, err := normalize.Render(resources, header(comment)...)
-	if err != nil {
-		return err
-	}
-
-	err = rendered.WriteDirWith(outDir, normalize.WriteDirOptions{Clean: mode.clean, AllowExisting: mode.allowExisting})
-	if err != nil {
-		return outDirError(err)
-	}
-
-	if verbose {
-		for _, rel := range slices.Sorted(maps.Keys(rendered)) {
-			fmt.Fprintf(cmd.ErrOrStderr(), "Written: %s/%s\n", outDir, rel)
-		}
-	}
-
-	return nil
-}
-
-// outDirMode says what norm does when --out-dir already exists.
-type outDirMode struct {
-	clean         bool // remove it first (--clean-out-dir)
-	allowExisting bool // write into it, identical files are fine (--allow-existing-out-dir)
-}
-
-// validateOutDirFlags rejects flag combinations before any input is read.
-func validateOutDirFlags(check bool, outDir string, mode outDirMode) error {
-	switch {
-	case check && outDir != "":
-		return errors.New("--check and --out-dir are mutually exclusive")
-	case mode.clean && mode.allowExisting:
-		return errors.New("--clean-out-dir and --allow-existing-out-dir are mutually exclusive")
-	case outDir == "" && mode.clean:
-		return errors.New("--clean-out-dir needs --out-dir")
-	case outDir == "" && mode.allowExisting:
-		return errors.New("--allow-existing-out-dir needs --out-dir")
-	}
-
-	return nil
-}
-
-// outDirError names the flags that change what norm does with an existing
-// --out-dir.
-func outDirError(err error) error {
-	switch {
-	case errors.Is(err, normalize.ErrDirExists):
-		return fmt.Errorf("%w, use --clean-out-dir to replace it or --allow-existing-out-dir to write into it", err)
-	case errors.Is(err, normalize.ErrNotRemovable):
-		return fmt.Errorf("--clean-out-dir %w", err)
-	default:
-		return err
-	}
+	return writeOutDir(cmd, resources, outDir, mode, comment, verbose)
 }

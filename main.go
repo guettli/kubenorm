@@ -92,14 +92,39 @@ Exit codes: 0 ok, 1 differences found (diff, norm --check, duplicates), 2 error.
 }
 
 // warnToStderr sends the warnings of the flag parser (a deprecated flag) to
-// stderr. Cobra would print them to the output of the command, stdout,
-// where they would end up in the YAML of norm.
+// stderr, each once, even if the flag is given several times. Cobra would
+// print them to the output of the command, stdout, where they would end
+// up in the YAML of norm.
 func warnToStderr(cmd *cobra.Command, stderr io.Writer) {
-	cmd.Flags().SetOutput(stderr)
+	w := &onceWriter{w: stderr, seen: map[string]bool{}}
 
-	for _, c := range cmd.Commands() {
-		warnToStderr(c, stderr)
+	var walk func(c *cobra.Command)
+
+	walk = func(c *cobra.Command) {
+		c.Flags().SetOutput(w)
+
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
 	}
+
+	walk(cmd)
+}
+
+// onceWriter writes each distinct message (one Write call) once.
+type onceWriter struct {
+	w    io.Writer
+	seen map[string]bool
+}
+
+func (o *onceWriter) Write(p []byte) (int, error) {
+	if o.seen[string(p)] {
+		return len(p), nil
+	}
+
+	o.seen[string(p)] = true
+
+	return o.w.Write(p) //nolint:wrapcheck // a writer passes the error on
 }
 
 // docsURL is the documentation, built from docs/ with GitHub Pages.

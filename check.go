@@ -40,6 +40,8 @@ func runCheck(cmd *cobra.Command, flags *normFlags, args []string) error {
 		return err
 	}
 
+	noteSOPS(cmd, resources)
+
 	// Only the scope filters (CLI flags) limit the raw side, so every change
 	// and every resource dropped by the config shows up in the diff.
 	cli, err := flags.cliConfig()

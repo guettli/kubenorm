@@ -53,10 +53,10 @@ func (d *inputDirs) minimumArgs(cmd *cobra.Command, args []string) error {
 	return cobra.MinimumNArgs(1)(cmd, args)
 }
 
-// inputs checks that the directory flags name directories and returns the
+// resolve checks that the directory flags name directories and returns the
 // inputs: the arguments and --static-dir, --envsubst-dir and --template-dir
 // (with their deprecated forms, which also take files).
-func (d *inputDirs) inputs(args []string) (inputs, error) {
+func (d *inputDirs) resolve(args []string) (inputs, error) {
 	for _, f := range []struct {
 		name  string
 		paths []string
@@ -140,7 +140,7 @@ func readInputs(cmd *cobra.Command, in inputs) ([]normalize.Resource, error) {
 
 // readInputSets reads each set of inputs (see readSet), diff reads its two
 // sides as two sets. Then it fails if stdin has unread content (see
-// checkUnreadStdin) and notes skipped SOPS-encrypted documents on stderr.
+// checkUnreadStdin).
 func readInputSets(cmd *cobra.Command, sets ...inputs) ([][]normalize.Resource, error) {
 	out := make([][]normalize.Resource, len(sets))
 	readsStdin := false
@@ -160,10 +160,6 @@ func readInputSets(cmd *cobra.Command, sets ...inputs) ([][]normalize.Resource, 
 		if err != nil {
 			return nil, err
 		}
-	}
-
-	for _, resources := range out {
-		noteSOPS(cmd, resources)
 	}
 
 	return out, nil
@@ -227,7 +223,8 @@ func readCRDs(paths []string) ([]normalize.Resource, error) {
 	return crds, nil
 }
 
-// noteSOPS notes skipped SOPS-encrypted documents on stderr.
+// noteSOPS notes skipped SOPS-encrypted documents on stderr. Only the
+// commands that normalize skip them; duplicates and api-versions do not.
 func noteSOPS(cmd *cobra.Command, resources []normalize.Resource) {
 	for _, r := range resources {
 		if r.SOPSEncrypted {

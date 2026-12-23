@@ -46,7 +46,7 @@ Example:
 
 // runExplain implements "kubenorm explain".
 func runExplain(cmd *cobra.Command, flags *normFlags, dirs *inputDirs, args []string) error {
-	in, err := dirs.inputs(args)
+	in, err := dirs.resolve(args)
 	if err != nil {
 		return err
 	}
@@ -70,6 +70,8 @@ func runExplain(cmd *cobra.Command, flags *normFlags, dirs *inputDirs, args []st
 	if err != nil {
 		return err
 	}
+
+	noteSOPS(cmd, resources)
 
 	explanations, err := opts.Explain(resources)
 	if err != nil {

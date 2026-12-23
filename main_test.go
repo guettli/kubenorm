@@ -1329,6 +1329,12 @@ func testNormDirFlagsMore(t *testing.T, dir string) {
 		t.Fatalf("--check --static-dir: got %d: %s", code, errOut)
 	}
 
+	// A deprecated flag given twice warns once.
+	_, _, errOut = runCLI(t, "", "norm", "--envsubst", filepath.Join(dir, "envsubst-input"), "--envsubst", filepath.Join(dir, "static-input"))
+	if n := strings.Count(errOut, "Flag --envsubst has been deprecated"); n != 1 {
+		t.Fatalf("warned %d times:\n%s", n, errOut)
+	}
+
 	// The deprecated names still work, with files too, and warn.
 	code, stdout, errOut = runCLI(t, "", "norm",
 		"--envsubst", filepath.Join(dir, "envsubst-input", "cm.yaml"),
@@ -1598,23 +1604,28 @@ func TestUnreadStdinEveryCommand(t *testing.T) {
 	}
 }
 
-// Every command that reads inputs notes skipped SOPS-encrypted documents.
-func TestSOPSNoteEveryCommand(t *testing.T) {
+// The commands that normalize note skipped SOPS-encrypted documents; the
+// others do not skip them, so they do not note them either.
+func TestSOPSNote(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "secret.yaml"), "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  namespace: ns\ndata:\n  pw: ENC[x]\nsops:\n  mac: ENC[y]\n")
 
-	for _, args := range [][]string{
-		{"norm", dir},
-		{"explain", dir},
-		{"diff", dir, t.TempDir()},
-		{"duplicates", dir},
-		{"api-versions", dir},
+	for _, tc := range []struct {
+		args []string
+		note bool
+	}{
+		{[]string{"norm", dir}, true},
+		{[]string{"norm", "--check", dir}, true},
+		{[]string{"explain", dir}, true},
+		{[]string{"diff", dir, t.TempDir()}, true},
+		{[]string{"duplicates", dir}, false},
+		{[]string{"api-versions", dir}, false},
 	} {
-		code, _, errOut := runCLI(t, "", args...)
-		if code == 2 || !strings.Contains(errOut, "Skipped SOPS-encrypted ns/Secret/s.yaml") {
-			t.Errorf("%v: got %d: %s", args, code, errOut)
+		code, _, errOut := runCLI(t, "", tc.args...)
+		if code == 2 || strings.Contains(errOut, "Skipped SOPS-encrypted ns/Secret/s.yaml") != tc.note {
+			t.Errorf("%v: got %d, want note %v: %s", tc.args, code, tc.note, errOut)
 		}
 	}
 }

@@ -28,8 +28,7 @@
 //  4. Write: Render encodes the resources like kubectl and maps them to
 //     their paths (two resources on one path are an error). Rendered.WriteDir
 //     writes one file per resource and never overwrites a file (an
-//     identical existing file is fine); Rendered.WriteDirWith also
-//     decides what happens to an existing directory (WriteDirOptions);
+//     identical existing file is fine);
 //     Rendered.WriteStream writes one multi-document stream.
 //
 // # Files

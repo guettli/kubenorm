@@ -90,3 +90,29 @@ func TestNorm_DiscoversConfig(t *testing.T) {
 		t.Fatalf("expected replicas with --no-config-discovery:\n%s", out)
 	}
 }
+
+// diff discovers the config too. Not parallel: changes the working
+// directory.
+func TestDiff_DiscoversConfig(t *testing.T) {
+	dir := t.TempDir()
+
+	err := os.Mkdir(filepath.Join(dir, ".git"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, filepath.Join(dir, discoveredConfigName), "removeFields:\n  - kind: Deployment\n    fields:\n      - spec.replicas\n")
+	writeFile(t, filepath.Join(dir, "old.yaml"), deploymentYAML)
+	writeFile(t, filepath.Join(dir, "new.yaml"), strings.Replace(deploymentYAML, "replicas: 2", "replicas: 3", 1))
+	t.Chdir(dir)
+
+	code, out, errOut := runCLIWithDiscovery(t, "", "diff", "old.yaml", "new.yaml")
+	if code != 0 {
+		t.Fatalf("expected no differences with %s, got %d:\n%s%s", discoveredConfigName, code, out, errOut)
+	}
+
+	code, _, _ = runCLI(t, "", "diff", "old.yaml", "new.yaml")
+	if code != 1 {
+		t.Fatalf("expected differences without config discovery, got %d", code)
+	}
+}
