@@ -346,6 +346,10 @@ func TestImplicitStdin(t *testing.T) {
 		{"explain file", openStdin(nonEmpty), []string{"explain"}, 0, "ConfigMap/other-cm.yaml (from stdin)"},
 		{"duplicates file", openStdin(dupFile), []string{"duplicates"}, 1, "ConfigMap/other-cm.yaml"},
 		{"api-versions file", openStdin(crdFile), []string{"api-versions"}, 0, "example.com/v1"},
+		// The empty-output check applies to a file on stdin like to "-".
+		{"norm file, all filtered", openStdin(nonEmpty), []string{"norm", "--kind", "Secret"}, 2, "nothing written"},
+		{"norm file, all filtered, --allow-empty", openStdin(nonEmpty), []string{"norm", "--kind", "Secret", "--allow-empty"}, 0, "kubenorm"},
+		{"norm file with input-namespace, all filtered", openStdin(nonEmpty), []string{"norm", "--input-namespace", "-=ns", "--kind", "Secret"}, 2, "nothing written"},
 		{"norm pipe", pipeStdin(noNamespaceCM), []string{"norm"}, 2, errNoInput},
 		{"explain pipe", pipeStdin(noNamespaceCM), []string{"explain"}, 2, errNoInput},
 		{"duplicates pipe", pipeStdin(noNamespaceCM), []string{"duplicates"}, 2, errNoInput},
