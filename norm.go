@@ -29,6 +29,24 @@ nothing is written. Files of resources that are
 no longer in the input are kept; use --clean-out-dir to start from an empty
 directory.
 
+norm fails, and writes nothing, if no resource is left after the filters:
+an empty result is usually a failed render or a wrong filter, and an empty
+tree, with --clean-out-dir and Flux prune, deletes everything that the
+directory deployed. --allow-empty writes it anyway. --check, diff and
+explain report an empty result like any other.
+
+Every file starts with a comment with the version of kubenorm, so a new
+version of kubenorm changes every file of a tree. --version-header=once
+writes the version into ` + versionFile + ` only, a file with nothing but
+comments that readers of manifests (kubenorm, kustomize, Flux) ignore;
+=none writes no version. On stdout, per-file and once both write it once
+at the top. --comment adds a line to every file in any case.
+
+--kustomization also writes ` + kustomizationFile + ` into --out-dir, with
+every resource file of the directory (sorted) as resources. With
+--allow-existing-out-dir it lists the files that were there before too,
+and replaces only a ` + kustomizationFile + ` written by kubenorm.
+
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
@@ -85,6 +103,7 @@ no resource is an error.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
+  helm template my-chart | kubenorm norm - -o zz_rendered/ --clean-out-dir --version-header=once --kustomization
   helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
   kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
@@ -99,7 +118,7 @@ func buildNormCmd() *cobra.Command {
 		cleanOutDir bool
 		allowExists bool
 		check       bool
-		comment     string
+		out         outputFlags
 		verbose     bool
 		dirs        inputDirs
 	)
@@ -110,9 +129,14 @@ func buildNormCmd() *cobra.Command {
 		Long:  normLong,
 		Args:  dirs.minimumArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			mode := outDirMode{clean: cleanOutDir, allowExisting: allowExists}
+			mode := outDirMode{clean: cleanOutDir, allowExisting: allowExists, kustomization: out.kustomization}
 
 			err := validateOutDirFlags(check, outDir, mode)
+			if err != nil {
+				return err
+			}
+
+			err = out.validate(outDir)
 			if err != nil {
 				return err
 			}
@@ -126,7 +150,7 @@ func buildNormCmd() *cobra.Command {
 				return runCheckOnly(cmd, &flags, in)
 			}
 
-			return runNorm(cmd, &flags, in, outDir, mode, comment, verbose)
+			return runNorm(cmd, &flags, in, outDir, mode, &out, verbose)
 		},
 	}
 
@@ -137,7 +161,7 @@ func buildNormCmd() *cobra.Command {
 	_ = cmd.Flags().MarkDeprecated("remove-out-dir", "it will be removed, use --clean-out-dir (also instead of -r)")
 	cmd.Flags().BoolVar(&allowExists, "allow-existing-out-dir", false, "Write into an existing --out-dir; existing files must have identical content (apart from the version header), stale files are kept")
 	cmd.Flags().BoolVar(&check, "check", false, "Do not write; exit 1 and show a diff if the input is not normalized")
-	cmd.Flags().StringVar(&comment, "comment", "", "Additional comment line at the top of each output file")
+	out.register(cmd)
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every written file to stderr")
 	dirs.register(cmd)
 	dirs.registerDeprecated(cmd)
@@ -145,7 +169,7 @@ func buildNormCmd() *cobra.Command {
 	return cmd
 }
 
-func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mode outDirMode, comment string, verbose bool) error {
+func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mode outDirMode, out *outputFlags, verbose bool) error {
 	opts, err := flags.options(cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -174,6 +198,11 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 
 	warnUnmatchedNamespaces(cmd.ErrOrStderr(), opts, input)
 
+	err = out.checkNotEmpty(len(input), len(resources))
+	if err != nil {
+		return err
+	}
+
 	if outDir == "" {
 		rendered, err := normalize.Render(resources)
 		if err != nil {
@@ -181,7 +210,7 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 		}
 
 		var head strings.Builder
-		for _, line := range header(comment) {
+		for _, line := range out.fileHeader(false) {
 			fmt.Fprintf(&head, "# %s\n", line)
 		}
 
@@ -193,5 +222,5 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 		return rendered.WriteStream(cmd.OutOrStdout())
 	}
 
-	return writeOutDir(cmd, resources, outDir, mode, comment, verbose)
+	return writeOutDir(cmd, resources, outDir, mode, out, verbose)
 }

@@ -16,10 +16,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// outDirMode says what norm does when --out-dir already exists.
+// outDirMode says what norm does when --out-dir already exists, and
+// whether it writes a kustomization.yaml.
 type outDirMode struct {
 	clean         bool // replace it (--clean-out-dir)
 	allowExisting bool // write into it, identical files are fine (--allow-existing-out-dir)
+	kustomization bool // add kustomizationFile (--kustomization)
 }
 
 // validateOutDirFlags rejects flag combinations before any input is read.
@@ -40,11 +42,13 @@ func validateOutDirFlags(check bool, outDir string, mode outDirMode) error {
 
 // writeOutDir renders the resources into outDir, see writeRendered; verbose
 // lists the written files on stderr.
-func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir string, mode outDirMode, comment string, verbose bool) error {
-	rendered, err := normalize.Render(resources, header(comment)...)
+func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir string, mode outDirMode, out *outputFlags, verbose bool) error {
+	rendered, err := normalize.Render(resources, out.fileHeader(true)...)
 	if err != nil {
 		return err
 	}
+
+	out.extraFiles(rendered)
 
 	err = writeRendered(rendered, outDir, mode)
 	if err != nil {
@@ -52,7 +56,12 @@ func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir stri
 	}
 
 	if verbose {
-		for _, rel := range slices.Sorted(maps.Keys(rendered)) {
+		written := slices.Collect(maps.Keys(rendered))
+		if mode.kustomization {
+			written = append(written, kustomizationFile)
+		}
+
+		for _, rel := range slices.Sorted(slices.Values(written)) {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Written: %s/%s\n", outDir, rel)
 		}
 	}
@@ -63,8 +72,19 @@ func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir stri
 // writeRendered writes rendered to outDir, see outDirMode. A new tree is
 // written to a temporary directory next to outDir and renamed into place,
 // so a failure (a full disk, two names that are one file on a
-// case-insensitive file system) leaves outDir as it was.
+// case-insensitive file system) leaves outDir as it was. The
+// kustomizationFile of mode.kustomization is part of the new tree; with
+// --allow-existing-out-dir it lists the old files too.
 func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) error {
+	if mode.kustomization && !mode.allowExisting {
+		rendered = maps.Clone(rendered)
+
+		err := withKustomization(rendered)
+		if err != nil {
+			return err
+		}
+	}
+
 	// "ln/" would make Lstat follow the symlink ln.
 	trimmed := outDir
 	for len(trimmed) > 1 && os.IsPathSeparator(trimmed[len(trimmed)-1]) {
@@ -94,17 +114,7 @@ func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) 
 
 		return replaceDir(rendered, trimmed, true)
 	case mode.allowExisting:
-		// A symlink to a directory is fine here: nothing is removed.
-		info, err = os.Stat(outDir)
-		if err != nil {
-			return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
-		}
-
-		if !info.IsDir() {
-			return fmt.Errorf("output directory %q is not a directory", outDir)
-		}
-
-		return writeInto(rendered, outDir)
+		return writeIntoExisting(rendered, outDir, mode.kustomization)
 	default:
 		return fmt.Errorf("output directory %q already exists, use --clean-out-dir to replace it or --allow-existing-out-dir to write into it", outDir)
 	}
@@ -225,6 +235,38 @@ func swapDirs(newDir, outDir, oldDir string) error {
 	return err
 }
 
+// writeIntoExisting writes rendered into the existing directory outDir
+// (--allow-existing-out-dir), see writeInto. With kustomization it then
+// writes the kustomizationFile of all files there.
+func writeIntoExisting(rendered normalize.Rendered, outDir string, kustomization bool) error {
+	// A symlink to a directory is fine here: nothing is removed.
+	info, err := os.Stat(outDir)
+	if err != nil {
+		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("output directory %q is not a directory", outDir)
+	}
+
+	if !kustomization {
+		return writeInto(rendered, outDir)
+	}
+
+	// Check first: a refusal must leave outDir as it was.
+	err = checkOwnKustomization(outDir)
+	if err != nil {
+		return err
+	}
+
+	err = writeInto(rendered, outDir)
+	if err != nil {
+		return err
+	}
+
+	return writeKustomizationOf(outDir)
+}
+
 // writeInto writes rendered into the existing directory outDir
 // (--allow-existing-out-dir). A file that differs from the existing one
 // only in the version header of kubenorm is left alone, so trees written
@@ -243,7 +285,7 @@ func writeInto(rendered normalize.Rendered, outDir string) error {
 }
 
 // withoutVersionHeader returns data without its first line if that is the
-// version header of header().
+// version header (see outputFlags.fileHeader).
 func withoutVersionHeader(data []byte) []byte {
 	if !bytes.HasPrefix(data, []byte("# "+versionHeaderPrefix)) {
 		return data

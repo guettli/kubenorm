@@ -9,7 +9,9 @@ Every merge to main is a release, and a release may change the normalized
 output: the common config learns new defaults and tool noise. Re-render in
 the pull request that updates kubenorm, so the update and its effect on
 `zz_rendered/` are reviewed together. The header of every written file
-names the kubenorm version, so a re-render touches every file once.
+names the kubenorm version, so a re-render touches every file once;
+with `--version-header=once` (since v1.95.0) only `_kubenorm.yaml` changes,
+see [Version header](norm.md#version-header).
 
 The release notes list the pull requests that change the normalized output
 in their own section, "Changes of the normalized output" (label
@@ -41,6 +43,7 @@ where there is one.
 
 | Release | Change |
 | --- | --- |
+| v1.95.0 | `norm` fails with exit code 2, and writes nothing, if no resource is left after the filters, with `-o` and on stdout (#107). Before, it wrote an empty result, and `--clean-out-dir` replaced the tree with an empty one, which Flux prune turns into deleting everything the directory deployed. Use `--allow-empty` if the result may be empty. `--check`, `diff` and `explain` are not affected. |
 | v1.94.0 | On Windows, a pipe with content as stdin without `-` among the inputs is an error, like on Linux and macOS since v1.88.0 (#106). Before, only a file as stdin was checked on Windows. Pass `-`, or redirect stdin from `NUL` (`<NUL` in cmd, `</dev/null` in Git Bash). |
 | v1.94.0 | On Windows, a template name that starts with `/`, like `/x` in an `include`, `extends` or `import` tag, is an error, like on Linux and macOS: the name is absolute, outside of the template directory (#106). Before, it read `x` next to the including template. Write the name relative to the including template. |
 | v1.93.0 | A plain integer that does not fit in an int64, like `123456789012345678901234567890` or `0xFFFFFFFFFFFFFFFF`, is an error that names the line (#104). Before, it silently became a float64 (`1.2345678901234568e+29`). Quote it to keep it as a string. Decimals and exponents are float64 for kubectl too and are accepted as before. |

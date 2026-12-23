@@ -161,6 +161,92 @@ is a rule like `skipResources`, so `--check` fails for a hook. A Helm hook
 with `--helm-hooks=fail` and a kind of `--reject-kinds` make `--check` fail
 with exit code 2, like `norm` without `--check`; see [Helm hooks](#helm-hooks).
 
+## Empty output
+
+`norm` fails with exit code 2, and writes nothing, if no resource is left
+after the filters: the input is empty, or the filters (`--kind`,
+`--namespaces`, a `skipResources` rule, ...) dropped everything. An empty
+result is usually a render that failed without an error (an empty pipe, a
+values file that disables everything) or a wrong filter, and an empty tree
+is dangerous: with `--clean-out-dir` it replaces the old one, and Flux
+prune (or Argo CD with pruning) then deletes everything that the directory
+deployed. An existing `--out-dir` stays as it was. This applies to `-o` and
+to stdout. `--allow-empty` writes the empty result (stdout: only the header;
+`-o`: an empty directory).
+
+`--check` does not fail for an empty input: it writes nothing. `diff` and
+`explain` neither: an empty side is a valid comparison (it shows what a
+deletion would remove).
+
+## Version header
+
+Every written file starts with a comment that names the kubenorm version.
+`--comment` adds a line of your own below it:
+
+```yaml
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+# rendered by render.sh, do not edit
+apiVersion: v1
+...
+```
+
+So every kubenorm update changes every file of a rendered tree, even if the
+normalized content stays the same, and the pull request that updates
+kubenorm can't be merged automatically without masking those lines.
+`--version-header` changes that:
+
+| Value | `-o DIR` | stdout |
+| --- | --- | --- |
+| `per-file` (default) | the version in every file | the version once at the top |
+| `once` | the version only in `DIR/_kubenorm.yaml` | the version once at the top |
+| `none` | no version | no version |
+
+`_kubenorm.yaml` holds only comments, so it is valid YAML without a
+resource:
+
+```yaml
+# https://github.com/guettli/kubenorm version: vX.Y.Z
+# The version of kubenorm that wrote the files of this directory (norm --version-header=once).
+```
+
+kubenorm (`norm`, `diff`, `duplicates`, `--crds`), kustomize and Flux
+(also when it generates a `kustomization.yaml` for a directory without one)
+find no resource in it. It is written with the other files, so
+`--clean-out-dir` replaces it in the same atomic swap, and removes it when
+you go back to `per-file`. `--allow-existing-out-dir` keeps an existing
+`_kubenorm.yaml` of another kubenorm version, like it keeps a file that
+differs in the version header only. `--comment` is written into every file
+with any `--version-header`. `--version-header` is a flag only, not a
+config key: the config has no output settings.
+
+## Kustomization file
+
+With `-o`, `--kustomization` also writes `DIR/kustomization.yaml`, which
+lists every resource file of the directory, sorted:
+
+```yaml
+# Written by kubenorm norm --kustomization: lists every resource file of this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- _cluster/Namespace/demo.yaml
+- demo/ConfigMap/web.yaml
+```
+
+Use it where the tree is applied as a kustomization: `kubectl apply -k`,
+`kustomize build`, an Argo CD application of type Kustomize. Flux
+generates the same list itself if a directory has no `kustomization.yaml`.
+Not with an Argo CD application of type directory: Argo CD would apply
+`kustomization.yaml` as a resource. `_kubenorm.yaml` is not listed.
+
+kubenorm does not read `kustomization.yaml` as a resource (it has no
+`metadata`), so the tree can be read back with `norm`, `diff` or
+`duplicates`. With `--clean-out-dir` it is part of the new tree and of the
+atomic swap. With `--allow-existing-out-dir` it lists every `*.yaml` and
+`*.yml` file of the directory, also the ones of earlier calls, and it
+replaces only a `kustomization.yaml` that kubenorm wrote (the first line
+above); for another one it fails before it writes anything.
+
 ## Variables (`--envsubst-dir`)
 
 Directories given with `--envsubst-dir` are read like `--static-dir`, but `${NAME}` is replaced with the environment variable `NAME` first

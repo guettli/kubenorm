@@ -415,6 +415,24 @@ nothing is written. Files of resources that are
 no longer in the input are kept; use --clean-out-dir to start from an empty
 directory.
 
+norm fails, and writes nothing, if no resource is left after the filters:
+an empty result is usually a failed render or a wrong filter, and an empty
+tree, with --clean-out-dir and Flux prune, deletes everything that the
+directory deployed. --allow-empty writes it anyway. --check, diff and
+explain report an empty result like any other.
+
+Every file starts with a comment with the version of kubenorm, so a new
+version of kubenorm changes every file of a tree. --version-header=once
+writes the version into _kubenorm.yaml only, a file with nothing but
+comments that readers of manifests (kubenorm, kustomize, Flux) ignore;
+=none writes no version. On stdout, per-file and once both write it once
+at the top. --comment adds a line to every file in any case.
+
+--kustomization also writes kustomization.yaml into --out-dir, with
+every resource file of the directory (sorted) as resources. With
+--allow-existing-out-dir it lists the files that were there before too,
+and replaces only a kustomization.yaml written by kubenorm.
+
 With --check nothing is written: kubenorm shows what normalization would
 change and exits 1 if anything would change. Comments, key order and the file
 layout are ignored by --check.
@@ -471,6 +489,7 @@ no resource is an error.
 
 Examples:
   helm template my-chart | kubenorm norm - -o zz_rendered/
+  helm template my-chart | kubenorm norm - -o zz_rendered/ --clean-out-dir --version-header=once --kustomization
   helm template my-chart | kubenorm norm - --static-dir static-input/ -o zz_rendered/
   kubenorm norm --static-dir ./k8s/static-input --check
   kubenorm norm liqo.yaml --add-namespace-if-missing liqo -o out/
@@ -485,6 +504,7 @@ Usage:
 
 Flags:
       --add-namespace-if-missing string   Set metadata.namespace on namespaced resources without namespace, and fill empty namespace references (cluster-scoped kinds are left alone)
+      --allow-empty                       Write the output even if no resource is left after the filters (norm fails by default: an empty tree with --clean-out-dir and Flux prune deletes everything)
       --allow-existing-out-dir            Write into an existing --out-dir; existing files must have identical content (apart from the version header), stale files are kept
       --allow-unknown-fields              Warn and keep the field instead of failing when a resource has a field that its type does not have (built-in kinds, custom resources whose CRD is known): for a cluster of another version than kubenorm or the CRD, which knows the field
       --allow-unmatched-pod-selectors     Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)
@@ -501,6 +521,7 @@ Flags:
       --keep-field stringArray            Never remove this field, not even by the common config (config path syntax, e.g. 'metadata.annotations.example\.com/build'; repeatable)
       --keep-managed-fields               Keep metadata.managedFields
       --kind string                       Only keep kinds matching these globs (comma-separated, e.g. 'ConfigMap,Cluster*')
+      --kustomization                     Also write kustomization.yaml into --out-dir, with every resource file of the directory (sorted) as resources
   -x, --name-regex string                 Only keep resources whose metadata.name matches this regex
   -n, --namespaces string                 Only keep resources in these namespaces (names or globs, comma-separated; _cluster selects cluster-scoped resources and Namespace objects)
       --no-common-config                  Do not apply the embedded common config (see show-common-config)
@@ -520,6 +541,7 @@ Flags:
       --template-dir stringArray          Render the templates (*.yaml.j2, *.yml.j2) of this directory with pongo2 (Django/Jinja syntax) and read the result, with {{ values.KEY }} of --template-values and {{ env("NAME") }} (repeatable)
       --template-values stringArray       YAML file with a mapping, available as "values" in the templates of --template-dir; a top-level key of a later file replaces an earlier one (repeatable)
   -v, --verbose                           Print every written file to stderr
+      --version-header string             Where to write the version of kubenorm: per-file (a comment line at the top of each file), once (with --out-dir only into _kubenorm.yaml, a comment-only YAML file, so that a new version of kubenorm changes one file, not all) or none (default "per-file")
 ```
 
 ## `kubenorm show-common-config`
