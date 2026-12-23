@@ -213,9 +213,11 @@ kubenorm (`norm`, `diff`, `duplicates`, `--crds`), kustomize and Flux
 (also when it generates a `kustomization.yaml` for a directory without one)
 find no resource in it. It is written with the other files, so
 `--clean-out-dir` replaces it in the same atomic swap, and removes it when
-you go back to `per-file`. `--allow-existing-out-dir` keeps an existing
-`_kubenorm.yaml` of another kubenorm version, like it keeps a file that
-differs in the version header only. `--comment` is written into every file
+you go back to `per-file`. With `--allow-existing-out-dir`,
+`_kubenorm.yaml` is rewritten if the call writes at least one other file,
+so it names the version that wrote the last files; if the call writes
+nothing new, an existing one stays. kubenorm replaces only a
+`_kubenorm.yaml` that it wrote. `--comment` is written into every file
 with any `--version-header`. `--version-header` is a flag only, not a
 config key: the config has no output settings.
 
@@ -242,10 +244,14 @@ Not with an Argo CD application of type directory: Argo CD would apply
 kubenorm does not read `kustomization.yaml` as a resource (it has no
 `metadata`), so the tree can be read back with `norm`, `diff` or
 `duplicates`. With `--clean-out-dir` it is part of the new tree and of the
-atomic swap. With `--allow-existing-out-dir` it lists every `*.yaml` and
-`*.yml` file of the directory, also the ones of earlier calls, and it
-replaces only a `kustomization.yaml` that kubenorm wrote (the first line
-above); for another one it fails before it writes anything.
+atomic swap. With `--allow-existing-out-dir` it lists every `*.yaml` file
+of the directory, also the ones of earlier calls; a subdirectory with a
+`kustomization.yaml` of kubenorm (an earlier call with `-o DIR/sub
+--kustomization`) is listed as a directory, not its files, like Flux
+does it. It replaces only a `kustomization.yaml` that kubenorm wrote (the
+first line above); for another one it fails before it writes anything.
+A namespace named `kustomization.yaml` or `_kubenorm.yaml` is an error
+with these flags.
 
 ## Variables (`--envsubst-dir`)
 

@@ -109,9 +109,41 @@ func TestWriteRendered(t *testing.T) {
 			mode: outDirMode{allowExisting: true, kustomization: true}, errText: "was not written by kubenorm",
 		},
 		{
-			name: "allow existing kustomization skips the version file", setup: dirWithFile(versionFile, "# old\n"),
+			name: "allow existing kustomization skips the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
 			mode: outDirMode{allowExisting: true, kustomization: true},
-			want: map[string]string{versionFile: "# old\n", "ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+			want: map[string]string{versionFile: versionFileOf("v1"), "ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			// --allow-existing-out-dir without the directory: a new tree.
+			name: "allow existing kustomization in a new dir", mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{"ns/ConfigMap/new.yaml": "new\n", kustomizationFile: wantKustomization("ns/ConfigMap/new.yaml")},
+		},
+		{
+			// A subdirectory with a kustomization of kubenorm is listed as
+			// a directory, like Flux does; a ConfigMap "kustomization" is
+			// a resource; *.yml is not written by kubenorm.
+			name: "allow existing kustomization lists kustomized directories",
+			setup: dirWithFiles(map[string]string{
+				"sub/" + kustomizationFile:        wantKustomization("ns/ConfigMap/a.yaml"),
+				"sub/" + versionFile:              versionFileOf("v1"),
+				"sub/ns/ConfigMap/a.yaml":         "a\n",
+				"sub/deeper/" + kustomizationFile: wantKustomization(),
+				"ns/ConfigMap/kustomization.yaml": "cm\n",
+				"other.yml":                       "o\n",
+				"foreign/" + kustomizationFile:    "k\n",
+			}),
+			mode: outDirMode{allowExisting: true, kustomization: true},
+			want: map[string]string{
+				"sub/" + kustomizationFile:        wantKustomization("ns/ConfigMap/a.yaml"),
+				"sub/" + versionFile:              versionFileOf("v1"),
+				"sub/ns/ConfigMap/a.yaml":         "a\n",
+				"sub/deeper/" + kustomizationFile: wantKustomization(),
+				"ns/ConfigMap/kustomization.yaml": "cm\n",
+				"other.yml":                       "o\n",
+				"foreign/" + kustomizationFile:    "k\n",
+				"ns/ConfigMap/new.yaml":           "new\n",
+				kustomizationFile:                 wantKustomization("foreign/kustomization.yaml", "ns/ConfigMap/kustomization.yaml", "ns/ConfigMap/new.yaml", "sub"),
+			},
 		},
 		{
 			// --allow-empty: still a valid kustomization.
@@ -119,12 +151,30 @@ func TestWriteRendered(t *testing.T) {
 			want: map[string]string{kustomizationFile: kustomizationMarker + "\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n"},
 		},
 		{
-			// A version file of another version of kubenorm is kept, like
-			// the version header of a resource file.
-			name: "allow existing keeps the version file", setup: dirWithFile(versionFile, "# "+versionHeaderPrefix+"v1.0.0\n# note\n"),
+			// Nothing else written: the version file of another version
+			// still names the version that wrote the files.
+			name: "allow existing keeps the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
 			mode:     outDirMode{allowExisting: true},
-			rendered: normalize.Rendered{versionFile: []byte("# " + versionHeaderPrefix + "v2.0.0\n# note\n")},
-			want:     map[string]string{versionFile: "# " + versionHeaderPrefix + "v1.0.0\n# note\n"},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2"))},
+			want:     map[string]string{versionFile: versionFileOf("v1")},
+		},
+		{
+			name: "allow existing rewrites the version file", setup: dirWithFile(versionFile, versionFileOf("v1")),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2")), "ns/ConfigMap/new.yaml": []byte("new\n")},
+			want:     map[string]string{versionFile: versionFileOf("v2"), "ns/ConfigMap/new.yaml": "new\n"},
+		},
+		{
+			name: "allow existing writes a missing version file", setup: mkdirOut,
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2"))},
+			want:     map[string]string{versionFile: versionFileOf("v2")},
+		},
+		{
+			name: "allow existing refuses a version file of others", setup: dirWithFile(versionFile),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{versionFile: []byte(versionFileOf("v2")), "ns/ConfigMap/new.yaml": []byte("new\n")},
+			errText:  "was not written by kubenorm",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -340,4 +390,22 @@ func wantKustomization(paths ...string) string {
 	}
 
 	return b.String()
+}
+
+// versionFileOf is the versionFile of the kubenorm version.
+func versionFileOf(version string) string {
+	return "# " + versionHeaderPrefix + version + "\n# " + versionFileNote + "\n"
+}
+
+// dirWithFiles creates the directory with the files (slash-separated
+// relative paths) and their content.
+func dirWithFiles(files map[string]string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		mkdirOut(t, dir)
+
+		for name, content := range files {
+			writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), content)
+		}
+	}
 }

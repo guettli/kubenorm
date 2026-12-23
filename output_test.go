@@ -24,10 +24,10 @@ func TestNorm_Empty(t *testing.T) {
 		errText string
 		stdout  string // checked if code is 0, without the version header
 	}{
-		{name: "no input", args: []string{"norm", "-"}, code: 2, errText: "nothing to write: the input has no resources"},
+		{name: "no input", args: []string{"norm", "-"}, code: 2, errText: "nothing written: the input has no resources; check the input and the filters, or use --allow-empty if the result may be empty.\n"},
 		{name: "comments only", stdin: "# nothing\n---\n", args: []string{"norm", "-"}, code: 2, errText: "the input has no resources"},
-		{name: "all filtered", stdin: deploymentYAML, args: []string{"norm", "-", "--kind", "Secret"}, code: 2, errText: "none of the 1 resources of the input is left after the filters"},
-		{name: "new out-dir", args: []string{"norm", "-", "-o", "OUT"}, code: 2, errText: "Flux prune"},
+		{name: "all filtered", stdin: deploymentYAML, args: []string{"norm", "-", "--kind", "Secret"}, code: 2, errText: "none of the 1 resources of the input is left after the filters; check"},
+		{name: "new out-dir", args: []string{"norm", "-", "-o", "OUT"}, code: 2, errText: "(with --clean-out-dir and Flux prune, an empty tree deletes everything it deployed); check"},
 		{name: "clean out-dir", args: []string{"norm", "-", "-o", "OUT", "--clean-out-dir"}, setup: dirWithFile("ns/ConfigMap/a.yaml"), code: 2, errText: "--allow-empty"},
 		{name: "allow existing out-dir", args: []string{"norm", "-", "-o", "OUT", "--allow-existing-out-dir"}, setup: dirWithFile("ns/ConfigMap/a.yaml"), code: 2, errText: "--allow-empty"},
 		{name: "kustomization", args: []string{"norm", "-", "-o", "OUT", "--clean-out-dir", "--kustomization"}, setup: dirWithFile("ns/ConfigMap/a.yaml"), code: 2, errText: "--allow-empty"},
@@ -237,5 +237,43 @@ func assertFile(t *testing.T, path, want string) {
 
 	if string(data) != want {
 		t.Fatalf("%s: got:\n%s\nwant:\n%s", path, data, want)
+	}
+}
+
+// --allow-existing-out-dir --kustomization into a missing directory writes
+// the kustomization too, as -v says.
+func TestNorm_KustomizationAllowExistingNewDir(t *testing.T) {
+	t.Parallel()
+
+	out := filepath.Join(t.TempDir(), "new")
+
+	code, _, errOut := runCLI(t, deploymentYAML, "norm", "-", "-o", out, "--allow-existing-out-dir", "--kustomization", "-v")
+	if code != 0 || !strings.Contains(errOut, "Written: "+out+"/"+kustomizationFile+"\n") {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	assertFile(t, filepath.Join(out, kustomizationFile), wantKustomization("demo/apps_Deployment/web.yaml"))
+}
+
+// A namespace with the name of a file that norm writes is an error that
+// names the resource, not a failed mkdir.
+func TestNorm_NamespaceIsOwnFile(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		ns, flag string
+	}{
+		{kustomizationFile, "--kustomization"},
+		{versionFile, "--version-header=once"},
+	} {
+		out := filepath.Join(t.TempDir(), "out")
+		input := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c, namespace: " + tc.ns + "}\n"
+
+		code, _, errOut := runCLI(t, input, "norm", "-", "-o", out, tc.flag)
+
+		want := "ConfigMap " + tc.ns + "/c from stdin: its namespace \"" + tc.ns + "\" is the name of a file that norm writes into --out-dir"
+		if code != 2 || !strings.Contains(errOut, want) {
+			t.Errorf("%s: exit %d, want 2 with %q; stderr: %s", tc.flag, code, want, errOut)
+		}
 	}
 }

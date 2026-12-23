@@ -48,6 +48,11 @@ func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir stri
 		return err
 	}
 
+	err = checkOwnNames(resources, out.ownFiles(mode))
+	if err != nil {
+		return err
+	}
+
 	out.extraFiles(rendered)
 
 	err = writeRendered(rendered, outDir, mode)
@@ -76,15 +81,6 @@ func writeOutDir(cmd *cobra.Command, resources []normalize.Resource, outDir stri
 // kustomizationFile of mode.kustomization is part of the new tree; with
 // --allow-existing-out-dir it lists the old files too.
 func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) error {
-	if mode.kustomization && !mode.allowExisting {
-		rendered = maps.Clone(rendered)
-
-		err := withKustomization(rendered)
-		if err != nil {
-			return err
-		}
-	}
-
 	// "ln/" would make Lstat follow the symlink ln.
 	trimmed := outDir
 	for len(trimmed) > 1 && os.IsPathSeparator(trimmed[len(trimmed)-1]) {
@@ -92,12 +88,25 @@ func writeRendered(rendered normalize.Rendered, outDir string, mode outDirMode) 
 	}
 
 	info, err := os.Lstat(trimmed)
-	if errors.Is(err, fs.ErrNotExist) {
-		return replaceDir(rendered, trimmed, false)
+	exists := !errors.Is(err, fs.ErrNotExist)
+
+	if exists && err != nil {
+		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
 	}
 
-	if err != nil {
-		return fmt.Errorf("failed to inspect output directory %q: %w", outDir, err)
+	// A new tree: the kustomization is part of it. Into an existing
+	// directory, writeIntoExisting lists the old files too.
+	if mode.kustomization && (!exists || !mode.allowExisting) {
+		rendered = maps.Clone(rendered)
+
+		err = withKustomization(rendered)
+		if err != nil {
+			return err
+		}
+	}
+
+	if !exists {
+		return replaceDir(rendered, trimmed, false)
 	}
 
 	switch {
@@ -271,6 +280,9 @@ func writeIntoExisting(rendered normalize.Rendered, outDir string, kustomization
 // (--allow-existing-out-dir). A file that differs from the existing one
 // only in the version header of kubenorm is left alone, so trees written
 // by two versions of kubenorm can be combined.
+//
+// The versionFile of --version-header=once is replaced if another file is
+// written, so it names the version that wrote the last files.
 func writeInto(rendered normalize.Rendered, outDir string) error {
 	todo := maps.Clone(rendered)
 
@@ -281,7 +293,45 @@ func writeInto(rendered normalize.Rendered, outDir string) error {
 		}
 	}
 
-	return todo.WriteDir(outDir)
+	version, hasVersion := rendered[versionFile]
+	delete(todo, versionFile)
+
+	versionTarget := filepath.Join(outDir, versionFile)
+
+	if hasVersion {
+		// Check first: a refusal must leave outDir as it was.
+		err := checkOwnVersionFile(versionTarget)
+		if err != nil {
+			return err
+		}
+	}
+
+	err := todo.WriteDir(outDir)
+	if err != nil {
+		return err
+	}
+
+	_, statErr := os.Stat(versionTarget)
+	if !hasVersion || (len(todo) == 0 && statErr == nil) {
+		return nil
+	}
+
+	return replaceFile(versionTarget, version)
+}
+
+// checkOwnVersionFile fails if path exists but is not a versionFile of
+// kubenorm.
+func checkOwnVersionFile(path string) error {
+	_, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if !isVersionFile(path) {
+		return fmt.Errorf("--version-header=once: %s was not written by kubenorm, refusing to replace it; remove it", path)
+	}
+
+	return nil
 }
 
 // withoutVersionHeader returns data without its first line if that is the

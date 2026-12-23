@@ -198,7 +198,7 @@ func runNorm(cmd *cobra.Command, flags *normFlags, in inputs, outDir string, mod
 
 	warnUnmatchedNamespaces(cmd.ErrOrStderr(), opts, input)
 
-	err = out.checkNotEmpty(len(input), len(resources))
+	err = out.checkNotEmpty(len(input), len(resources), outDir != "")
 	if err != nil {
 		return err
 	}

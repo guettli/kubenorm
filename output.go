@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -100,7 +101,7 @@ func (o *outputFlags) extraFiles(rendered normalize.Rendered) {
 // checkNotEmpty fails if no resource is left, unless --allow-empty: an
 // empty output is a broken render or filter far more often than intended,
 // and an empty tree makes Flux prune everything.
-func (o *outputFlags) checkNotEmpty(read, kept int) error {
+func (o *outputFlags) checkNotEmpty(read, kept int, toOutDir bool) error {
 	if kept > 0 || o.allowEmpty {
 		return nil
 	}
@@ -110,9 +111,46 @@ func (o *outputFlags) checkNotEmpty(read, kept int) error {
 		what = fmt.Sprintf("none of the %d resources of the input is left after the filters", read)
 	}
 
-	return fmt.Errorf("nothing to write: %s. Nothing is written: an empty result is usually a failed render or a wrong filter, "+
-		"and an empty tree, with --clean-out-dir and Flux prune, deletes everything that this directory deployed. "+
-		"Check the input and the filters, or use --allow-empty if the result is meant to be empty", what)
+	danger := ""
+	if toOutDir {
+		danger = " (with --clean-out-dir and Flux prune, an empty tree deletes everything it deployed)"
+	}
+
+	return fmt.Errorf("nothing written: %s%s; check the input and the filters, or use --allow-empty if the result may be empty.", what, danger) //nolint:revive,staticcheck // a sentence, the last line of the output
+}
+
+// ownFiles returns the names of the files that norm writes into the top
+// of --out-dir next to the resources.
+func (o *outputFlags) ownFiles(mode outDirMode) []string {
+	var names []string
+
+	if o.versionHeader == versionHeaderOnce {
+		names = append(names, versionFile)
+	}
+
+	if mode.kustomization {
+		names = append(names, kustomizationFile)
+	}
+
+	return names
+}
+
+// checkOwnNames fails if the path of a resource starts with one of names
+// (a namespace "kustomization.yaml"), which norm writes as a file.
+func checkOwnNames(resources []normalize.Resource, names []string) error {
+	for _, r := range resources {
+		first, _, _ := strings.Cut(r.RelPath(), "/")
+		if !slices.Contains(names, first) {
+			continue
+		}
+
+		u := r.Unstructured()
+
+		return fmt.Errorf("%s %s/%s from %s: its namespace %q is the name of a file that norm writes into --out-dir; fix the namespace",
+			u.GetKind(), u.GetNamespace(), u.GetName(), normalize.SourceLabel(r.Source), first)
+	}
+
+	return nil
 }
 
 // isOwnFile reports whether rel (slash-separated, relative to the output
@@ -184,15 +222,16 @@ func checkOwnKustomization(dir string) error {
 }
 
 // writeKustomizationOf writes kustomizationFile into dir, listing every
-// *.yaml and *.yml file below dir (written now or before, see
-// --allow-existing-out-dir). It replaces an existing one with a rename, so
-// a failure leaves no partial file.
+// *.yaml file below dir (written now or before, see
+// --allow-existing-out-dir). A subdirectory with a kustomizationFile of
+// kubenorm is listed as a directory, not its files, like Flux generates
+// it; a versionFile is no resource. It replaces an existing
+// kustomizationFile with a rename, so a failure leaves no partial file.
 func writeKustomizationOf(dir string) error {
-	var paths []string
+	var files []string
 
 	err := walk.Files(dir, nil, func(p string) error {
-		ext := filepath.Ext(p)
-		if ext != ".yaml" && ext != ".yml" {
+		if filepath.Ext(p) != ".yaml" {
 			return nil
 		}
 
@@ -201,15 +240,35 @@ func writeKustomizationOf(dir string) error {
 			return fmt.Errorf("failed to resolve %s: %w", p, err)
 		}
 
-		rel = filepath.ToSlash(rel)
-		if !isOwnFile(rel) {
-			paths = append(paths, path.Clean(rel))
-		}
+		files = append(files, path.Clean(filepath.ToSlash(rel)))
 
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+
+	var kustomized []string // subdirectories with a kustomization of kubenorm
+
+	for _, rel := range files {
+		if path.Base(rel) == kustomizationFile && rel != kustomizationFile && hasPrefixLine(filepath.Join(dir, rel), kustomizationMarker) {
+			kustomized = append(kustomized, path.Dir(rel))
+		}
+	}
+
+	var paths []string
+
+	for _, rel := range files {
+		entry := rel
+		if d, ok := kustomizedDir(rel, kustomized); ok {
+			entry = d
+		} else if rel == kustomizationFile || (path.Base(rel) == versionFile && isVersionFile(filepath.Join(dir, rel))) {
+			continue
+		}
+
+		if !slices.Contains(paths, entry) {
+			paths = append(paths, entry)
+		}
 	}
 
 	data, err := kustomization(paths)
@@ -218,6 +277,34 @@ func writeKustomizationOf(dir string) error {
 	}
 
 	return replaceFile(filepath.Join(dir, kustomizationFile), data)
+}
+
+// kustomizedDir returns the outermost directory of kustomized that
+// contains rel.
+func kustomizedDir(rel string, kustomized []string) (string, bool) {
+	best := ""
+
+	for _, d := range kustomized {
+		if strings.HasPrefix(rel, d+"/") && (best == "" || len(d) < len(best)) {
+			best = d
+		}
+	}
+
+	return best, best != ""
+}
+
+// hasPrefixLine reports whether the file path starts with the line.
+func hasPrefixLine(path, line string) bool {
+	data, err := os.ReadFile(path)
+
+	return err == nil && strings.HasPrefix(string(data), line+"\n")
+}
+
+// isVersionFile reports whether path holds a versionFile of kubenorm.
+func isVersionFile(path string) bool {
+	data, err := os.ReadFile(path)
+
+	return err == nil && bytes.HasPrefix(data, []byte("# "+versionHeaderPrefix)) && string(withoutVersionHeader(data)) == "# "+versionFileNote+"\n"
 }
 
 // replaceFile writes data to a temporary file next to target and renames

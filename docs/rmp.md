@@ -244,6 +244,10 @@ helm template vmagent victoria-metrics-agent --repo https://victoriametrics.gith
     --add-namespace-if-missing monitoring --clean-out-dir --version-header=once -o zz_rendered/monitoring-vmagent
 ```
 
+A cluster without any CRD gets an empty `zz_rendered/crds`: pass
+`--allow-empty` to that call, otherwise `norm` fails because no resource is
+left (see [Empty output](norm.md#empty-output)).
+
 `kubenorm api-versions` prints the versions comma-separated, as
 `--api-versions` of helm takes them; `--separator ' '` changes that. If the
 input has no CRDs, it prints a warning on stderr and nothing on stdout, and
