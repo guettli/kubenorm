@@ -13,7 +13,8 @@ import (
 // with other content, for example from an earlier run.
 var errFileDiffers = errors.New("file exists with different content")
 
-// WriteDir writes every file below dir, creating directories as needed. An
+// WriteDir writes every file below dir, creating directories as needed. The
+// keys of r are slash-separated on every OS (see RelPath). An
 // existing file with identical content is left alone; one with other content
 // is an error, never overwritten: on a case-insensitive file system "A.yaml"
 // and "a.yaml" are the same file. All targets are checked before the first
@@ -22,14 +23,14 @@ func (r Rendered) WriteDir(dir string) error {
 	paths := r.sortedPaths()
 
 	for _, rel := range paths {
-		err := checkTarget(filepath.Join(dir, rel), r[rel])
+		err := checkTarget(filepath.Join(dir, filepath.FromSlash(rel)), r[rel])
 		if err != nil {
 			return err
 		}
 	}
 
 	for _, rel := range paths {
-		target := filepath.Join(dir, rel)
+		target := filepath.Join(dir, filepath.FromSlash(rel))
 
 		err := os.MkdirAll(filepath.Dir(target), 0o755)
 		if err != nil {
@@ -83,13 +84,20 @@ func writeNewFile(path string, data []byte) error {
 		return fmt.Errorf("failed to write %s: %w", path, err)
 	}
 
-	_, err = f.Write(data)
+	return fillNewFile(f, path, data)
+}
+
+// fillNewFile writes data to f, the new file path, and closes it. If that
+// fails, it removes the file: a partial file would pass for output of an
+// earlier run.
+func fillNewFile(f *os.File, path string, data []byte) error {
+	_, err := f.Write(data)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
 
 	if err != nil {
-		return fmt.Errorf("failed to write %s: %w", path, err)
+		return errors.Join(fmt.Errorf("failed to write %s: %w", path, err), os.Remove(path))
 	}
 
 	return nil

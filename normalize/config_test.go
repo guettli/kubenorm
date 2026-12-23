@@ -32,6 +32,15 @@ func TestParseConfig(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "'ifSiblingAbsent' must not be empty") {
 		t.Fatalf("expected empty sibling error, got %v", err)
 	}
+
+	// Two empty keys: the error is the same every time, not the one that
+	// a map iteration happens to find first.
+	for range 20 {
+		_, err = ParseConfig("inline", []byte("removeFields:\n- fields:\n  - {path: spec.a, ifSiblingPresent: \"\", ifSiblingAbsent: \"\"}\n"))
+		if err == nil || !strings.Contains(err.Error(), "'ifSiblingPresent' must not be empty") {
+			t.Fatalf("expected the error of ifSiblingPresent, got %v", err)
+		}
+	}
 }
 
 func TestRuleIDs(t *testing.T) {

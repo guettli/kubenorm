@@ -167,8 +167,11 @@ func addDocLinks(cmd *cobra.Command) {
 	}
 }
 
+// versionHeaderPrefix starts the first header line of a written file.
+const versionHeaderPrefix = "https://github.com/guettli/kubenorm version: "
+
 func header(comment string) []string {
-	lines := []string{fmt.Sprintf("https://github.com/guettli/kubenorm version: %s", getBuildVersion())}
+	lines := []string{versionHeaderPrefix + getBuildVersion()}
 	if comment != "" {
 		lines = append(lines, comment)
 	}
@@ -198,10 +201,20 @@ func buildVersionCmd() *cobra.Command {
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Fprintln(cmd.OutOrStdout(), getBuildVersion())
-			return nil
+			return writeStdout(cmd, getBuildVersion()+"\n")
 		},
 	}
+}
+
+// writeStdout writes text to stdout. A failed write (a full disk, a closed
+// pipe) is an error, so the exit code tells.
+func writeStdout(cmd *cobra.Command, text string) error {
+	_, err := io.WriteString(cmd.OutOrStdout(), text)
+	if err != nil {
+		return fmt.Errorf("writing output: %w", err)
+	}
+
+	return nil
 }
 
 func getBuildVersion() string {

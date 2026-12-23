@@ -289,13 +289,15 @@ func (e *fieldEntryFile) UnmarshalYAML(value *yaml.Node) error {
 		return errors.New("field entry map must have a non-empty 'path' key")
 	}
 
-	for key, sibling := range map[string]string{
-		"omitIfEqualToSibling": m.OmitIfEqualToSibling,
-		"ifSiblingPresent":     m.IfSiblingPresent,
-		"ifSiblingAbsent":      m.IfSiblingAbsent,
+	// A slice, not a map: with several empty keys, the error names the
+	// same one every time.
+	for _, f := range []struct{ key, sibling string }{
+		{"omitIfEqualToSibling", m.OmitIfEqualToSibling},
+		{"ifSiblingPresent", m.IfSiblingPresent},
+		{"ifSiblingAbsent", m.IfSiblingAbsent},
 	} {
-		if seen[key] && strings.TrimSpace(sibling) == "" {
-			return fmt.Errorf("field entry '%s' must not be empty", key)
+		if seen[f.key] && strings.TrimSpace(f.sibling) == "" {
+			return fmt.Errorf("field entry '%s' must not be empty", f.key)
 		}
 	}
 

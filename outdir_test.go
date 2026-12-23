@@ -1,40 +1,95 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/guettli/kubenorm/normalize"
 )
 
-func TestPrepareOutDir(t *testing.T) {
+func TestWriteRendered(t *testing.T) {
 	t.Parallel()
+
+	newFile := normalize.Rendered{"ns/ConfigMap/new.yaml": []byte("new\n")}
 
 	for _, tc := range []struct {
 		name string
+		// outName is the name of dir, "out" if empty.
+		outName string
 		// setup prepares dir, which does not exist yet.
-		setup   func(t *testing.T, dir string)
-		mode    outDirMode
-		errText string
-		// staleKept: stale.yaml is still there afterwards.
-		staleKept bool
+		setup    func(t *testing.T, dir string)
+		rendered normalize.Rendered
+		mode     outDirMode
+		errText  string
+		// want: the files below dir afterwards (relative, slash-separated)
+		// with their content; nil means "dir as setup left it".
+		want map[string]string
 	}{
-		{name: "missing dir"},
+		{name: "missing dir", want: map[string]string{"ns/ConfigMap/new.yaml": "new\n"}},
 		{name: "existing dir", setup: mkdirOut, errText: "already exists, use --clean-out-dir"},
-		{name: "allow existing keeps stale files", setup: dirWithFile("stale.yaml"), mode: outDirMode{allowExisting: true}, staleKept: true},
-		{name: "clean removes stale files", setup: dirWithFile("stale.yaml"), mode: outDirMode{clean: true}},
+		{
+			name: "allow existing keeps stale files", setup: dirWithFile("stale.yaml"), mode: outDirMode{allowExisting: true},
+			want: map[string]string{"stale.yaml": "x\n", "ns/ConfigMap/new.yaml": "new\n"},
+		},
+		{name: "clean removes stale files", setup: dirWithFile("stale.yaml"), mode: outDirMode{clean: true}, want: map[string]string{"ns/ConfigMap/new.yaml": "new\n"}},
 		{name: "clean refuses other files", setup: dirWithFile("notes.txt"), mode: outDirMode{clean: true}, errText: "--clean-out-dir"},
 		{name: "allow existing needs a directory", setup: asFile, mode: outDirMode{allowExisting: true}, errText: "is not a directory"},
+		// "kubenorm norm - -o values.yaml --clean-out-dir" replaced the
+		// file with a directory.
+		{name: "clean refuses a YAML file", outName: "values.yaml", setup: asFile, mode: outDirMode{clean: true}, errText: "it is not a directory"},
+		{name: "clean refuses a symlink", setup: asSymlinkToDir, mode: outDirMode{clean: true}, errText: "it is not a directory"},
+		{
+			// The second file can't be created below the first one: the
+			// old tree must stay, without a half-written new one.
+			name: "clean keeps the old tree on failure", setup: dirWithFile("stale.yaml"), mode: outDirMode{clean: true},
+			rendered: normalize.Rendered{"a.yaml": []byte("a\n"), "a.yaml/b.yaml": []byte("b\n")},
+			errText:  "failed to create directory",
+		},
+		{
+			name: "missing dir is not created on failure", rendered: normalize.Rendered{"a.yaml": []byte("a\n"), "a.yaml/b.yaml": []byte("b\n")},
+			errText: "failed to create directory",
+		},
+		{
+			// A tree written by another version of kubenorm differs in
+			// the header only.
+			name: "allow existing ignores the version header", setup: dirWithFile("ns/ConfigMap/new.yaml", "# "+versionHeaderPrefix+"v1.0.0\nnew\n"),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{"ns/ConfigMap/new.yaml": []byte("# " + versionHeaderPrefix + "v2.0.0\nnew\n")},
+			want:     map[string]string{"ns/ConfigMap/new.yaml": "# " + versionHeaderPrefix + "v1.0.0\nnew\n"},
+		},
+		{
+			name: "allow existing fails on other content", setup: dirWithFile("ns/ConfigMap/new.yaml", "# "+versionHeaderPrefix+"v1.0.0\nold\n"),
+			mode:     outDirMode{allowExisting: true},
+			rendered: normalize.Rendered{"ns/ConfigMap/new.yaml": []byte("# " + versionHeaderPrefix + "v2.0.0\nnew\n")},
+			errText:  "file exists with different content",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			dir := filepath.Join(t.TempDir(), "out")
+			outName := tc.outName
+			if outName == "" {
+				outName = "out"
+			}
+
+			parent := t.TempDir()
+			dir := filepath.Join(parent, outName)
+
 			if tc.setup != nil {
 				tc.setup(t, dir)
 			}
 
-			err := prepareOutDir(dir, tc.mode)
+			before := listTree(t, parent)
+
+			rendered := tc.rendered
+			if rendered == nil {
+				rendered = newFile
+			}
+
+			err := writeRendered(rendered, dir, tc.mode)
 
 			switch {
 			case tc.errText != "":
@@ -42,17 +97,79 @@ func TestPrepareOutDir(t *testing.T) {
 					t.Fatalf("got %v, want %q", err, tc.errText)
 				}
 
+				// Nothing changed, no temporary directory is left.
+				assertTree(t, parent, before)
+
 				return
 			case err != nil:
 				t.Fatal(err)
 			}
 
-			_, err = os.Stat(filepath.Join(dir, "stale.yaml"))
-			if kept := err == nil; kept != tc.staleKept {
-				t.Fatalf("stale.yaml kept: %v, want %v", kept, tc.staleKept)
-			}
+			assertTree(t, dir, tc.want)
+			assertTree(t, parent, prefixed(outName+"/", tc.want))
 		})
 	}
+}
+
+// listTree returns the files below dir (slash-separated) with their
+// content; a symlink as "-> target".
+func listTree(t *testing.T, dir string) map[string]string {
+	t.Helper()
+
+	fsys := os.DirFS(dir)
+	tree := map[string]string{}
+
+	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+
+		var content []byte
+
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, linkErr := fs.ReadLink(fsys, p)
+			content, err = []byte("-> "+target), linkErr
+		} else {
+			content, err = fs.ReadFile(fsys, p)
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		tree[p] = string(content)
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return tree
+}
+
+func assertTree(t *testing.T, dir string, want map[string]string) {
+	t.Helper()
+
+	got := listTree(t, dir)
+	if len(got) != len(want) {
+		t.Fatalf("files below %s: got %v, want %v", dir, got, want)
+	}
+
+	for rel, content := range want {
+		if got[rel] != content {
+			t.Fatalf("%s: got %q, want %q (all: %v)", rel, got[rel], content, got)
+		}
+	}
+}
+
+func prefixed(prefix string, tree map[string]string) map[string]string {
+	out := make(map[string]string, len(tree))
+	for rel, content := range tree {
+		out[prefix+rel] = content
+	}
+
+	return out
 }
 
 func mkdirOut(t *testing.T, dir string) {
@@ -64,15 +181,44 @@ func mkdirOut(t *testing.T, dir string) {
 	}
 }
 
-func dirWithFile(name string) func(t *testing.T, dir string) {
+// dirWithFile creates the directory with the file name, with the content
+// "x\n" or the given one.
+func dirWithFile(name string, content ...string) func(t *testing.T, dir string) {
 	return func(t *testing.T, dir string) {
 		t.Helper()
 		mkdirOut(t, dir)
-		writeFile(t, filepath.Join(dir, name), "x\n")
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), append(content, "x\n")[0])
 	}
 }
 
 func asFile(t *testing.T, dir string) {
 	t.Helper()
 	writeFile(t, dir, "x\n")
+}
+
+func asSymlinkToDir(t *testing.T, dir string) {
+	t.Helper()
+
+	target := filepath.Join(filepath.Dir(dir), "target")
+	mkdirOut(t, target)
+
+	err := os.Symlink("target", dir)
+	if err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+}
+
+func TestWithoutVersionHeader(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ in, want string }{
+		{"# " + versionHeaderPrefix + "v1\na: b\n", "a: b\n"},
+		{"# other comment\na: b\n", "# other comment\na: b\n"},
+		{"a: b\n", "a: b\n"},
+	} {
+		got := string(withoutVersionHeader([]byte(tc.in)))
+		if got != tc.want {
+			t.Errorf("withoutVersionHeader(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
 }

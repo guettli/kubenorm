@@ -7,7 +7,14 @@ nav_order: 4
 # `kubenorm norm`
 
 Reads files, directories (recursive, `*.yaml` / `*.yml`) and stdin (`-`), in
-any combination.
+any combination. Symlinks to directories are followed; a symlink to one of
+its own parent directories is an error. A file given twice, also by another
+path (`dir` and `$PWD/dir`, or a symlink to it), is read once.
+
+A `List` like the output of `kubectl get -o yaml` (a kind that ends with
+`List`, a field `items` and no `metadata.name`) is read as its items. A
+custom resource of a kind like `AllowList` has a name, so it is a resource
+even with a field `items`.
 
 Stdin is read only if `-` is given. Without `-`, `norm` fails if stdin has
 content (a pipe, or a file with unread content) instead of silently
@@ -28,6 +35,14 @@ of labels and annotations must be strings, so a value like `namespace: n` or
 is for kubectl and the api-server. Without this, `namespace: n` would silently
 make a resource cluster-scoped. Documents with neither `kind` nor
 `apiVersion` are not checked.
+
+Like kubectl, kubenorm reads an unquoted integer as a 64-bit integer and
+every other number as a float64. A number that does not fit, like
+`123456789012345678901234567890` (it would become
+`1.2345678901234568e+29`) or a decimal with more than about 16 digits, is an
+error that names the document and the line: quote it to keep it as a
+string. Errors count documents like a reader does, a document with only
+comments included; stdin is named `stdin`.
 
 Label keys and values must be strings with the syntax the api-server
 accepts, so a typo like `app: flex-gateway-"gw"` is an error too. This

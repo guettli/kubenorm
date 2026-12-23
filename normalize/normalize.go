@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"path/filepath"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -418,7 +418,9 @@ func pruneEmptyMetadataMap(metadata map[string]any, field string) {
 
 // RelPath returns the stable relative output path of a resource:
 // NAMESPACE/KIND/NAME.yaml for the core group, NAMESPACE/GROUP_KIND/NAME.yaml
-// otherwise. Cluster-scoped resources use ClusterNamespace.
+// otherwise. Cluster-scoped resources use ClusterNamespace. The path is
+// slash-separated on every OS, like the keys of Rendered; use
+// filepath.FromSlash to access the file.
 func RelPath(item *unstructured.Unstructured, isNamespaced bool) string {
 	ns := item.GetNamespace()
 	if !isNamespaced {
@@ -432,7 +434,7 @@ func RelPath(item *unstructured.Unstructured, isNamespaced bool) string {
 		kindDir = gvk.Group + "_" + gvk.Kind
 	}
 
-	return filepath.Join(sanitizePath(ns), sanitizePath(kindDir), sanitizePath(item.GetName())+".yaml")
+	return path.Join(sanitizePath(ns), sanitizePath(kindDir), sanitizePath(item.GetName())+".yaml")
 }
 
 var sanitizePathRegex = regexp.MustCompile(`[\\/:*?"'<>|!@#$%^&()+={}\[\];,]`)

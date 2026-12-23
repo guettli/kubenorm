@@ -107,3 +107,129 @@ func TestSourceLabel(t *testing.T) {
 		t.Errorf("SourceLabel(a.yaml) = %q", got)
 	}
 }
+
+func TestReadPaths_Symlinks(t *testing.T) {
+	t.Parallel()
+
+	cm := func(name string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "\n"
+	}
+
+	for _, tc := range []struct {
+		name string
+		// setup creates the input below dir and returns the input paths.
+		setup   func(t *testing.T, dir string) []string
+		want    []string // names of the resources read
+		errText string
+	}{
+		{
+			// A symlinked subdirectory was skipped silently.
+			name: "symlinked subdirectory is read",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "shared", "a.yaml"), cm("a"))
+				writeTestFileAll(t, filepath.Join(dir, "in", "b.yaml"), cm("b"))
+				symlink(t, filepath.Join("..", "shared"), filepath.Join(dir, "in", "shared"))
+
+				return []string{filepath.Join(dir, "in")}
+			},
+			want: []string{"b", "a"},
+		},
+		{
+			name: "symlink to a parent directory is an error",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
+				symlink(t, "..", filepath.Join(dir, "in", "sub", "loop"))
+
+				return []string{filepath.Join(dir, "in")}
+			},
+			errText: "is a symlink to its parent directory",
+		},
+		{
+			name: "file and symlink to it are read once",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
+				symlink(t, "a.yaml", filepath.Join(dir, "in", "link.yaml"))
+
+				return []string{filepath.Join(dir, "in")}
+			},
+			want: []string{"a"},
+		},
+		{
+			// "duplicates dd $PWD/dd" reported every file as its own
+			// duplicate.
+			name: "relative and absolute path are read once",
+			setup: func(t *testing.T, dir string) []string {
+				t.Helper()
+				writeTestFileAll(t, filepath.Join(dir, "in", "a.yaml"), cm("a"))
+
+				wd, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				rel, err := filepath.Rel(wd, filepath.Join(dir, "in"))
+				if err != nil {
+					t.Skip("no relative path to the temp dir:", err)
+				}
+
+				return []string{rel, filepath.Join(dir, "in")}
+			},
+			want: []string{"a"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			resources, err := ReadPaths(tc.setup(t, t.TempDir()), nil)
+			if tc.errText != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.errText) {
+					t.Fatalf("got %v, want %q", err, tc.errText)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got []string
+			for _, r := range resources {
+				got = append(got, r.Unstructured().GetName())
+			}
+
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Dir(link), 0o750)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.Symlink(target, link)
+	if err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+}
+
+// writeTestFileAll is writeTestFile, which creates the directory first.
+func writeTestFileAll(t *testing.T, path, content string) {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Dir(path), 0o750)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeTestFile(t, path, content)
+}

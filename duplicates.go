@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/guettli/kubenorm/normalize"
 	"github.com/spf13/cobra"
@@ -39,14 +40,19 @@ Example:
 				return nil
 			}
 
-			out := cmd.OutOrStdout()
+			var out strings.Builder
 
 			for _, d := range dups {
-				fmt.Fprintln(out, d.Path)
+				fmt.Fprintln(&out, d.Path)
 
 				for _, s := range d.Sources {
-					fmt.Fprintf(out, "  %s\n", normalize.SourceLabel(s))
+					fmt.Fprintf(&out, "  %s\n", normalize.SourceLabel(s))
 				}
+			}
+
+			err = writeStdout(cmd, out.String())
+			if err != nil {
+				return err
 			}
 
 			fmt.Fprintf(cmd.ErrOrStderr(), "duplicates: %d\n", len(dups))

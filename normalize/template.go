@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -133,7 +132,7 @@ func collectAllTemplateFiles(templatePaths, otherPaths []string) ([]string, []st
 		}
 
 		for _, f := range found {
-			abs, err := filepath.Abs(f)
+			abs, err := fileKey(f)
 			if err != nil {
 				return nil, nil, fmt.Errorf("failed to resolve %s: %w", f, err)
 			}
@@ -181,17 +180,12 @@ func collectTemplateFiles(path string, readElsewhere map[string]bool) ([]string,
 		plain []string
 	)
 
-	err = filepath.WalkDir(walkRoot(path), func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-
+	err = walkFiles(path, func(p string) error {
 		switch {
-		case d.IsDir():
 		case isTemplateFile(p):
 			files = append(files, p)
 		case isYAMLFile(p):
-			abs, err := filepath.Abs(p)
+			abs, err := fileKey(p)
 			if err != nil {
 				return fmt.Errorf("failed to resolve %s: %w", p, err)
 			}
@@ -254,7 +248,7 @@ func isBelow(dir, root string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// absFiles returns the absolute paths of the files of paths (see
+// absFiles returns the resolved paths (see fileKey) of the files of paths (see
 // collectFiles), without stdin.
 func absFiles(paths []string) (map[string]bool, error) {
 	files, err := collectFiles(slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return p == StdinPath }))
@@ -265,7 +259,7 @@ func absFiles(paths []string) (map[string]bool, error) {
 	abs := make(map[string]bool, len(files))
 
 	for _, f := range files {
-		a, err := filepath.Abs(f)
+		a, err := fileKey(f)
 		if err != nil {
 			return nil, fmt.Errorf("failed to resolve %s: %w", f, err)
 		}
