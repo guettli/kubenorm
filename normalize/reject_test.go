@@ -68,13 +68,13 @@ func TestProcess_HelmHooksAndRejectKinds(t *testing.T) {
 			name:      "warn",
 			opts:      Options{HelmHooks: HelmHooksWarn},
 			wantKept:  []string{"migrate", "test", "db", "cm"},
-			wantWarns: []string{"Helm hook pre-install,pre-upgrade: Job app/migrate from in.yaml", "Helm hook test: Pod app/test from in.yaml"},
+			wantWarns: []string{"Helm hook pre-install,pre-upgrade: app/batch_Job/migrate.yaml", "Helm hook test: app/Pod/test.yaml", "Flux and kubectl apply Helm hooks"},
 		},
 		{
 			name:      "fail lists every hook",
 			opts:      Options{HelmHooks: HelmHooksFail},
 			wantErr:   ErrHelmHook,
-			wantInErr: []string{"Job app/migrate from in.yaml (pre-install,pre-upgrade)", "Pod app/test from in.yaml (test)"},
+			wantInErr: []string{"Job app/migrate from in.yaml (--helm-hooks=fail: Helm hook pre-install,pre-upgrade)", "Pod app/test from in.yaml (--helm-hooks=fail: Helm hook test)"},
 		},
 		{
 			name:     "fail ignores hooks a filter drops",
@@ -106,7 +106,26 @@ func TestProcess_HelmHooksAndRejectKinds(t *testing.T) {
 			name:      "config",
 			config:    "rejectKinds: [Secret]\nhelmHooks: fail\n",
 			wantErr:   ErrRejectedKind,
-			wantInErr: []string{"Secret app/db from in.yaml (rejectKinds in my.yaml: Secret)", "Job app/migrate"},
+			wantInErr: []string{"Secret app/db from in.yaml (rejectKinds in my.yaml: Secret)", "Job app/migrate from in.yaml (helmHooks: fail in my.yaml: Helm hook pre-install,pre-upgrade)"},
+		},
+		{
+			name:      "a rejected Secret adds ErrRejectedSecret",
+			opts:      Options{RejectKinds: []string{"Secret"}},
+			wantErr:   ErrRejectedSecret,
+			wantInErr: []string{"SOPS"},
+		},
+		{
+			name:      "removeFields cannot hide a hook",
+			opts:      Options{HelmHooks: HelmHooksFail},
+			config:    "removeFields:\n- fields: [metadata.annotations.helm\\.sh/hook]\n",
+			wantErr:   ErrHelmHook,
+			wantInErr: []string{"Job app/migrate"},
+		},
+		{
+			name:      "rejected as warnings",
+			opts:      Options{HelmHooks: HelmHooksFail, RejectKinds: []string{"ConfigMap"}, RejectedAsWarnings: true},
+			wantKept:  []string{"migrate", "test", "db", "cm"},
+			wantWarns: []string{"rejected: app/batch_Job/migrate.yaml (--helm-hooks=fail: Helm hook pre-install,pre-upgrade)", "rejected: app/Pod/test.yaml", "rejected: app/ConfigMap/cm.yaml (--reject-kinds ConfigMap)"},
 		},
 		{
 			name:     "option overrides helmHooks of the config",
@@ -283,5 +302,60 @@ func TestConfigHelmHooks_LastConfigWins(t *testing.T) {
 
 	if (*Config)(nil).HelmHooks() != "" {
 		t.Error("nil config must have no mode")
+	}
+}
+
+func TestHelmHooksDrop_OriginOfTheConfig(t *testing.T) {
+	t.Parallel()
+
+	resources, err := ParseYAML([]byte(rejectInput), "in.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := ParseConfig("my.yaml", []byte("helmHooks: drop\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := Options{Config: cfg}
+
+	_, skipped, err := opts.ProcessSkipped(resources)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(skipped) != 2 || skipped[0].Reason != "helmHooks: drop in my.yaml: Helm hook" {
+		t.Fatalf("skipped %v, want 2 by helmHooks: drop in my.yaml", skipped)
+	}
+}
+
+func TestHelmHooksFail_RejectsSettingTheAnnotation(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{HelmHooks: HelmHooksFail, SetAnnotations: map[string]string{HelmHookAnnotation: "test"}}
+
+	_, err := opts.Process(nil)
+	if err == nil || !strings.Contains(err.Error(), "--helm-hooks=fail") {
+		t.Fatalf("got %v, want an error about --helm-hooks=fail", err)
+	}
+
+	cfg, err := ParseConfig("my.yaml", []byte("helmHooks: fail\nsetMetadata:\n- kind: Job\n  annotations: {helm.sh/hook: test}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts = Options{Config: cfg}
+
+	_, err = opts.Process(nil)
+	if err == nil || !strings.Contains(err.Error(), "setMetadata[1] in my.yaml sets the annotation helm.sh/hook") {
+		t.Fatalf("got %v, want an error about setMetadata", err)
+	}
+
+	opts.HelmHooks = HelmHooksKeep
+
+	_, err = opts.Process(nil)
+	if err != nil {
+		t.Fatalf("keep: %v", err)
 	}
 }

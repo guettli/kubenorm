@@ -66,12 +66,12 @@ as stdin.
 
 ## New warnings
 
-Since #103, `norm`, `diff` and `explain` write one warning per Helm hook
-(a resource with the annotation `helm.sh/hook`) to stderr, because Flux and
+Since v1.92.0, `norm` writes one warning per Helm hook (a resource with the
+annotation `helm.sh/hook`) to stderr, plus one hint, because Flux and
 `kubectl apply` apply hooks like normal resources. The output and the exit
-code do not change. `--helm-hooks=keep` (or `helmHooks: keep` in
-`.kubenorm.yaml`) silences it; better is `helm template --no-hooks` and
-`--helm-hooks=fail`, see [Helm hooks](norm.md#helm-hooks).
+code do not change; `diff` and `explain` do not warn by default.
+`--helm-hooks=keep` (or `helmHooks: keep` in `.kubenorm.yaml`, right for
+Argo CD) silences it, see [Helm hooks](norm.md#helm-hooks).
 
 ## Deprecated flags
 

@@ -37,6 +37,10 @@ type normFlags struct {
 	allowUnknownFields    bool
 	rejectKinds           []string
 	helmHooks             string
+	// compareOnly is set by diff and explain, which write no manifests:
+	// they never fail for rejected resources, and keep Helm hooks
+	// silently unless --helm-hooks or the config says otherwise.
+	compareOnly bool
 	// flagSet tells which flags were given.
 	flagSet *pflag.FlagSet
 }
@@ -65,9 +69,24 @@ func (f *normFlags) register(cmd *cobra.Command) {
 	fl.StringVar(&f.renderedBy, "rendered-by", "", "Set the annotation "+normalize.RenderedByAnnotation+" to this value (e.g. the script that renders the manifests) on every resource")
 	fl.BoolVar(&f.allowUnmatchedPodSels, "allow-unmatched-pod-selectors", false, "Warn instead of failing when a selector of a pod affinity, pod anti-affinity or topology spread constraint matches no pod of the input in its namespace (it selects pods of another input or of an operator)")
 	fl.BoolVar(&f.allowUnknownFields, "allow-unknown-fields", false, "Warn and keep the field instead of failing when a resource has a field that its type does not have (built-in kinds, custom resources whose CRD is known): for a cluster of another version than kubenorm or the CRD, which knows the field")
-	fl.StringArrayVar(&f.rejectKinds, "reject-kinds", nil, "Fail, and write nothing, if a resource of a kind matching these globs (comma-separated, repeatable, e.g. 'Secret') is left after the filters (adds to rejectKinds of the config)")
-	fl.StringVar(&f.helmHooks, "helm-hooks", string(normalize.HelmHooksWarn), "What to do with Helm hooks (annotation "+normalize.HelmHookAnnotation+"), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config)")
+	rejectKindsUsage, helmHooksDefault, helmHooksUsage := f.rejectUsages()
+	fl.StringArrayVar(&f.rejectKinds, "reject-kinds", nil, rejectKindsUsage)
+	fl.StringVar(&f.helmHooks, "helm-hooks", string(helmHooksDefault), helmHooksUsage)
 	fl.BoolVar(&f.noConfigDiscovery, "no-config-discovery", false, "Do not load "+discoveredConfigName+" from the current directory or its parents")
+}
+
+// rejectUsages returns the help of --reject-kinds, and the default and the
+// help of --helm-hooks, which differ for norm and the compareOnly commands.
+func (f *normFlags) rejectUsages() (string, normalize.HelmHooks, string) {
+	if f.compareOnly {
+		return "Warn about each resource of a kind matching these globs (comma-separated, repeatable) that is left after the filters, where norm fails (adds to rejectKinds of the config)",
+			normalize.HelmHooksKeep,
+			"What to do with Helm hooks (annotation " + normalize.HelmHookAnnotation + "): keep, warn (one warning per hook), drop, or fail, which only warns here (overrides helmHooks of the config)"
+	}
+
+	return "Fail, and write nothing, if a resource of a kind matching these globs (comma-separated, repeatable, e.g. 'Secret') is left after the filters (adds to rejectKinds of the config)",
+		normalize.HelmHooksWarn,
+		"What to do with Helm hooks (annotation " + normalize.HelmHookAnnotation + "), which Flux and kubectl apply like normal resources: warn (one warning per hook), fail (and write nothing), drop or keep (overrides helmHooks of the config)"
 }
 
 // cliConfig returns a config with only the rules given as flags.
@@ -128,6 +147,8 @@ func (f *normFlags) options(stderr io.Writer) (*normalize.Options, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	opts.RejectedAsWarnings = f.compareOnly
 
 	// diff processes both sides with these options: print each warning once.
 	warned := map[string]bool{}
@@ -248,7 +269,8 @@ func (f *normFlags) scopeOptions(cfg *normalize.Config) (*normalize.Options, err
 }
 
 // helmHooksMode returns the mode of --helm-hooks if given, else "" if the
-// config sets helmHooks (Options then uses it), else the default warn.
+// config sets helmHooks (Options then uses it), else the default of the
+// command: warn for norm, keep for diff and explain.
 func (f *normFlags) helmHooksMode(cfg *normalize.Config) (normalize.HelmHooks, error) {
 	changed := f.flagSet != nil && f.flagSet.Changed("helm-hooks")
 	if !changed && cfg.HelmHooks() != "" {

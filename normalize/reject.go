@@ -9,9 +9,10 @@ import (
 )
 
 // HelmHookAnnotation marks a Helm hook. Helm runs a hook at a point of the
-// release (pre-install, post-upgrade, test, ...); Flux, Argo CD's kubectl
-// mode and kubectl apply see a normal resource and apply it once, with the
-// other resources.
+// release (pre-install, post-upgrade, test, ...). Flux and kubectl apply see
+// a normal resource and apply it once, with the other resources. Argo CD
+// runs a resource with this annotation as a sync hook (except crd-install),
+// whatever the source type.
 const HelmHookAnnotation = "helm.sh/hook"
 
 // HelmHooks tells Process what to do with Helm hooks, the resources with
@@ -48,6 +49,13 @@ var ErrHelmHook = errors.New("resources with the annotation " + HelmHookAnnotati
 // ErrRejectedKind is returned by Process for resources of a kind of
 // RejectKinds (or rejectKinds of the config) that no filter drops.
 var ErrRejectedKind = errors.New("resources of a rejected kind")
+
+// ErrRejectedSecret is returned by Process together with ErrRejectedKind
+// if a core/v1 Secret is among the rejected resources.
+var ErrRejectedSecret = errors.New("a Secret belongs into git encrypted (SOPS) or not at all (an external secret operator)")
+
+// helmHookHint follows the warnings of HelmHooksWarn, once per Process.
+const helmHookHint = "Flux and kubectl apply Helm hooks like normal resources; --helm-hooks=drop, fail or keep (keep for Argo CD, which runs them as hooks)"
 
 // rejectKind is a kind glob of rejectKinds, with the config it is from.
 type rejectKind struct {
@@ -86,26 +94,29 @@ func withRejectRules(name string, file configFile, c *Config) (*Config, error) {
 		}
 
 		c.helmHooks = h
+		c.helmHooksOrigin = "helmHooks: " + string(h) + " in " + name
 	}
 
 	return c, nil
 }
 
-// helmHooks returns the effective mode: HelmHooks, else the one of the
-// config, else HelmHooksKeep.
-func (o *Options) helmHooks() HelmHooks {
+// helmHooks returns the effective mode and where it comes from, for
+// messages: HelmHooks, else the one of the config, else HelmHooksKeep.
+func (o *Options) helmHooks() (HelmHooks, string) {
 	if o.HelmHooks != "" {
-		return o.HelmHooks
+		return o.HelmHooks, "--helm-hooks=" + string(o.HelmHooks)
 	}
 
 	if h := o.Config.HelmHooks(); h != "" {
-		return h
+		return h, o.Config.helmHooksOrigin
 	}
 
-	return HelmHooksKeep
+	return HelmHooksKeep, ""
 }
 
-// validateRejects checks HelmHooks and the globs of RejectKinds.
+// validateRejects checks HelmHooks and the globs of RejectKinds. With
+// HelmHooksFail it rejects setting the annotation HelmHookAnnotation
+// (SetAnnotations, setMetadata): that happens after the check.
 func (o *Options) validateRejects() error {
 	if o.HelmHooks != "" {
 		_, err := ParseHelmHooks(string(o.HelmHooks))
@@ -118,6 +129,25 @@ func (o *Options) validateRejects() error {
 		err := validateGlobPattern(pattern)
 		if err != nil {
 			return fmt.Errorf("invalid reject kind glob %q: %w", pattern, err)
+		}
+	}
+
+	mode, origin := o.helmHooks()
+	if mode != HelmHooksFail {
+		return nil
+	}
+
+	if _, ok := o.SetAnnotations[HelmHookAnnotation]; ok {
+		return fmt.Errorf("set annotation %s and %s are mutually exclusive: the annotation is set after the check", HelmHookAnnotation, origin)
+	}
+
+	if o.Config == nil {
+		return nil
+	}
+
+	for _, rule := range o.Config.setMetadataRules {
+		if _, ok := rule.annotations[HelmHookAnnotation]; ok {
+			return fmt.Errorf("%s sets the annotation %s, which %s cannot check: it is set after the check", rule.Origin, HelmHookAnnotation, origin)
 		}
 	}
 
@@ -149,7 +179,8 @@ func helmHookTypes(item *unstructured.Unstructured) (string, bool) {
 
 // helmHookSkip returns the Skip of HelmHooksDrop for a hook, or "".
 func (o *Options) helmHookSkip(item *unstructured.Unstructured) Skip {
-	if o.helmHooks() != HelmHooksDrop {
+	mode, origin := o.helmHooks()
+	if mode != HelmHooksDrop {
 		return Skip{}
 	}
 
@@ -158,7 +189,7 @@ func (o *Options) helmHookSkip(item *unstructured.Unstructured) Skip {
 		return Skip{}
 	}
 
-	return Skip{Reason: "--helm-hooks=drop: Helm hook", Detail: types}
+	return Skip{Reason: origin + ": Helm hook", Detail: types}
 }
 
 // rejectedKindOrigin returns why RejectKinds or rejectKinds of the config
@@ -185,18 +216,29 @@ func (o *Options) rejectedKindOrigin(item *unstructured.Unstructured) string {
 	return ""
 }
 
+// rejection is a kept resource that RejectKinds or HelmHooksFail rejects.
+type rejection struct {
+	resource Resource
+	// kindOrigin is the rule of the rejected kind, or "".
+	kindOrigin string
+	// hook is the reason of HelmHooksFail, or "".
+	hook string
+}
+
 // checkRejected checks the candidates that no filter drops for rejected
 // kinds and Helm hooks, before normalization changes them. Explain records
-// the reason in Explanation.Rejected instead of failing.
+// the reason in Explanation.Rejected instead of failing; with
+// RejectedAsWarnings they are warnings.
 func (o *Options) checkRejected(candidates []candidate) error {
-	mode := o.helmHooks()
-	if len(o.RejectKinds) == 0 && (o.Config == nil || len(o.Config.rejectKinds) == 0) && (mode == HelmHooksKeep || mode == HelmHooksDrop) {
+	mode, origin := o.helmHooks()
+	if !o.checksRejected(mode) {
 		return nil
 	}
 
 	var (
-		rejected, hooks []string
-		explaining      bool
+		rejections []rejection
+		explaining bool
+		warned     bool
 	)
 
 	for _, c := range candidates {
@@ -205,23 +247,86 @@ func (o *Options) checkRejected(candidates []candidate) error {
 			continue
 		}
 
-		kindOrigin, hookTypes := o.rejectReasons(r, mode)
+		rej := rejection{resource: r, kindOrigin: o.rejectedKindOrigin(r.Unstructured())}
 
-		if kindOrigin != "" {
-			rejected = append(rejected, fmt.Sprintf("%s (%s)", describe(r), kindOrigin))
-		}
+		var warnedHook bool
 
-		if hookTypes != "" {
-			hooks = append(hooks, fmt.Sprintf("%s (%s)", describe(r), hookTypes))
-		}
+		rej.hook, warnedHook = o.checkHelmHook(r, mode, origin)
+		warned = warned || warnedHook
 
 		if c.explanation != nil {
 			explaining = true
-			c.explanation.Rejected = joinRejectReasons(kindOrigin, hookTypes)
+			c.explanation.Rejected = strings.Trim(rej.kindOrigin+"; "+rej.hook, "; ")
+		}
+
+		if rej.kindOrigin != "" || rej.hook != "" {
+			rejections = append(rejections, rej)
 		}
 	}
 
+	if warned {
+		o.warnf("%s", helmHookHint)
+	}
+
 	if explaining {
+		return nil
+	}
+
+	return o.rejectedError(rejections)
+}
+
+// checkHelmHook checks r if it is a Helm hook: with HelmHooksFail it
+// returns the reason of the rejection, with HelmHooksWarn it warns and
+// reports that it did.
+func (o *Options) checkHelmHook(r Resource, mode HelmHooks, origin string) (string, bool) {
+	types, ok := helmHookTypes(r.Unstructured())
+	if !ok {
+		return "", false
+	}
+
+	switch mode {
+	case HelmHooksWarn:
+		o.warnf("Helm hook %s: %s", types, r.RelPath())
+
+		return "", true
+	case HelmHooksFail:
+		return origin + ": Helm hook " + types, false
+	case HelmHooksKeep, HelmHooksDrop:
+	}
+
+	return "", false
+}
+
+// checksRejected reports whether checkRejected has anything to check.
+func (o *Options) checksRejected(mode HelmHooks) bool {
+	return len(o.RejectKinds) > 0 || o.Config != nil && len(o.Config.rejectKinds) > 0 || mode == HelmHooksWarn || mode == HelmHooksFail
+}
+
+// rejectedError returns the error for the rejected resources, or passes
+// them to Warn with RejectedAsWarnings.
+func (o *Options) rejectedError(rejections []rejection) error {
+	var (
+		hooks, kinds []string
+		secret       bool
+	)
+
+	for _, rej := range rejections {
+		if rej.hook != "" {
+			hooks = append(hooks, fmt.Sprintf("%s (%s)", describe(rej.resource), rej.hook))
+		}
+
+		if rej.kindOrigin != "" {
+			kinds = append(kinds, fmt.Sprintf("%s (%s)", describe(rej.resource), rej.kindOrigin))
+			secret = secret || isSecret(rej.resource.Unstructured())
+		}
+
+		if o.RejectedAsWarnings {
+			// The path, not the source: both sides of a diff warn once.
+			o.warnf("rejected: %s (%s)", rej.resource.RelPath(), strings.Trim(rej.kindOrigin+"; "+rej.hook, "; "))
+		}
+	}
+
+	if o.RejectedAsWarnings {
 		return nil
 	}
 
@@ -231,47 +336,20 @@ func (o *Options) checkRejected(candidates []candidate) error {
 		errs = append(errs, fmt.Errorf("%w:\n  %s", ErrHelmHook, strings.Join(hooks, "\n  ")))
 	}
 
-	if len(rejected) > 0 {
-		errs = append(errs, fmt.Errorf("%w:\n  %s", ErrRejectedKind, strings.Join(rejected, "\n  ")))
+	if len(kinds) > 0 {
+		errs = append(errs, fmt.Errorf("%w:\n  %s", ErrRejectedKind, strings.Join(kinds, "\n  ")))
+	}
+
+	if secret {
+		errs = append(errs, ErrRejectedSecret)
 	}
 
 	return errors.Join(errs...)
 }
 
-// rejectReasons returns why the kept resource r is rejected: the origin of
-// the matching reject kind, and the hook types if it is a Helm hook and mode
-// is HelmHooksFail; "" if not. With HelmHooksWarn it warns about a hook.
-func (o *Options) rejectReasons(r Resource, mode HelmHooks) (string, string) {
-	item := r.Unstructured()
-	kindOrigin := o.rejectedKindOrigin(item)
+// isSecret reports whether the item is a core/v1 Secret.
+func isSecret(item *unstructured.Unstructured) bool {
+	gvk := item.GroupVersionKind()
 
-	types, isHook := helmHookTypes(item)
-	if !isHook {
-		return kindOrigin, ""
-	}
-
-	switch mode {
-	case HelmHooksWarn:
-		o.warnf("Helm hook %s: %s is kept as a normal resource, which Flux and kubectl apply once, with the others (--helm-hooks: drop, fail or keep)", types, describe(r))
-	case HelmHooksFail:
-		return kindOrigin, types
-	case HelmHooksKeep, HelmHooksDrop:
-	}
-
-	return kindOrigin, ""
-}
-
-// joinRejectReasons returns Explanation.Rejected.
-func joinRejectReasons(kindOrigin, hookTypes string) string {
-	var reasons []string
-
-	if kindOrigin != "" {
-		reasons = append(reasons, kindOrigin)
-	}
-
-	if hookTypes != "" {
-		reasons = append(reasons, "--helm-hooks=fail: Helm hook "+hookTypes)
-	}
-
-	return strings.Join(reasons, "; ")
+	return gvk.Group == "" && gvk.Kind == kindSecret
 }

@@ -155,6 +155,11 @@ type Options struct {
 	// HelmHooksKeep.
 	HelmHooks HelmHooks
 
+	// RejectedAsWarnings makes Process pass a resource that RejectKinds or
+	// HelmHooksFail rejects to Warn, one line each, instead of failing.
+	// kubenorm diff uses it: it compares, it writes nothing.
+	RejectedAsWarnings bool
+
 	// Warn receives warnings about the input, for example a reference to a
 	// namespace that the namespace options cannot move. Nil discards them.
 	Warn func(msg string)

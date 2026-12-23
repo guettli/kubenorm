@@ -51,11 +51,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 
 		if errors.Is(err, normalize.ErrHelmHook) {
-			fmt.Fprintln(stderr, `Render without hooks ("helm template --no-hooks"; tests: --skip-tests), or use --helm-hooks=drop to drop them or --helm-hooks=keep to apply them like normal resources.`)
+			fmt.Fprintln(stderr, `Render without hooks ("helm template --no-hooks"; tests: --skip-tests) or use --helm-hooks=drop, but check what the hooks do first: some charts create objects they need in hooks, for example webhook certificates. --helm-hooks=keep keeps them (Argo CD runs them as hooks).`)
 		}
 
 		if errors.Is(err, normalize.ErrRejectedKind) {
-			fmt.Fprintln(stderr, "Remove these resources from the input (a Secret: encrypt it with SOPS or use an external secret operator), or drop them with --exclude-kinds or a skipResources rule.")
+			fmt.Fprintln(stderr, "Remove these resources from the input, or drop them with --exclude-kinds or a skipResources rule.")
 		}
 
 		return exitError

@@ -176,8 +176,9 @@ Like the text format, the stat format may change between releases.
 If filters dropped resources, a summary on stderr counts them per reason and
 kind, for the old and the new side. Reasons are the skip rules of the
 config, `--skip-name-glob`, `--skip-owned`, `--namespaces`, `--kind`,
-`--exclude-kinds`, `--name-regex`, `excludeNamespaces` and SOPS-encrypted
-files (kind `(encrypted)`); `kubenorm explain` names them per resource:
+`--exclude-kinds`, `--name-regex`, `excludeNamespaces`, `--helm-hooks=drop`
+(or `helmHooks: drop in <config file>`) and SOPS-encrypted files (kind
+`(encrypted)`); `kubenorm explain` names them per resource:
 
 ```text
 Skipped resources                          old  new
@@ -191,6 +192,15 @@ The JSON output has the same counts in `skipped` (left out if nothing was
 skipped): `[{"reason": ..., "kind": ..., "old": 12, "new": 0}, ...]`. Like
 `managedBy`, the `reason` texts are for humans and may change.
 `--no-skip-summary` hides the summary on stderr; `skipped` stays in the JSON.
+
+### Rejected resources and Helm hooks
+
+`diff` never fails because of `--reject-kinds`, `rejectKinds`,
+`--helm-hooks=fail` or `helmHooks: fail`: it writes one warning per such
+resource instead, `Warning: rejected: <path> (<rule>)`, once even if both
+sides have it, and exits as without them. Helm hooks are kept silently
+unless `--helm-hooks` or `helmHooks` of the config says otherwise. See
+[Rejected resources in diff and explain](norm.md#rejected-resources-in-diff-and-explain).
 
 ## `kubenorm explain`
 

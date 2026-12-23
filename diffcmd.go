@@ -51,6 +51,10 @@ If filters dropped resources (skip rules of the config, --skip-owned,
 kind, separately for the old and the new side. --no-skip-summary hides it
 (the "skipped" field of --output json stays).
 
+diff never fails because of --reject-kinds or --helm-hooks=fail (also from
+the config): it warns once per such resource. Helm hooks are kept silently
+unless --helm-hooks or the config says otherwise.
+
 Exits 1 if there are differences.
 
 Examples:
@@ -73,6 +77,7 @@ func buildDiffCmd() *cobra.Command {
 		},
 	}
 
+	flags.compareOnly = true
 	flags.register(cmd)
 	cmd.Flags().StringVar(&out.format, "output", outputText, "Output format: text (unified diff), stat (summary per resource) or json (for scripts: {\"version\": 1, \"resources\": [...]} with one entry per differing resource)")
 	cmd.Flags().BoolVar(&out.noSkipSummary, "no-skip-summary", false, "Do not write the summary of skipped resources to stderr")

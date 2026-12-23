@@ -31,6 +31,8 @@ The inputs are read like by norm: files, directories, stdin ("-"),
 warnings, so the explanation is still shown. A resource that makes norm
 fail because of --reject-kinds or --helm-hooks=fail is shown with
 "rejected"; a Helm hook that --helm-hooks=drop drops with "dropped".
+Helm hooks are kept silently unless --helm-hooks or the config says
+otherwise.
 
 Example:
   kubenorm explain deployment.yaml --config my-rules.yaml`,
@@ -40,6 +42,7 @@ Example:
 		},
 	}
 
+	flags.compareOnly = true
 	flags.register(cmd)
 	dirs.register(cmd)
 

@@ -34,11 +34,13 @@ opts.Patches = patches
 ```
 
 `Options.RejectKinds` (and `rejectKinds` of the config) makes `Process`
-fail with `ErrRejectedKind` for a kept resource of such a kind;
-`Options.HelmHooks` (`HelmHooksWarn`, `HelmHooksFail`, `HelmHooksDrop`;
-the zero value uses `helmHooks` of the config, else keeps hooks silently)
-handles Helm hooks like `--helm-hooks`. `Explain` does not fail for them,
-it sets `Explanation.Rejected`.
+fail with `ErrRejectedKind` for a kept resource of such a kind (and
+`ErrRejectedSecret` if a Secret is among them); `Options.HelmHooks`
+(`HelmHooksKeep`, `HelmHooksWarn`, `HelmHooksFail`, `HelmHooksDrop`; the
+zero value uses `helmHooks` of the config, else `HelmHooksKeep`) handles
+Helm hooks like `--helm-hooks`. With `Options.RejectedAsWarnings` (like
+`kubenorm diff`) they are warnings instead. `Explain` does not fail for
+them, it sets `Explanation.Rejected`.
 
 ## Pod selectors
 
